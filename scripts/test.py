@@ -95,7 +95,7 @@ compile((p / "panel.py").read_text(), "panel.py", "exec")
 # Full-screen overlays must cover the space reserved by Waybar and the dock.
 for overlay in [
     p / "panel.py",
-    *(Path("dot_local/bin") / name for name in ("ws-shot", "ws-saver", "ws-minimize")),
+    *(Path("dot_local/bin") / name for name in ("ws-saver", "ws-minimize")),
 ]:
     source = overlay.read_text()
     assert re.search(r"Layer\.set_exclusive_zone\(win,\s*-1\)", source), overlay

@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Freeze the workspace, then drag a region or click a visible window."""
+"""Select a region or click a visible window to capture it."""
 
 import datetime, fcntl, html, io, json, os, re, shutil, subprocess as sp, sys
 from pathlib import Path
