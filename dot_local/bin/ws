@@ -159,14 +159,6 @@ case ${1:-menu} in
     level=$(brightnessctl -mc backlight | cut -d, -f4)
     osd "󰃠  $level" "${level%?}"
     ;;
-  num)
-    sleep .1
-    if grep -qs '^1' /sys/class/leds/*numlock/brightness; then osd 'Num Lock on' 100; else osd 'Num Lock off' 0; fi
-    ;;
-  caps)
-    sleep .1
-    if grep -qs '^1' /sys/class/leds/*capslock/brightness; then osd 'Caps Lock on' 100; else osd 'Caps Lock off' 0; fi
-    ;;
   gpu)
     for file in /sys/class/drm/card*/gt_act_freq_mhz; do
       if [[ -r $file ]]; then

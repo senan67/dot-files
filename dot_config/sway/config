@@ -263,7 +263,6 @@ bindsym XF86AudioStop exec ~/.local/bin/ws-lofi stop
 
 exec ~/.local/bin/ws-session
 exec_always ~/.local/bin/ws-minimize watch
-bindsym --release --locked Caps_Lock exec ~/.local/bin/ws caps
 bindsym $mod+Alt+space exec ~/.local/bin/ws apps
 bindsym $mod+Ctrl+space exec ~/.local/bin/ws wallpaper
 bindsym $mod+slash exec ~/.local/bin/ws scale
@@ -289,7 +288,6 @@ bindsym $mod+Shift+Alt+m exec ~/.local/bin/ws lofi-terminal
 bindsym $mod+Shift+w exec ~/.local/bin/ws markdown
 bindsym $mod+Ctrl+d exec ~/.local/bin/ws display
 bindsym $mod+Ctrl+c exec ~/.local/bin/ws capture
-bindsym --release --locked Num_Lock exec ~/.local/bin/ws num
 bindsym $mod+Alt+slash exec ~/.local/bin/ws scale
 bindsym $mod+g layout toggle tabbed split
 bindsym $mod+j layout toggle split

@@ -99,7 +99,6 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Next                            | Next track                                  |
 | Prev                            | Previous track                              |
 | Stop                            | Stop player                                 |
-| Caps Lock                       | Caps Lock indicator                         |
 | Super + Alt + Space             | Applications                                |
 | Super + Ctrl + Space            | Choose wallpaper                            |
 | Super + /                       | Display scale                               |
@@ -119,7 +118,6 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Super + Shift + W               | Markdown writer                             |
 | Super + Ctrl + D                | Display settings                            |
 | Super + Ctrl + C                | Capture menu                                |
-| Num_Lock                        | Num Lock indicator                          |
 | Super + Alt + /                 | Display scale                               |
 | Super + G                       | Layout toggle tabbed split                  |
 | Super + J                       | Toggle split layout                         |

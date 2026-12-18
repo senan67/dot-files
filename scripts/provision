@@ -64,6 +64,7 @@ echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/hashi
 
 sudo apt-get update
 sudo apt-get --no-upgrade --no-remove install -y "${packages[@]}"
+sudo systemctl enable --now swayosd-libinput-backend.service
 if ! snap list chromium >/dev/null 2>&1; then
   sudo snap install chromium
 fi
