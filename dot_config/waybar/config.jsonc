@@ -83,6 +83,12 @@
       "class<chrome-github.com_.*>": "  ",
       "class<webapp-gmail>": "  ",
       "class<chrome-mail.google.com_.*>": "  ",
+      "class<webapp-outlook>": "  ",
+      "class<chrome-outlook.office.com_.*>": "  ",
+      "class<webapp-protonmail>": "  ",
+      "class<chrome-mail.proton.me_.*>": "  ",
+      "class<webapp-calendar>": "  ",
+      "class<chrome-calendar.google.com_.*>": "  ",
       "class<webapp-maps>": "  ",
       "class<chrome-www.google.com_.*>": "  ",
       "class<webapp-photos>": "  ",
@@ -91,8 +97,18 @@
       "class<chrome-web.whatsapp.com_.*>": "  ",
       "class<webapp-udemy>": "  ",
       "class<chrome-www.udemy.com_.*>": "  ",
+      "class<webapp-x>": " 𝕏 ",
+      "class<chrome-x.com_.*>": " 𝕏 ",
       "class<com.spotify.Client>": "  ",
-      "class<org.kde.ghostwriter>": "  "
+      "class<org.kde.ghostwriter>": "  ",
+      "class<org.gnome.Calculator>": "  ",
+      "class<org.gnome.TextEditor>": "  ",
+      "class<org.keepassxc.KeePassXC>": "  ",
+      "class<org.telegram.desktop>": "  ",
+      "class<discord>": "  ",
+      "class<obs>": "  ",
+      "class<org.libreoffice.*>": "  ",
+      "class<org.gnome.Settings>": "  "
     }
   },
   "sway/mode": {

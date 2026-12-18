@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 from gi.repository import Gio
-from PIL import Image, ImageOps
+from PIL import Image
 
 
 def themed_icons(config, bg, accent, fg):
@@ -50,29 +50,16 @@ def themed_icons(config, bg, accent, fg):
         if not path.is_file():
             continue
         if path.suffix == ".svg":
-            # Keep the original vector geometry and shading at every size.
-            def tint(match):
-                rgb = bytes.fromhex(match[1])
-                lum = sum(a * b for a, b in zip(rgb, (0.3, 0.59, 0.11)))
-                start, end = (bg, accent) if lum < 165 else (accent, fg)
-                ratio = (
-                    0.06 + 0.94 * (lum / 165) ** 2 if lum < 165 else (lum - 165) / 90
-                )
-                pairs = zip(bytes.fromhex(start[1:]), bytes.fromhex(end[1:]))
-                return "#" + bytes(round(a + (b - a) * ratio) for a, b in pairs).hex()
-
-            yield name, re.sub(r"#([0-9a-fA-F]{6})\b", tint, path.read_text())
+            # Preserve the artist's colors so brand and app icons stay recognizable.
+            yield name, path.read_text()
             continue
         try:
-            im = Image.open(path).convert("RGBA")
+            with Image.open(path) as source_image:
+                image = source_image.convert("RGBA")
+            buf = io.BytesIO()
+            image.save(buf, "PNG")
         except OSError:
             continue
-        tone = ImageOps.colorize(im.convert("L"), bg, fg, accent, midpoint=140)
-        # Ensure dark glyphs stay visible against the panel.
-        result = Image.blend(Image.new("RGB", im.size, accent), tone, 0.79)
-        result.putalpha(im.getchannel("A"))
-        buf = io.BytesIO()
-        result.save(buf, "PNG")
         data = base64.b64encode(buf.getvalue()).decode()
         yield (
             name,
@@ -84,7 +71,7 @@ def themed_icons(config, bg, accent, fg):
 
 
 def launcher_icon(icon, size, palette):
-    """Tint the rendered pixels, including vendor PNGs and absolute icon paths."""
+    """Load app icons with their original colors and transparent edges."""
     import gi
 
     gi.require_version("GdkPixbuf", "2.0")
@@ -123,26 +110,9 @@ def launcher_icon(icon, size, palette):
         except (GLib.Error, ValueError, OSError, ImportError):
             return None
     if pix is not None:
-        mode = "RGBA" if pix.get_has_alpha() else "RGB"
-        im = Image.frombytes(
-            mode,
-            (pix.get_width(), pix.get_height()),
-            pix.get_pixels(),
-            "raw",
-            mode,
-            pix.get_rowstride(),
-        ).convert("RGBA")
+        return pix
     w, h = im.size
-    if not im.getbbox():
-        return None
-    mono = ImageOps.autocontrast(im.convert("L"), mask=im.getchannel("A"))
-    mono = mono.point(lambda v: max(0, min(255, (v - 115) * 1.38 + 115)))
-    shade = ImageOps.colorize(
-        mono, palette["bg"], palette["fg"], palette["accent"], midpoint=175
-    )
-    tinted = Image.blend(shade, Image.new("RGB", (w, h), palette["accent"]), 0.10)
-    tinted.putalpha(im.getchannel("A"))
-    data = GLib.Bytes.new(tinted.tobytes())
+    data = GLib.Bytes.new(im.tobytes())
     return GdkPixbuf.Pixbuf.new_from_bytes(
         data, GdkPixbuf.Colorspace.RGB, True, 8, w, h, w * 4
     )
