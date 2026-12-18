@@ -19,13 +19,13 @@
 }
 
 window#waybar {
-  background: alpha(@bg, 0.93);
+  background: alpha(@bg, 0.78);
   color: @fg;
   border-bottom: 1px solid @surface;
 }
 
 tooltip {
-  background: @surface;
+  background: alpha(@surface, 0.92);
   color: @fg;
   border: 1px solid @blue;
 }
@@ -64,7 +64,7 @@ tooltip {
 }
 
 #workspaces button:hover {
-  background: @surface;
+  background: alpha(@surface, 0.86);
   color: @fg;
 }
 
@@ -102,53 +102,53 @@ tooltip {
 #custom-gpu,
 #custom-temperature,
 #disk {
-  background-color: $block_display;
+  background-color: alpha($block_display, 0.78);
   color: $ink_display;
 }
 #pulseaudio {
-  background-color: $block_audio;
+  background-color: alpha($block_audio, 0.78);
   color: $ink_audio;
 }
-#network {
-  background-color: $block_net;
+#custom-network {
+  background-color: alpha($block_net, 0.78);
   color: $ink_net;
 }
 #cpu {
-  background-color: $block_cpu;
+  background-color: alpha($block_cpu, 0.78);
   color: $ink_cpu;
 }
 #memory {
-  background-color: $block_ram;
+  background-color: alpha($block_ram, 0.78);
   color: $ink_ram;
 }
 #custom-battery {
-  background-color: $block_battery;
+  background-color: alpha($block_battery, 0.78);
   color: $ink_battery;
 }
 #language {
-  background-color: $block_lang;
+  background-color: alpha($block_lang, 0.78);
   color: $ink_lang;
 }
 #clock {
-  background-color: $block_time;
+  background-color: alpha($block_time, 0.78);
   color: $ink_time;
   font-weight: bold;
 }
 #custom-power {
-  background-color: $block_power;
+  background-color: alpha($block_power, 0.78);
   color: $ink_power;
 }
 #custom-battery.warning {
-  background-color: $block_audio;
+  background-color: alpha($block_audio, 0.78);
   color: $ink_audio;
 }
 #custom-battery.critical,
-#network.disconnected,
+#custom-network.disconnected,
 #pulseaudio.muted:not(.mic),
 #pulseaudio.mic.source-muted,
 #custom-camera.enabled,
 #custom-recording.recording {
-  background-color: $block_alert;
+  background-color: alpha($block_alert, 0.9);
   color: $ink_alert;
 }
 .modules-right label:hover {

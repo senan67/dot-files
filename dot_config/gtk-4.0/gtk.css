@@ -3,30 +3,30 @@
   --accent-bg-color: #a7c080;
   --accent-fg-color: #161616;
 
-  --window-bg-color: #2d353b;
+  --window-bg-color: rgba(45, 53, 59, 0.90);
   --window-fg-color: #d3c6aa;
 
-  --view-bg-color: #2d353b;
+  --view-bg-color: rgba(45, 53, 59, 0.90);
   --view-fg-color: #d3c6aa;
 
-  --headerbar-bg-color: #343f44;
+  --headerbar-bg-color: rgba(52, 63, 68, 0.84);
   --headerbar-fg-color: #d3c6aa;
-  --headerbar-backdrop-color: #343f44;
+  --headerbar-backdrop-color: rgba(52, 63, 68, 0.80);
 
-  --sidebar-bg-color: #343f44;
+  --sidebar-bg-color: rgba(52, 63, 68, 0.84);
   --sidebar-fg-color: #d3c6aa;
-  --sidebar-backdrop-color: #343f44;
+  --sidebar-backdrop-color: rgba(52, 63, 68, 0.80);
 
-  --secondary-sidebar-bg-color: #343f44;
+  --secondary-sidebar-bg-color: rgba(52, 63, 68, 0.84);
   --secondary-sidebar-fg-color: #d3c6aa;
 
-  --card-bg-color: #343f44;
+  --card-bg-color: rgba(52, 63, 68, 0.86);
   --card-fg-color: #d3c6aa;
 
-  --popover-bg-color: #343f44;
+  --popover-bg-color: rgba(52, 63, 68, 0.93);
   --popover-fg-color: #d3c6aa;
 
-  --dialog-bg-color: #343f44;
+  --dialog-bg-color: rgba(52, 63, 68, 0.93);
   --dialog-fg-color: #d3c6aa;
 }
 

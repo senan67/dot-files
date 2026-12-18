@@ -1,10 +1,10 @@
 /* Workstation palette */
 body.theme-dark,
 body.theme-light {
-  --background-primary: $bg;
-  --background-primary-alt: $surface;
-  --background-secondary: $surface;
-  --background-secondary-alt: $bg;
+  --background-primary: rgba($bg_rgb, 0.94);
+  --background-primary-alt: rgba($surface_rgb, 0.88);
+  --background-secondary: rgba($surface_rgb, 0.86);
+  --background-secondary-alt: rgba($rgb, 0.9);
   --background-modifier-border: $border;
   --text-normal: $fg;
   --text-muted: $muted;

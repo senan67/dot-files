@@ -1,9 +1,9 @@
 @import url("file:///etc/xdg/swaync/style.css");
 :root {
-  --cc-bg: $bg;
+  --cc-bg: alpha($bg, 0.86);
   --noti-bg: $rgb;
-  --noti-bg-alpha: 1;
-  --noti-bg-darker: $bg;
+  --noti-bg-alpha: 0.84;
+  --noti-bg-darker: alpha($bg, 0.94);
   --noti-border-color: $accent;
   --noti-bg-hover: $selection;
   --noti-bg-focus: $selection;
@@ -25,7 +25,7 @@
   padding: 12px;
   border: 2px solid $accent;
   border-radius: 0;
-  background: $bg;
+  background: alpha($bg, 0.86);
 }
 .widget-title,
 .widget-dnd {
@@ -56,7 +56,7 @@
   box-shadow: none;
 }
 .control-center .notification-row .notification-background .notification {
-  background: $surface;
+  background: alpha($surface, 0.86);
   border: none;
   border-left: 3px solid $accent;
   margin: 3px 0;
@@ -81,7 +81,7 @@
   margin-right: 24px;
 }
 .widget-buttons-grid flowboxchild > button {
-  background: $surface;
+  background: alpha($surface, 0.82);
   color: $fg;
   padding: 10px 4px;
 }

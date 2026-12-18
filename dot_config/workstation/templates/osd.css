@@ -1,6 +1,6 @@
 @import url("file:///etc/xdg/swayosd/style.css");
 window#osd {
-  background: $surface;
+  background: alpha($surface, 0.88);
   border: 2px solid $accent;
   border-radius: 0;
 }

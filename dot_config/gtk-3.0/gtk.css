@@ -1,6 +1,6 @@
-@define-color theme_bg_color #2d353b;
+@define-color theme_bg_color alpha(#2d353b,0.90);
 @define-color theme_fg_color #d3c6aa;
-@define-color theme_base_color #2d353b;
+@define-color theme_base_color alpha(#2d353b,0.90);
 @define-color theme_text_color #d3c6aa;
 @define-color theme_selected_bg_color #525f50;
 @define-color theme_selected_fg_color #d3c6aa;
@@ -8,15 +8,21 @@
 
 window,
 dialog {
-  background-color: #2d353b;
+  background-color: alpha(#2d353b,0.90);
   color: #d3c6aa;
 }
 
 headerbar,
 .sidebar {
-  background-color: #343f44;
+  background-color: alpha(#343f44,0.84);
   background-image: none;
   color: #d3c6aa;
+}
+
+popover,
+menu,
+tooltip {
+  background-color: alpha(#343f44,0.94);
 }
 
 selection,

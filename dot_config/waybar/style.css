@@ -19,13 +19,13 @@
 }
 
 window#waybar {
-  background: alpha(@bg, 0.93);
+  background: alpha(@bg, 0.78);
   color: @fg;
   border-bottom: 1px solid @surface;
 }
 
 tooltip {
-  background: @surface;
+  background: alpha(@surface, 0.92);
   color: @fg;
   border: 1px solid @blue;
 }
@@ -64,7 +64,7 @@ tooltip {
 }
 
 #workspaces button:hover {
-  background: @surface;
+  background: alpha(@surface, 0.86);
   color: @fg;
 }
 
@@ -102,44 +102,44 @@ tooltip {
 #custom-gpu,
 #custom-temperature,
 #disk {
-  background-color: #343f44;
+  background-color: alpha(#343f44, 0.78);
   color: #ffffff;
 }
 #pulseaudio {
-  background-color: #d3b36e;
+  background-color: alpha(#d3b36e, 0.78);
   color: #000000;
 }
 #custom-network {
-  background-color: #64a5b7;
+  background-color: alpha(#64a5b7, 0.78);
   color: #000000;
 }
 #cpu {
-  background-color: #64bf82;
+  background-color: alpha(#64bf82, 0.78);
   color: #000000;
 }
 #memory {
-  background-color: #bf74b4;
+  background-color: alpha(#bf74b4, 0.78);
   color: #000000;
 }
 #custom-battery {
-  background-color: #a2b497;
+  background-color: alpha(#a2b497, 0.78);
   color: #000000;
 }
 #language {
-  background-color: #72aa9d;
+  background-color: alpha(#72aa9d, 0.78);
   color: #000000;
 }
 #clock {
-  background-color: #4d5554;
+  background-color: alpha(#4d5554, 0.78);
   color: #ffffff;
   font-weight: bold;
 }
 #custom-power {
-  background-color: #a7c080;
+  background-color: alpha(#a7c080, 0.78);
   color: #000000;
 }
 #custom-battery.warning {
-  background-color: #d3b36e;
+  background-color: alpha(#d3b36e, 0.78);
   color: #000000;
 }
 #custom-battery.critical,
@@ -148,7 +148,7 @@ tooltip {
 #pulseaudio.mic.source-muted,
 #custom-camera.enabled,
 #custom-recording.recording {
-  background-color: #f7768e;
+  background-color: alpha(#f7768e, 0.9);
   color: #000000;
 }
 .modules-right label:hover {
@@ -159,7 +159,7 @@ tooltip {
 #memory {
   min-width: 64px;
 }
-#custom-network,
+#network,
 #backlight,
 #custom-battery,
 #pulseaudio:not(.mic) {

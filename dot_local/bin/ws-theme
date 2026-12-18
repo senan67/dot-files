@@ -44,6 +44,13 @@ def blend(a, b, ratio):
     return "#" + "".join(f"{v:02x}" for v in values)
 
 
+def rgba(color, opacity):
+    red, green, blue = (
+        int(color.lstrip("#")[i : i + 2], 16) for i in (0, 2, 4)
+    )
+    return f"rgba({red},{green},{blue},{opacity})"
+
+
 def luminance(color):
     rgb = [int(color.lstrip("#")[i : i + 2], 16) / 255 for i in (0, 2, 4)]
 
@@ -188,7 +195,7 @@ if not fuzzel.has_section("colors"):
 
 fuzzel["colors"].update(
     {
-        "background": bg[1:] + "ff",
+        "background": bg[1:] + "e8",
         "text": fg[1:] + "ff",
         "match": accent[1:] + "ff",
         "selection": selection[1:] + "ff",
@@ -214,21 +221,25 @@ fuzzel.write(buf, space_around_delimiters=False)
 gtk3 = f"""
 @define-color theme_bg_color {bg};
 @define-color theme_fg_color {fg};
-@define-color theme_base_color {bg};
+@define-color theme_base_color alpha({bg},0.90);
 @define-color theme_text_color {fg};
 @define-color theme_selected_bg_color {selection};
 @define-color theme_selected_fg_color {fg};
 @define-color borders {border};
 
 window, dialog {{
-    background-color: {bg};
+    background-color: alpha({bg},0.90);
     color: {fg};
 }}
 
 headerbar, .sidebar {{
-    background-color: {surface};
+    background-color: alpha({surface},0.84);
     background-image: none;
     color: {fg};
+}}
+
+popover, menu, tooltip {{
+    background-color: alpha({surface},0.94);
 }}
 
 selection, row:selected {{
@@ -252,30 +263,30 @@ gtk4 = f"""
     --accent-bg-color: {accent};
     --accent-fg-color: {accent_text};
 
-    --window-bg-color: {bg};
+    --window-bg-color: {rgba(bg, 0.90)};
     --window-fg-color: {fg};
 
-    --view-bg-color: {bg};
+    --view-bg-color: {rgba(bg, 0.90)};
     --view-fg-color: {fg};
 
-    --headerbar-bg-color: {surface};
+    --headerbar-bg-color: {rgba(surface, 0.84)};
     --headerbar-fg-color: {fg};
-    --headerbar-backdrop-color: {surface};
+    --headerbar-backdrop-color: {rgba(surface, 0.80)};
 
-    --sidebar-bg-color: {surface};
+    --sidebar-bg-color: {rgba(surface, 0.84)};
     --sidebar-fg-color: {fg};
-    --sidebar-backdrop-color: {surface};
+    --sidebar-backdrop-color: {rgba(surface, 0.80)};
 
-    --secondary-sidebar-bg-color: {surface};
+    --secondary-sidebar-bg-color: {rgba(surface, 0.84)};
     --secondary-sidebar-fg-color: {fg};
 
-    --card-bg-color: {surface};
+    --card-bg-color: {rgba(surface, 0.86)};
     --card-fg-color: {fg};
 
-    --popover-bg-color: {surface};
+    --popover-bg-color: {rgba(surface, 0.93)};
     --popover-fg-color: {fg};
 
-    --dialog-bg-color: {surface};
+    --dialog-bg-color: {rgba(surface, 0.93)};
     --dialog-fg-color: {fg};
 }}
 
@@ -423,7 +434,9 @@ def render(file):
         secondary=secondary,
         selection=selection,
         border=border,
+        bg_rgb=",".join(str(int(bg[i : i + 2], 16)) for i in (1, 3, 5)),
         rgb=rgb,
+        surface_rgb=rgb,
         bat="GitHub" if light else "TwoDark",
     )
     return Template((CONFIG / "workstation/templates" / file).read_text()).substitute(
@@ -676,12 +689,23 @@ if ghostty.exists():
     updated = re.sub(r"(?m)^theme\s*=.*$", line, original)
     if line not in updated.splitlines():
         updated += "\n" + line + "\n"
+    for key, value in (
+        ("background-opacity", "0.88"),
+        ("background-opacity-cells", "true"),
+        ("background-blur", "true"),
+    ):
+        pattern = r"(?m)^" + re.escape(key) + r"\s*=.*$"
+        setting = key + " = " + value
+        if re.search(pattern, updated):
+            updated = re.sub(pattern, setting, updated)
+        else:
+            updated = updated.rstrip() + "\n" + setting + "\n"
     if original != updated:
         save("ghostty/config", updated)
 else:
     save(
         "ghostty/config",
-        "theme = Workstation\nasync-backend = epoll\nfont-family = JetBrainsMono Nerd Font\nfont-size = 13\n",
+        "theme = Workstation\nasync-backend = epoll\nfont-family = JetBrainsMono Nerd Font\nfont-size = 13\nbackground-opacity = 0.88\nbackground-opacity-cells = true\nbackground-blur = true\n",
     )
 # Keep the editor in sync even before the extension host has restarted.
 editor = CONFIG / "Code/User/settings.json"

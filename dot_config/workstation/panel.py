@@ -141,15 +141,15 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         css.load_from_data(
             f"""
         #overlay, #overlay > eventbox {{ background: transparent; box-shadow: none; }}
-        #panel {{background: {bg}; border:2px solid {accent};padding:9px;}}
+        #panel {{background: alpha({bg},0.86); border:2px solid {accent};padding:9px;}}
         #panel * {{transition:none; border-radius:0; font: {current_size()}pt "{family}", "JetBrainsMono Nerd Font";color:{fg};}}
-        #panel entry {{background:{surface};padding:7px 10px; border:0; border-radius:0;box-shadow:none;caret-color:{accent};}}
+        #panel entry {{background:alpha({surface},0.9);padding:7px 10px; border:0; border-radius:0;box-shadow:none;caret-color:{accent};}}
         #panel button {{background:transparent;padding:7px 13px;min-height:25px;box-shadow:none;border:0;border-radius:0;}}
-        #panel button.active {{background:{surface};box-shadow:inset 3px 0 {accent};}}
+        #panel button.active {{background:alpha({surface},0.9);box-shadow:inset 3px 0 {accent};}}
         #panel #glyph, #panel #caption {{color:{accent};}}
         #panel.workstation {{padding:16px; border:1px solid {accent};}}
         #panel.workstation button:hover {{background:alpha({accent},0.12);}}
-        #panel.workstation button.active {{background:{surface};box-shadow:inset 3px 0 {accent};}}
+        #panel.workstation button.active {{background:alpha({surface},0.9);box-shadow:inset 3px 0 {accent};}}
         #panel.workstation #keycap {{color:{fg};background:alpha({accent},0.10);padding:1px 7px;border-radius:0;}}
         #panel.workstation entry image {{color:{muted};}}
         #panel.workstation #glyph {{font-family:"JetBrainsMono Nerd Font";font-size: 20px;}}

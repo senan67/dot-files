@@ -130,20 +130,20 @@ def main():
         palette = json.loads(palette_file.read_text())
         provider.load_from_data(
             f"""window#ws-dock {{background:transparent;}}
-        #box {{background:{palette["surface"]};border:1px solid {palette["accent"]};padding:4px;}}
+        #box {{background:alpha({palette["surface"]},0.76);border:1px solid {palette["accent"]};padding:4px;}}
         button {{background:transparent;border:0;box-shadow:none;padding:5px;min-width:42px;min-height:42px;}}
-        button:hover {{background:{palette["bg"]};}}
-        button.active {{background:{palette["bg"]};}}
+        button:hover {{background:alpha({palette["bg"]},0.88);}}
+        button.active {{background:alpha({palette["bg"]},0.9);}}
         button.minimized {{opacity:0.6;}}
-        tooltip {{background:{palette["bg"]};color:{palette["fg"]};}}
-        #ws-window-picker {{background:{palette["bg"]};border:1px solid {palette["accent"]};border-radius:10px;color:{palette["fg"]};}}
+        tooltip {{background:alpha({palette["bg"]},0.94);color:{palette["fg"]};}}
+        #ws-window-picker {{background:alpha({palette["bg"]},0.93);border:1px solid {palette["accent"]};border-radius:10px;color:{palette["fg"]};}}
         #ws-window-picker label {{color:{palette["fg"]};}}
         #ws-window-picker #picker-heading {{font-weight:bold;color:{palette["accent"]};}}
         #ws-window-picker #picker-status {{font-size:10pt;color:{palette["muted"]};}}
-        #ws-window-card {{background:{palette["surface"]};border:1px solid transparent;border-radius:7px;padding:0;transition:background-color 100ms ease;}}
-        #ws-window-card:hover, #ws-window-card.selected-window {{border-color:{palette["accent"]};background:{palette["bg"]};}}
+        #ws-window-card {{background:alpha({palette["surface"]},0.88);border:1px solid transparent;border-radius:7px;padding:0;transition:background-color 100ms ease;}}
+        #ws-window-card:hover, #ws-window-card.selected-window {{border-color:{palette["accent"]};background:alpha({palette["bg"]},0.94);}}
         #ws-window-picker button {{color:{palette["fg"]};}}
-        #ws-preview-close {{background:{palette["bg"]};min-width:18px;min-height:18px;padding:3px;border-radius:4px;}}
+        #ws-preview-close {{background:alpha({palette["bg"]},0.9);min-width:18px;min-height:18px;padding:3px;border-radius:4px;}}
         #ws-preview-close:hover {{background:{palette["secondary"]};color:{palette["bg"]};}}
 
         """.encode()
