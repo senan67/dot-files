@@ -1,0 +1,76 @@
+#!/usr/bin/python3
+"""Short-lived bottom indicator when the desktop OSD bus is unavailable."""
+
+import fcntl, os, sys, json, tempfile
+from pathlib import Path
+
+run = Path(os.environ["XDG_RUNTIME_DIR"])
+state = run / "workstation-osd.json"
+with tempfile.NamedTemporaryFile(mode="w", dir=run, delete=False) as tmp:
+    json.dump(sys.argv[1:], tmp)
+os.replace(tmp.name, state)
+lock = (run / "workstation-osd.lock").open("a")
+try:
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit()
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("GtkLayerShell", "0.1")
+from gi.repository import Gtk, GtkLayerShell as Layer, GLib
+
+palette = json.loads((Path.home() / ".config/workstation/active.json").read_text())
+win = Gtk.Window()
+Layer.init_for_window(win)
+Layer.set_namespace(win, "workstation-osd")
+Layer.set_layer(win, Layer.Layer.OVERLAY)
+Layer.set_anchor(win, Layer.Edge.BOTTOM, True)
+Layer.set_margin(win, Layer.Edge.BOTTOM, 74)
+Layer.set_keyboard_mode(win, Layer.KeyboardMode.NONE)
+win.set_name("meter")
+css = Gtk.CssProvider()
+css.load_from_data(
+    (
+        """
+#meter { background: %(surface)s; border: 2px solid %(accent)s; }
+#meter label { font:13pt "JetBrainsMono Nerd Font"; color:%(fg)s; }
+#meter trough,#meter progress { min-height:5px; border:none; border-radius:0; background:%(bg)s; }
+#meter progress { background:%(accent)s; }
+"""
+        % palette
+    ).encode()
+)
+Gtk.StyleContext.add_provider_for_screen(win.get_screen(), css, 900)
+box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
+box.set_border_width(14)
+win.add(box)
+label = Gtk.Label()
+bar = Gtk.ProgressBar()
+bar.set_size_request(280, -1)
+box.add(label)
+box.add(bar)
+win.show_all()
+last = None
+
+
+def update():
+    global last
+    stamp = state.stat().st_mtime_ns
+    if stamp != last:
+        last = stamp
+        text, *percent = json.loads(state.read_text())
+        label.set_text(text)
+        bar.set_visible(bool(percent))
+        if percent:
+            bar.set_fraction(max(0, min(1, float(percent[0]) / 100)))
+        update.end = GLib.get_monotonic_time() + 1300000
+    elif GLib.get_monotonic_time() > update.end:
+        Gtk.main_quit()
+        return False
+    return True
+
+
+update()
+GLib.timeout_add(40, update)
+Gtk.main()

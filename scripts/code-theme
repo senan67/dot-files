@@ -1,0 +1,76 @@
+#!/usr/bin/python3
+"""Initialize an installed Workstation theme while retaining Tokyo Night overrides."""
+
+import json, os, re, shutil, subprocess, tempfile
+from pathlib import Path
+
+home = Path.home()
+src = home / ".config/Code/User/settings.json"
+theme = (home / ".local/state/workstation/current-theme").read_text().strip()
+version = json.loads(
+    (
+        Path(__file__).resolve().parents[1]
+        / "extensions/vscode/workstation-palette-sync/package.json"
+    ).read_text()
+)["version"]
+pkg = json.loads(
+    (
+        home
+        / (
+            ".vscode/extensions/workstation-local.palette-sync-"
+            + version
+            + "/package.json"
+        )
+    ).read_text()
+)
+label = "Workstation: " + theme
+if not any(t["label"] == label for t in pkg["contributes"]["themes"]):
+    raise SystemExit("No installed VS Code palette for this theme")
+
+
+def parse(text):
+    return json.loads(subprocess.check_output(["json5"], input=text, text=True))
+
+
+initial = src.read_text()
+expected = parse(initial)
+expected["workbench.colorTheme"] = label
+data = re.sub(
+    r'(?m)^(  "workbench.colorTheme": )"[^"]*"',
+    lambda m: m[1] + json.dumps(label),
+    initial,
+)
+colors = expected.get("workbench.colorCustomizations", {})
+if colors.get("editor.background") == "#1a1b26" and all(
+    isinstance(v, str) for v in colors.values()
+):
+    expected["workbench.colorCustomizations"] = {"[Tokyo Night Storm]": colors}
+    data = re.sub(
+        r'(?ms)(^  "workbench.colorCustomizations": \{\n)(.*?)(^  \},)',
+        lambda m: (
+            m[1]
+            + '    "[Tokyo Night Storm]": {\n'
+            + "".join(
+                "  " + line if line.strip() else line for line in m[2].splitlines(True)
+            )
+            + "    }\n"
+            + m[3]
+        ),
+        data,
+    )
+if parse(data) != expected or src.is_symlink():
+    raise SystemExit("Unexpected settings layout")
+if initial != data:
+    b = Path(
+        tempfile.mkdtemp(
+            dir=home / ".local/state/workstation-backups", prefix="code-theme-"
+        )
+    )
+    shutil.copy2(src, b / "settings.json")
+    with tempfile.NamedTemporaryFile(mode="w", dir=src.parent, delete=False) as tmp:
+        tmp.write(data)
+    if src.read_text() != initial:
+        raise SystemExit("Settings changed concurrently")
+    os.replace(tmp.name, src)
+    print("Backup", b)
+print(label)

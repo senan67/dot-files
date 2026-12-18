@@ -1,0 +1,82 @@
+{
+  "tmux": {
+    "name": "Tmux",
+    "check": "tmux",
+    "action": "tmux"
+  },
+  "herdr": {
+    "name": "Herdr",
+    "check": "herdr",
+    "action": "herdr"
+  },
+  "rex": {
+    "name": "Rex",
+    "check": "rex",
+    "action": "rex"
+  },
+  "superfile": {
+    "name": "Superfile",
+    "check": "spf",
+    "action": "superfile"
+  },
+  "lazydocker": {
+    "name": "Lazydocker",
+    "check": "lazydocker",
+    "action": "lazydocker"
+  },
+  "pi": {
+    "name": "Pi coding agent",
+    "check": "pi",
+    "action": "pi"
+  },
+  "btop": {
+    "name": "Btop",
+    "check": "btop",
+    "argv": ["btop"]
+  },
+  "lazygit": {
+    "name": "Lazygit",
+    "check": "lazygit",
+    "argv": ["lazygit"]
+  },
+  "nvim": {
+    "name": "Neovim",
+    "check": "nvim",
+    "argv": ["nvim"]
+  },
+  "codex": {
+    "name": "Codex CLI",
+    "check": "codex",
+    "argv": ["codex"]
+  },
+  "claude": {
+    "name": "Claude CLI",
+    "check": "claude",
+    "argv": ["claude"]
+  },
+  "opencode": {
+    "name": "OpenCode",
+    "check": "opencode",
+    "argv": ["opencode"]
+  },
+  "copilot": {
+    "name": "Copilot CLI",
+    "check": "copilot",
+    "argv": ["copilot"]
+  },
+  "ghui": {
+    "name": "GitHub CLI UI",
+    "check": "ghui",
+    "argv": ["ghui"]
+  },
+  "k9s": {
+    "name": "K9s",
+    "check": "k9s",
+    "argv": ["k9s"]
+  },
+  "yazi": {
+    "name": "Yazi",
+    "check": "yazi",
+    "argv": ["yazi"]
+  }
+}

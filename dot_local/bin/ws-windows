@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+# Collect open Wayland and XWayland windows.
+
+WINDOWS=$(
+  swaymsg -r -t get_tree |
+    jq -r '
+        .. | objects |
+        select(.app_id != null or .window != null) |
+        [
+            .id,
+            (.app_id // .window_properties.class // "Application"),
+            (.name // "Untitled")
+        ] | @tsv
+    '
+)
+
+[ -n "$WINDOWS" ] || exit 0
+
+# Show searchable running windows.
+
+SELECTED=$(
+  printf '%s\n' "$WINDOWS" |
+    fuzzel --dmenu --prompt="Windows: "
+) || exit 0
+
+# Extract the numeric Sway container ID.
+
+ID="${SELECTED%%$'\t'*}"
+
+[[ "$ID" =~ ^[0-9]+$ ]] || exit 1
+
+# Focus the selected window, even on another workspace.
+
+exec "$HOME/.local/bin/ws-minimize" focus "$ID"

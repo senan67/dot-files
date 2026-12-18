@@ -1,0 +1,63 @@
+#!/usr/bin/python3
+"""Render installed screensavers, artwork credits and source links locally."""
+
+import base64, html, io, sys
+from pathlib import Path
+import cairo
+
+home = Path.home()
+cfg = home / ".config/workstation"
+sys.path.insert(0, str(cfg))
+from archive_art import source
+from ascii_scenes import spec
+from wall_ascii import paint, wallpaper, clock
+from datetime import datetime
+from fonts import current
+from theme_catalog import catalog
+
+dest = home / "Pictures/Workstation-ASCII.html"
+dest.parent.mkdir(exist_ok=True)
+themes = catalog(cfg)
+active = (home / ".local/state/workstation/current-theme").read_text().strip()
+with dest.open("w") as f:
+    print(
+        """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workstation · ASCII gallery</title><style>
+body{font:16px system-ui;background:#171b1f;color:#eef1e8;margin:4vw}h1{letter-spacing:-.03em;margin:0}
+p{color:#b3c0bd}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,510px),1fr));gap:28px 24px}
+figure{margin:0}img{width:100%;display:block;border-radius:8px}figcaption{padding:10px 0;font:16px monospace}
+a{color:#c1d9aa}kbd{padding:3px 5px;background:#394144;color:white;border-radius:4px}</style>
+<h1>Workstation · ASCII gallery</h1>
+<p>Open Themes with <kbd>Super Ctrl T</kbd>, highlight a theme and use <kbd>Ctrl P</kbd> for motion.
+Press <kbd>Enter</kbd> in Themes to apply it.</p>
+<p>Wallpapers are converted locally. Fallback scenes include drawings adapted from <a href="https://www.asciiart.eu/">ASCII Art Archive</a>. Spacing reconstructed for the character grid.</p><main>""",
+        file=f,
+    )
+    for name in sorted(themes, key=lambda n: (n != active, n.casefold())):
+        palette = dict(
+            zip(("bg", "surface", "accent", "secondary", "fg"), themes[name])
+        )
+        surface = cairo.ImageSurface(cairo.FORMAT_RGB24, 1280, 720)
+        path = wallpaper(home, name, palette, live=name == active)
+        converted = paint(
+            cairo.Context(surface), 1280, 720, name, palette, current(), 7, path
+        )
+        clock(cairo.Context(surface), 1280, 720, palette, current(), datetime.now())
+        if name == active:
+            surface.write_to_png(str(dest.with_name("Workstation-ASCII-current.png")))
+        buf = io.BytesIO()
+        surface.write_to_png(buf)
+        png = base64.b64encode(buf.getvalue()).decode()
+        key, artist, url = source(name, spec(name)[0])
+        credit = (
+            f'<a href="{url}">{html.escape(key.title())}</a> · {html.escape(artist)}'
+        )
+        if converted:
+            credit = "Wallpaper in ASCII"
+        title = html.escape(name)
+        print(
+            f'<figure><img loading="lazy" alt="{title}" src="data:image/png;base64,{png}"><figcaption>{title} · {credit}</figcaption></figure>',
+            file=f,
+        )
+    print("</main></html>", file=f)
+print(dest)

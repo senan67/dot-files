@@ -1,0 +1,75 @@
+#!/bin/bash
+# Remove the legacy desktop's system integration. Keep unrelated installed apps.
+set -euo pipefail
+if [[ $EUID == 0 ]]; then
+  echo "Run as your normal user. This script asks for sudo." >&2
+  exit 1
+fi
+packages=(omakub-walker omakasui-core-archive-keyring)
+installed=()
+for package in "${packages[@]}"; do
+  if dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null | grep -q 'installed'; then installed+=("$package"); fi
+done
+if ((${#installed[@]})); then
+  plan=$(LC_ALL=C apt-get -s purge "${installed[@]}")
+  echo "$plan" | grep -E '^(Purg|Remv|Inst) ' || true
+  if echo "$plan" | grep -E '^(Purg|Remv|Inst) ' | grep -Ev '^Purg (omakub-walker|omakasui-core-archive-keyring) '; then
+    echo 'Unexpected package changes. Stopping.' >&2
+    exit 1
+  fi
+fi
+if [[ ${1:-} == --check ]]; then exit 0; fi
+sudo /bin/bash -se -- "${installed[@]}" <<'ROOT'
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+backup=$(mktemp -d /var/backups/workstation-standalone.XXXXXX)
+echo "System configuration backup saved in $backup"
+archive() {
+    local file=$1
+    if [[ -e "$file" || -L "$file" ]]; then
+        mkdir -p "$backup$(dirname "$file")"
+        mv -- "$file" "$backup$file"
+    fi
+}
+archive /etc/apt/apt.conf.d/99restart-walker
+if [[ -f /etc/apt/sources.list.d/omakasui-core.sources ]]; then
+    cp -a /etc/apt/sources.list.d/omakasui-core.sources "$backup/"
+fi
+if (( $# )); then dpkg --purge "$@"; fi
+archive /etc/apt/sources.list.d/omakasui-core.sources
+for f in /etc/sysctl.d/90-omakub-file-watchers.conf /etc/systemd/{system,user}.conf.d/99-omakub-nofile.conf; do
+    [[ -f $f ]] || continue
+    dest=${f/omakub/workstation}
+    if [[ ! -e $dest ]]; then cp -a "$f" "$dest"; fi
+    archive "$f"
+done
+for f in /etc/dconf/db/gdm.d/{,locks/}96-omakub-theme; do archive "$f"; done
+gdm=/etc/gdm3/greeter.dconf-defaults
+if [[ -f $gdm ]] && grep -q '/pixmaps/omakub/' "$gdm"; then
+    cp -a "$gdm" "$backup/"
+    sed -i '\|/pixmaps/omakub/|d' "$gdm"
+fi
+dconf update
+archive /usr/share/pixmaps/omakub
+archive /usr/local/share/omakub-appearance
+old=/usr/share/plymouth/themes/omakub/omakub.plymouth
+if update-alternatives --list default.plymouth | grep -Fxq "$old"; then
+    if [[ $(readlink -f /usr/share/plymouth/themes/default.plymouth) == "$old" ]]; then
+        update-alternatives --set default.plymouth /usr/share/plymouth/themes/bgrt/bgrt.plymouth
+        update-initramfs -u
+    fi
+    update-alternatives --remove default.plymouth "$old"
+fi
+archive /usr/share/plymouth/themes/omakub
+ROOT
+if [[ ! -e /etc/apt/apt.conf.d/99restart-walker ]]; then
+  file="$HOME/.local/share/omakub/bin/omakub-restart-walker"
+  if [[ -f $file ]]; then
+    dest=$(mktemp -d "$HOME/.local/state/workstation-backups/walker.XXXXXX")
+    mv "$file" "$dest/"
+    rmdir "$HOME/.local/share/omakub/bin" "$HOME/.local/share/omakub" 2>/dev/null || true
+  fi
+fi
+systemctl --user unset-environment OMAKUB_PATH || true
+systemctl --user daemon-reload || true
+echo 'Log out and sign back in to refresh the desktop environment.'

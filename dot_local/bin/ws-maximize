@@ -1,0 +1,77 @@
+#!/usr/bin/python3
+"""Toggle fullscreen, or maximize within the workspace with --bars."""
+
+import json, re, subprocess as sp, sys
+
+
+def ask(*args):
+    return json.loads(sp.check_output(["swaymsg", "-r", *args], timeout=3))
+
+
+def focused(n, workspace=None, floating=False):
+    if n.get("type") == "workspace":
+        workspace = n
+    if n.get("focused") and workspace and (n.get("app_id") or n.get("window")):
+        return n, workspace, floating
+    for branch in ("nodes", "floating_nodes"):
+        for child in n.get(branch, []):
+            found = focused(child, workspace, floating or branch == "floating_nodes")
+            if found:
+                return found
+
+
+def geometry(x, y, w, h):
+    return (
+        f"resize set width {w} px height {h} px, move absolute position {x} px {y} px"
+    )
+
+
+def command(node, ws, floating):
+    wid = int(node["id"])
+    prefix = f"[con_id={wid}] "
+    if node.get("fullscreen_mode"):
+        return prefix + "fullscreen disable"
+    for mark in node.get("marks", []):
+        m = re.fullmatch(rf"_ws_fill_{wid}_([01])_(-?\d+)_(-?\d+)_(\d+)_(\d+)", mark)
+        if m:
+            was_float, *box = map(int, m.groups())
+            return (
+                prefix
+                + "unmark "
+                + mark
+                + ", "
+                + (geometry(*box) if was_float else "floating disable")
+            )
+    if floating and node.get("scratchpad_state", "none") != "none":
+        return prefix + "floating disable"
+    if not floating and len(ws.get("nodes", [])) == 1 and ws["nodes"][0]["id"] == wid:
+        return None
+
+    def rect(n):
+        return [int(n["rect"][k]) for k in ("x", "y", "width", "height")]
+
+    mark = "_ws_fill_" + "_".join(map(str, [wid, int(floating), *rect(node)]))
+    return prefix + f"mark --add {mark}, floating enable, " + geometry(*rect(ws))
+
+
+def main():
+    if "--bars" not in sys.argv:
+        return ask("fullscreen toggle")
+    found = focused(ask("-t", "get_tree"))
+    if not found:
+        return
+    node, ws, floating = found
+    if node.get("fullscreen_mode"):
+        ask(command(*found))
+        found = focused(ask("-t", "get_tree"))
+        if not found or found[0]["id"] != node["id"]:
+            return
+        if any(m.startswith("_ws_fill_") for m in found[0].get("marks", [])):
+            return
+    action = command(*found)
+    if action:
+        ask(action)
+
+
+if __name__ == "__main__":
+    main()

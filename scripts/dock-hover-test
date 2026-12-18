@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Exercise dock hover timers and dismissal handlers without a display."""
+
+import ast
+from pathlib import Path
+from types import SimpleNamespace
+
+root = Path(__file__).resolve().parents[1]
+tree = ast.parse((root / "dot_local/bin/ws-dock").read_text())
+names = {
+    "dismiss_popup",
+    "cancel_hide",
+    "hide_later",
+    "enter_icon",
+    "leave_icon",
+    "popup_enter",
+    "popup_leave",
+}
+handlers = [
+    node
+    for node in ast.walk(tree)
+    if isinstance(node, ast.FunctionDef) and node.name in names
+]
+assert {node.name for node in handlers} == names
+factory = ast.parse("""
+def build(GLib,Gdk,popup):
+    open_menu=popup
+    open_app="chromium"
+    hovered_app=None
+    over_popup=False
+    hover_timer=None
+    hide_timer=None
+    state={"chromium":[{"id":1}]}
+    opened=[]
+    def choose_window(app):
+        opened.append(app)
+    def inspect():
+        return open_menu,hovered_app,over_popup
+""").body[0]
+factory.body.extend(handlers)
+factory.body.append(ast.parse("return locals()").body[0])
+module = ast.fix_missing_locations(ast.Module(body=[factory], type_ignores=[]))
+namespace = {}
+exec(compile(module, "dock-hover-handlers", "exec"), namespace)
+
+
+class Timer:
+    def __init__(self):
+        self.callbacks = {}
+        self.serial = 0
+
+    def timeout_add(self, delay, callback):
+        self.serial += 1
+        self.callbacks[self.serial] = callback
+        return self.serial
+
+    def source_remove(self, ident):
+        self.callbacks.pop(ident, None)
+
+    def tick(self):
+        for ident in list(self.callbacks):
+            callback = self.callbacks.pop(ident, None)
+            if callback:
+                callback()
+
+
+event = SimpleNamespace(detail=0)
+gdk = SimpleNamespace(NotifyType=SimpleNamespace(INFERIOR=1))
+for enter_popup in (False, True):
+    timer = Timer()
+    closed = []
+    popup = SimpleNamespace(
+        popdown=lambda: closed.append("hidden"),
+        destroy=lambda: closed.append("destroyed"),
+    )
+    callbacks = namespace["build"](timer, gdk, popup)
+    callbacks["enter_icon"](None, event, "chromium")
+    timer.tick()
+    assert callbacks["opened"] == ["chromium"]
+    callbacks["leave_icon"](None, event, "chromium")
+    if enter_popup:
+        callbacks["popup_enter"](None, event)
+        timer.tick()
+        assert not closed
+        callbacks["popup_leave"](None, event)
+    timer.tick()
+    assert closed == ["hidden", "destroyed"]
+    assert callbacks["inspect"]()[0] is None
+
+timer = Timer()
+popup = SimpleNamespace(popdown=lambda: None, destroy=lambda: None)
+callbacks = namespace["build"](timer, gdk, popup)
+callbacks["enter_icon"](None, event, "chromium")
+callbacks["leave_icon"](None, event, "chromium")
+timer.tick()
+assert callbacks["opened"] == []
+print("Dock hover delay, popup crossing, leave dismissal and cancelled hover passed")

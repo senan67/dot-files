@@ -1,0 +1,251 @@
+#!/usr/bin/python3
+"""Spotify mini player. Only monitor output, never the microphone."""
+
+import math, os, sys, time, threading, json, subprocess as sp
+from pathlib import Path
+import cairo, numpy as np
+
+
+def color(h):
+    return tuple(int(h[i : i + 2], 16) / 255 for i in (1, 3, 5))
+
+
+def background(accent):
+    y, x = np.mgrid[0:340, 0:480] / 340
+    light = np.exp(-(((y - 0.68 - 0.13 * np.sin(x * 1.8)) / 0.12) ** 2))
+    curtain = (0.5 + 0.5 * np.cos(48 * x + 2 * np.sin(x * 15 + y * 3) + y * 4)) ** 4
+    glow = np.exp(-(((y - 0.41 - 0.08 * np.cos(x * 5)) / 0.32) ** 2))
+    rgb = (
+        np.array([22, 24, 35])
+        + glow[..., None] * (0.15 + 0.1 * curtain[..., None]) * np.array(accent) * 255
+    )
+    rgb += light[..., None] * [6, 32, 42]
+    pixels = np.zeros((340, 480, 4), np.uint8)
+    pixels[:, :, :3] = rgb[:, :, ::-1].clip(0, 255)
+    return cairo.ImageSurface.create_for_data(pixels, cairo.FORMAT_RGB24, 480, 340)
+
+
+class View:
+    def __init__(self):
+        self.style = None
+        self.accent = color("#80aaff")
+        try:
+            self.accent = color(
+                json.loads(
+                    (Path.home() / ".config/workstation/active.json").read_text()
+                )["accent"]
+            )
+        except (ValueError, KeyError, OSError):
+            pass
+        self.bg = background(self.accent)
+        self.track = ("Connecting to Spotify…", "", 0, 0, False, time.monotonic())
+        self.values = np.zeros(95)
+        self.bars = np.zeros(95)
+        self.capture = None
+        self.running = True
+        self.scale = 1
+        self.dx = self.dy = 0
+
+    def monitor(self):
+        win = np.hanning(2048)
+        edges = np.geomspace(2, 800, 96)
+        try:
+            self.capture = sp.Popen(
+                [
+                    "pw-record",
+                    "-P",
+                    "{ stream.capture.sink = true }",
+                    "--rate=48000",
+                    "--channels=1",
+                    "--format=s16",
+                    "--raw",
+                    "-",
+                ],
+                stdout=sp.PIPE,
+                stderr=sp.DEVNULL,
+            )
+            while self.running:
+                data = self.capture.stdout.read(4096)
+                if len(data) != 4096:
+                    break
+                fft = abs(np.fft.rfft(np.frombuffer(data, dtype="<i2") * win)) / 32768
+                self.values = np.clip(
+                    np.log1p(np.interp(edges[:-1], np.arange(len(fft)), fft) * 4) / 5,
+                    0,
+                    1,
+                )
+        except OSError:
+            pass
+        finally:
+            self.values = np.zeros(95)
+
+    def metadata(self):
+        fmt = "{{title}}\t{{artist}}\t{{position}}\t{{mpris:length}}\t{{status}}"
+        while self.running:
+            try:
+                raw = sp.check_output(
+                    ["playerctl", "-p", "spotify", "metadata", "-f", fmt],
+                    text=True,
+                    timeout=2,
+                    stderr=sp.DEVNULL,
+                )
+                title, artist, pos, length, state = raw.rstrip("\n").split("\t")
+                self.track = (
+                    title,
+                    artist,
+                    float(pos or 0) / 1e6,
+                    float(length or 0) / 1e6,
+                    state == "Playing",
+                    time.monotonic(),
+                )
+            except (ValueError, OSError, sp.SubprocessError):
+                self.track = (
+                    "Waiting for Spotify",
+                    "Sign in or start a track in Spotify",
+                    0,
+                    0,
+                    False,
+                    time.monotonic(),
+                )
+            time.sleep(1)
+
+    def draw(self, c, w, h):
+        c.set_source_rgb(0.086, 0.094, 0.137)
+        c.paint()
+        c.save()
+        c.scale(w / 480, h / 340)
+        c.set_source_surface(self.bg)
+        c.paint()
+        c.restore()
+        self.scale = s = min(w / 960, h / 680)
+        self.dx, self.dy = (w - 960 * s) / 2, (h - 680 * s) / 2
+        c.translate(self.dx, self.dy)
+        c.scale(s, s)
+
+        def label(text, y, size, bold=False):
+            c.select_font_face("DejaVu Sans", 0, int(bold))
+            c.set_font_size(size)
+            if c.text_extents(text).width > 805:
+                while text and c.text_extents(text + "…").width > 805:
+                    text = text[:-1]
+                text += "…"
+            c.set_source_rgba(0.89, 0.92, 1, 1 if bold else 0.76)
+            c.move_to(480 - c.text_extents(text).width / 2, y)
+            c.show_text(text)
+
+        title, artist, pos, length, playing, stamp = self.track
+        if playing:
+            pos += time.monotonic() - stamp
+        ratio = min(1, pos / length) if length else 0
+        label(self.style or "Lo-fi", 91, 46, True)
+        label(title, 136, 21, True)
+        label("‹   Change genre   ›" if self.style else artist, 165, 16)
+        if not self.style:
+            self.bars = (
+                0.78 * self.bars + 0.22 * self.values if playing else self.bars * 0.84
+            )
+        for i, level in enumerate(self.bars):
+            x = 54 + 9 * i
+            n = int(16 * level)
+            for j in range(-n, n + 1):
+                c.rectangle(x - 3, 346 + j * 9 - 3, 6, 6)
+            c.set_source_rgba(*self.accent, 1 if i < 95 * ratio else 0.38)
+            c.fill()
+
+        def clock(t):
+            return "%d:%02d" % divmod(int(max(0, t)), 60)
+
+        label(clock(min(pos, length)) + " / " + clock(length), 541, 16)
+        c.set_source_rgb(*self.accent)
+        c.arc(480, 600, 30, 0, math.tau)
+        c.fill()
+        for x, d in [(407, -1), (553, 1)]:
+            c.move_to(x - 7 * d, 591)
+            c.line_to(x + 5 * d, 600)
+            c.line_to(x - 7 * d, 609)
+            c.rectangle(x + 6 * d, 591, 2 * d, 18)
+            c.fill()
+        c.set_source_rgb(0.08, 0.1, 0.13)
+        if playing:
+            for x in (473, 483):
+                c.rectangle(x, 590, 4, 20)
+        else:
+            c.move_to(474, 588)
+            c.line_to(492, 600)
+            c.line_to(474, 612)
+        c.fill()
+
+
+def main():
+    import gi
+
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk, Gdk, GLib
+
+    local = "--local" in sys.argv
+    GLib.set_prgname("ws-tunes" if local else "ws-lofi-view")
+    v = View()
+    win = Gtk.Window(title="Local tunes" if local else "Lo-fi · Spotify")
+    win.set_default_size(960, 680)
+    area = Gtk.DrawingArea()
+    win.add(area)
+    area.connect(
+        "draw",
+        lambda a, c: v.draw(c, a.get_allocated_width(), a.get_allocated_height()),
+    )
+
+    def send(*args):
+        sp.Popen(["playerctl", "-p", "spotify", *args], stderr=sp.DEVNULL)
+
+    if local:
+        sys.path.insert(0, str(Path.home() / ".config/workstation"))
+        from local_tunes import Player
+
+        player = Player(v, win)
+        sp.Popen(["playerctl", "-p", "spotify", "pause"], stderr=sp.DEVNULL)
+        send = player.send
+
+    def click(_, e):
+        if e.button != 1:
+            return
+        x, y = (e.x - v.dx) / v.scale, (e.y - v.dy) / v.scale
+        if local and 370 < x < 590 and 142 < y < 187:
+            send("genre")
+        if 565 < y < 635:
+            for center, action in [
+                (407, "previous"),
+                (480, "play-pause"),
+                (553, "next"),
+            ]:
+                if abs(x - center) < 33:
+                    send(action)
+        if 50 <= x <= 910 and 198 <= y <= 494 and v.track[3]:
+            send("position", str((x - 50) / 860 * v.track[3]))
+
+    def key(_, e):
+        k = Gdk.keyval_name(e.keyval)
+        if k in ("Escape", "q"):
+            win.close()
+        if local and k == "g":
+            send("genre")
+        if k in ("space", "Right", "Left"):
+            send({"space": "play-pause", "Right": "next", "Left": "previous"}[k])
+
+    area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+    area.connect("button-press-event", click)
+    win.connect("key-press-event", key)
+    win.connect("destroy", Gtk.main_quit)
+    for fn in () if local else (v.monitor, v.metadata):
+        threading.Thread(target=fn, daemon=True).start()
+    GLib.timeout_add(50, lambda: area.queue_draw() or True)
+    win.show_all()
+    Gtk.main()
+    v.running = False
+    if local:
+        player.close()
+    if v.capture:
+        v.capture.terminate()
+
+
+if __name__ == "__main__":
+    main()

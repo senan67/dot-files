@@ -1,0 +1,38 @@
+#!/usr/bin/python3
+"""Keep existing browser history and restore normal browsing sessions at launch."""
+
+from pathlib import Path
+import json, os, shutil, tempfile
+
+home = Path.home()
+backup = Path(
+    tempfile.mkdtemp(prefix="browser-", dir=home / ".local/state/workstation-backups")
+)
+
+
+def update(p, text):
+    if p.exists():
+        if p.read_text() == text:
+            return
+        dest = backup / p.relative_to(home)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(p, dest)
+    with tempfile.NamedTemporaryFile(mode="w", dir=p.parent, delete=False) as tmp:
+        tmp.write(text)
+    os.replace(tmp.name, p)
+
+
+for root in [
+    home / ".config/chromium",
+    *(home / ".local/share/workstation/web").glob("*"),
+]:
+    p = root / "Default/Preferences"
+    if not p.is_file() or root.name == "lofi-live":
+        continue
+    if (root / "SingletonLock").is_symlink():
+        print("Skipped locked Chromium profile", root.name)
+        continue
+    data = json.loads(p.read_text())
+    data.setdefault("session", {})["restore_on_startup"] = 1
+    update(p, json.dumps(data, separators=(",", ":")))
+print("Backup", backup)

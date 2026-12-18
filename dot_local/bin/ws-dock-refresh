@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+export PATH="$HOME/.local/bin:$PATH"
+exec 9>"$XDG_RUNTIME_DIR/ws-dock-refresh.lock"
+flock -n 9 || exit 0
+if grep -q '/ws-dock.service' /proc/self/cgroup; then
+  exit 0
+fi
+stamp="$XDG_RUNTIME_DIR/ws-dock-version"
+version=$(sha256sum "$HOME/.local/bin/ws-dock" "$HOME/.config/systemd/user/ws-dock.service" | sha256sum)
+if [[ ! -r $stamp || $(cat "$stamp") != "$version" ]]; then
+  systemctl --user import-environment WAYLAND_DISPLAY SWAYSOCK DISPLAY
+  systemctl --user daemon-reload
+  systemctl --user restart ws-dock.service
+  printf '%s\n' "$version" >"$stamp"
+fi

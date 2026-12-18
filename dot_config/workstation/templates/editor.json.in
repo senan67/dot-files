@@ -1,0 +1,131 @@
+{
+  "name": "Workstation: Tokyo Night",
+  "type": "dark",
+  "colors": {
+    "foreground": "@fg@",
+    "icon.foreground": "@accent@",
+    "banner.background": "@surface@",
+    "banner.foreground": "@fg@",
+    "banner.iconForeground": "@secondary@",
+    "statusBar.noFolderBackground": "@surface@",
+    "statusBarItem.remoteBackground": "@accent@",
+    "statusBarItem.remoteForeground": "@bg@",
+    "titleBar.inactiveBackground": "@bg@",
+    "titleBar.inactiveForeground": "@muted@",
+    "button.background": "@accent@",
+    "button.foreground": "@bg@",
+    "badge.background": "@accent@",
+    "badge.foreground": "@bg@",
+    "focusBorder": "@accent@",
+    "editor.background": "@bg@",
+    "editor.foreground": "@fg@",
+    "editorCursor.foreground": "@accent@",
+    "editorLineNumber.foreground": "@muted@",
+    "editorLineNumber.activeForeground": "@accent@",
+    "editor.lineHighlightBackground": "@surface@",
+    "sideBar.background": "@surface@",
+    "sideBar.foreground": "@fg@",
+    "activityBar.background": "@bg@",
+    "activityBar.foreground": "@accent@",
+    "statusBar.background": "@surface@",
+    "statusBar.foreground": "@fg@",
+    "titleBar.activeBackground": "@surface@",
+    "titleBar.activeForeground": "@fg@",
+    "panel.background": "@bg@",
+    "terminal.background": "@bg@",
+    "terminal.foreground": "@fg@",
+    "input.background": "@surface@",
+    "input.foreground": "@fg@",
+    "list.activeSelectionBackground": "@surface@",
+    "list.activeSelectionForeground": "@fg@",
+    "tab.activeBackground": "@bg@",
+    "tab.inactiveBackground": "@surface@",
+    "editorGroupHeader.tabsBackground": "@bg@",
+    "titleBar.inactiveBackground": "@bg@",
+    "panelTitle.activeBackground": "@bg@",
+    "editorGroup.emptyBackground": "@bg@",
+    "tab.border": "@surface@",
+    "editorGroupHeader.tabsBorder": "@surface@",
+    "panel.border": "@surface@",
+    "sideBar.border": "@surface@",
+    "statusBar.border": "@surface@",
+    "titleBar.border": "@surface@",
+    "dropdown.background": "@surface@",
+    "menu.background": "@surface@",
+    "tab.activeForeground": "@fg@",
+    "panelTitle.activeForeground": "@fg@",
+    "menu.foreground": "@fg@",
+    "tab.inactiveForeground": "@muted@",
+    "titleBar.inactiveForeground": "@muted@",
+    "panelTitle.inactiveForeground": "@muted@",
+    "tab.activeBorderTop": "@accent@",
+    "panelTitle.activeBorder": "@accent@",
+    "notifications.background": "@surface@",
+    "notificationCenterHeader.background": "@surface@",
+    "banner.background": "@surface@",
+    "editorWidget.background": "@surface@",
+    "statusBarItem.remoteBackground": "@surface@",
+    "notifications.foreground": "@fg@",
+    "notificationCenterHeader.foreground": "@fg@",
+    "banner.foreground": "@fg@",
+    "editorWidget.foreground": "@fg@",
+    "dropdown.foreground": "@fg@",
+    "statusBarItem.remoteForeground": "@fg@",
+    "notifications.border": "@accent@",
+    "textLink.foreground": "@accent@",
+    "banner.iconForeground": "@accent@",
+    "button.background": "@accent@",
+    "statusBarItem.prominentForeground": "@accent@",
+    "button.foreground": "@bg@"
+  },
+  "tokenColors": [
+    {
+      "scope": "comment",
+      "settings": {
+        "foreground": "@muted@"
+      }
+    },
+    {
+      "scope": "string",
+      "settings": {
+        "foreground": "@green@"
+      }
+    },
+    {
+      "scope": "keyword",
+      "settings": {
+        "foreground": "@secondary@"
+      }
+    },
+    {
+      "scope": "constant.numeric",
+      "settings": {
+        "foreground": "@yellow@"
+      }
+    },
+    {
+      "scope": "entity.name.function",
+      "settings": {
+        "foreground": "@accent@"
+      }
+    },
+    {
+      "scope": "entity.name.type",
+      "settings": {
+        "foreground": "@accent@"
+      }
+    },
+    {
+      "scope": "variable",
+      "settings": {
+        "foreground": "@fg@"
+      }
+    },
+    {
+      "scope": "storage",
+      "settings": {
+        "foreground": "@secondary@"
+      }
+    }
+  ]
+}

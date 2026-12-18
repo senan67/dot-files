@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+[[ $(uname -m) == x86_64 ]]
+base="$HOME/.local/opt"
+target="$base/nvim-0.13.0"
+mkdir -p "$base" "$HOME/.local/bin"
+if [[ ! -d $target ]]; then
+  work=$(mktemp -d)
+  curl --proto '=https' --max-time 90 -fsSL https://github.com/neovim/neovim/releases/download/v0.13.0/nvim-linux-x86_64.tar.gz -o "$work/editor.tar.gz"
+  echo "c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0  $work/editor.tar.gz" | sha256sum -c -
+  tar -xzf "$work/editor.tar.gz" -C "$work"
+  mv "$work/nvim-linux-x86_64" "$target"
+fi
+cd "$HOME"
+result=$("$target/bin/nvim" --headless +'lua print("Workstation editor",vim.g.workstation_theme_name,vim.fn.exists(":Oil"))' +qa 2>&1)
+echo "$result"
+if grep -qi 'error detected\|requires Neovim' <<<"$result"; then exit 1; fi
+if [[ ! -e $HOME/.local/bin/nvim ]]; then ln -s "$target/bin/nvim" "$HOME/.local/bin/nvim"; fi
+"$HOME/.local/bin/nvim" --version | head -3

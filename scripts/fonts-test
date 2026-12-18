@@ -1,0 +1,74 @@
+#!/usr/bin/python3
+"""Check font and size propagation without touching the desktop."""
+
+import json
+import math
+import sys
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dot_config/workstation"))
+import fonts
+from pages import pages
+
+assert len(pages["Appearance"]) == 4
+assert len(pages["Fonts"]) == 5
+assert "Manage fonts" not in pages and "Linux wallpapers" not in pages
+assert not any("fonts" in label.lower() for label, _ in pages["Update"])
+
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    state = root / "state/font"
+    config = root / "config"
+    fixtures = {
+        "ghostty/config": "font-family = JetBrainsMono Nerd Font\nfont-size = 13\n",
+        "sway/config": "font pango:JetBrainsMono Nerd Font 13\n",
+        "gtk-3.0/settings.ini": "[Settings]\ngtk-font-name = JetBrainsMono Nerd Font 13\n",
+        "fuzzel/fuzzel.ini": "[main]\nfont=JetBrainsMono Nerd Font:size=13\n",
+        "swayosd/style.css": '* {font: 13pt "JetBrainsMono Nerd Font";}\n',
+        "waybar/style.css": "* {font-size: 13pt;}\n#clock {font-size: 56pt;}\n",
+        "Code/User/settings.json": '{"editor.fontSize":13,"editor.fontFamily":"old"}',
+        "fontconfig/conf.d/55-workstation.conf": "<fontconfig/>",
+    }
+    for rel, text in fixtures.items():
+        file = config / rel
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+    with (
+        patch.object(fonts, "STATE", state),
+        patch.object(fonts, "CONFIG", config),
+        patch.object(fonts, "families", return_value=["DejaVu Sans Mono"]),
+        patch.object(fonts.sp, "run") as run,
+        patch.dict(fonts.os.environ, {"SWAYSOCK": ""}),
+    ):
+        fonts.apply("DejaVu Sans Mono", 16)
+        assert fonts.current_size() == 16
+        assert "font-size = 16" in (config / "ghostty/config").read_text()
+        assert "font pango:DejaVu Sans Mono 16" in (config / "sway/config").read_text()
+        assert "DejaVu Sans Mono 16" in (config / "gtk-3.0/settings.ini").read_text()
+        assert "DejaVu Sans Mono:size=16" in (config / "fuzzel/fuzzel.ini").read_text()
+        assert (
+            'font: 16pt "DejaVu Sans Mono"'
+            in (config / "swayosd/style.css").read_text()
+        )
+        assert "font-size: 16pt" in (config / "waybar/style.css").read_text()
+        assert "font-size: 56pt" in (config / "waybar/style.css").read_text()
+        code = json.loads((config / "Code/User/settings.json").read_text())
+        assert code["editor.fontSize"] == 13
+        assert code["terminal.integrated.fontSize"] == 13
+        assert code["window.zoomLevel"] == round(math.log(21 / 13, 1.2), 2)
+        assert (
+            "DejaVu Sans Mono"
+            in (config / "fontconfig/conf.d/55-workstation.conf").read_text()
+        )
+        assert run.call_count == 3  # GTK interface, document and monospace settings.
+        # A theme starts from its default font and size; the saved selection wins.
+        result = fonts.style(
+            "ghostty/config", fixtures["ghostty/config"], fonts.current()
+        )
+        assert "font-size = 16" in result and "DejaVu Sans Mono" in result
+        fonts.apply("DejaVu Sans Mono", 12)
+        assert "font-size: 12pt" in (config / "waybar/style.css").read_text()
+        assert "font: 12pt" in (config / "swayosd/style.css").read_text()
+print("Clean menus, desktop font propagation and theme size preservation passed")

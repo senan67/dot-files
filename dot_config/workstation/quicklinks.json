@@ -1,0 +1,6 @@
+{
+  "Search packages": "https://packages.ubuntu.com/search?keywords={query}",
+  "Search GitHub": "https://github.com/search?q={query}",
+  "Search documentation": "https://devdocs.io/#q={query}",
+  "Search Python packages": "https://pypi.org/search/?q={query}"
+}

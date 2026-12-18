@@ -1,0 +1,46 @@
+#!/usr/bin/python3
+"""Exercise the installed menu without issuing a power command."""
+
+import os, runpy, sys, tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path.home() / ".config/workstation"))
+import panel
+from gi.repository import GLib
+
+center = runpy.run_path(str(Path.home() / ".local/bin/ws-center"))
+
+
+def inspect(title, items, pages):
+    assert title == "Power"
+    assert pages["System"][0][-1][2] == "Power"
+    assert [row[2] for row in pages["Power"][0]] == [
+        "lock",
+        "suspend",
+        ["ws", "confirm", "Logout"],
+        ["ws", "confirm", "Reboot"],
+        ["ws", "confirm", "Shutdown"],
+    ]
+    with tempfile.TemporaryDirectory() as folder:
+        os.environ["XDG_RUNTIME_DIR"] = folder
+        channel = panel.page_channel("Workstation", pages)
+        messages = []
+
+        def receive(fd, condition):
+            messages.append(os.read(fd, 4096))
+            return False
+
+        GLib.io_add_watch(channel, GLib.PRIORITY_DEFAULT, GLib.IO_IN, receive)
+        try:
+            panel.page_channel(title, pages)
+        except SystemExit as e:
+            assert e.code == 0
+        GLib.MainContext.default().iteration(False)
+        assert messages == [b"Power\n"], messages
+        os.close(channel)
+    print("Power navigation, shortcut forwarding and confirmation targets passed")
+    raise SystemExit
+
+
+panel.pick = inspect
+center["main"]("power")

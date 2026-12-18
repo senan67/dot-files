@@ -1,0 +1,39 @@
+#!/usr/bin/python3
+from pathlib import Path
+from unittest.mock import patch, Mock
+import sys, runpy
+
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / "dot_config/workstation"))
+import software
+
+main = runpy.run_path(str(root / "dot_local/bin/ws-music"))["main"]
+for action in ("stop", "radio-stop"):
+    calls = []
+    with patch.dict(
+        main.__globals__,
+        active=lambda: False,
+        quiet=lambda *args: calls.append(args) or True,
+    ):
+        assert main(action) == 0
+        assert not any("pkill" in args for args in calls)
+        assert (("playerctl", "-p", "spotify", "pause") in calls) == (action == "stop")
+spotify = runpy.run_path(str(root / "dot_local/bin/ws-spotify"))["main"]
+with (
+    patch.dict(spotify.__globals__, client=lambda: ["spotify"]),
+    patch("subprocess.run"),
+    patch("subprocess.call", return_value=0),
+    patch("subprocess.Popen") as start,
+):
+    assert spotify(["--resume"]) == 0
+    assert start.call_count == 1 and start.call_args.args[0][-1] == "watch-ads"
+with patch.object(
+    software, "read", return_value="Remv spotifast [1]\nInst cliamp (2)\nRemv other"
+):
+    try:
+        software.plan("APT", "Replace", "spotifast")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Unexpected package change")
+print("Spotify background resume, scoped stop and replacement guard passed")

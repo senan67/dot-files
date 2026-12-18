@@ -1,0 +1,14 @@
+#!/bin/bash
+# Ubuntu's Pinta launcher invokes dotnet by name; the local runtime is not on PATH.
+set -euo pipefail
+if command -v dotnet >/dev/null 2>&1; then
+  exec /usr/bin/pinta "$@"
+fi
+for runtime in "${DOTNET_ROOT:-/opt/dotnet-pinta}" /opt/dotnet-pinta "$HOME/.dotnet" /usr/share/dotnet; do
+  if [[ -x $runtime/dotnet && -f /usr/lib/pinta/Pinta.dll ]]; then
+    export DOTNET_ROOT="$runtime"
+    exec "$runtime/dotnet" /usr/lib/pinta/Pinta.dll "$@"
+  fi
+done
+notify-send 'Pinta could not start' 'Install the .NET 8 runtime or a screenshot editor such as Satty or Swappy.' || true
+exit 1

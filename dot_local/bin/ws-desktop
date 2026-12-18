@@ -1,0 +1,12 @@
+#!/bin/bash
+set -eu
+exec 9>"$XDG_RUNTIME_DIR/ws-desktop.lock"
+flock -n 9 || exit 0
+systemctl --user import-environment WAYLAND_DISPLAY SWAYSOCK XDG_CURRENT_DESKTOP DISPLAY
+# The workstation task dock replaces nwg-dock; remove any old launcher dock.
+pkill -x nwg-dock >/dev/null 2>&1 || true
+systemctl --user start swaync.service
+"$HOME/.local/bin/ws-dock-refresh"
+for service in osd displays; do
+  systemctl --user start "ws-$service.service"
+done

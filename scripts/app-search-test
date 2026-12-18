@@ -1,0 +1,48 @@
+#!/usr/bin/python3
+"""Check ranking without a running compositor."""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dot_config/workstation"))
+from panel import app_matches
+
+rows = [
+    (s,)
+    for s in (
+        "Software Updater",
+        "Software",
+        "Visual Studio Code\tSuper+Shift+V",
+        "◆   ChatGPT",
+        "Other Software",
+        "Spotify",
+        "Sysprof",
+    )
+]
+assert app_matches(rows, []) == list(range(len(rows)))
+assert app_matches(rows, ["sof"]) == [1, 0, 4]
+assert app_matches(rows, ["software"]) == [1, 0, 4]
+for terms in (["vscode"], ["vsc"], ["studio", "vis"]):
+    assert app_matches(rows, terms) == [2]
+assert app_matches(rows, ["chat"]) == [3]
+assert not app_matches(rows, ["shift"])
+print("Application search passed")
+
+from panel import menu_matches
+
+section = [
+    ("◆   " + n,)
+    for n in [
+        "Themes",
+        "Backgrounds",
+        "Screensaver",
+        "Sync app colors",
+        "Linux wallpapers",
+    ]
+]
+assert menu_matches(section, ["s"]) == [2, 3]
+assert menu_matches(section, ["wall"]) == [4]
+assert menu_matches([("Solid color",), ("Black shores",), ("Ship at sea",)], ["s"]) == [
+    0,
+    2,
+]

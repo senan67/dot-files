@@ -1,0 +1,124 @@
+#!/usr/bin/python3
+"""Local preview only. The photo button saves one still from the current stream."""
+
+import datetime, fcntl, os, sys
+from pathlib import Path
+import gi
+
+for name, version in [("Gtk", "3.0"), ("Gst", "1.0"), ("GstVideo", "1.0")]:
+    gi.require_version(name, version)
+from gi.repository import Gtk, Gdk, Gst, GstVideo, GLib
+
+
+def snapshot(sample, folder):
+    jpeg = GstVideo.video_convert_sample(
+        sample, Gst.Caps.from_string("image/jpeg"), 2 * Gst.SECOND
+    )
+    data = jpeg.get_buffer()
+    folder.mkdir(parents=True, exist_ok=True)
+    dest = folder / datetime.datetime.now().strftime("Camera-%Y%m%d-%H%M%S-%f.jpg")
+    with dest.open("xb") as file:
+        file.write(data.extract_dup(0, data.get_size()))
+    return dest
+
+
+def main(node, state):
+    Gst.init(None)
+    os.umask(0o077)
+    app = Gtk.Application(application_id="org.workstation.Camera")
+
+    def activate(app):
+        if app.get_windows():
+            app.get_windows()[0].close()
+            return
+        win = Gtk.ApplicationWindow(application=app, title="Camera")
+        win.set_default_size(800, 600)
+        win.connect(
+            "key-press-event",
+            lambda w, e: w.close() if e.keyval == Gdk.KEY_Escape else False,
+        )
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=12)
+        win.add(box)
+        status = Gtk.Label(label="Starting camera…", wrap=True)
+        controls = Gtk.Box(spacing=12)
+        button = Gtk.Button(label="Take photo")
+        button.set_sensitive(False)
+        close = Gtk.Button(label="Close")
+        close.connect("clicked", lambda *_: win.close())
+        controls.pack_start(button, False, False, 0)
+        controls.pack_start(status, True, True, 0)
+        controls.pack_end(close, False, False, 0)
+        box.pack_end(controls, False, False, 0)
+        if not node:
+            win.set_default_size(570, 130)
+            status.set_text(
+                "The USB camera is disabled. Restart Ubuntu once to re-enable it."
+                if state == "disabled"
+                else "No camera detected. Check the camera privacy switch."
+            )
+            win.show_all()
+            return
+        pipe = Gst.parse_launch(
+            "v4l2src name=camera ! decodebin ! videoconvert ! gtksink name=view sync=false"
+        )
+        pipe.get_by_name("camera").set_property("device", node)
+        sink = pipe.get_by_name("view")
+        box.pack_start(sink.get_property("widget"), True, True, 0)
+        live = open(Path(os.environ["XDG_RUNTIME_DIR"]) / "ws-camera.live", "a")
+        bus = pipe.get_bus()
+        bus.add_signal_watch()
+
+        def stop(*_):
+            bus.remove_signal_watch()
+            pipe.set_state(Gst.State.NULL)
+            live.close()
+
+        def event(bus, msg):
+            if msg.type == Gst.MessageType.ERROR or msg.type == Gst.MessageType.EOS:
+                detail = (
+                    msg.parse_error()[0].message
+                    if msg.type == Gst.MessageType.ERROR
+                    else "Stream ended"
+                )
+                status.set_text(
+                    detail + " • Close other camera apps and reopen Camera."
+                )
+                button.set_sensitive(False)
+                pipe.set_state(Gst.State.NULL)
+                fcntl.flock(live, fcntl.LOCK_UN)
+            elif (
+                msg.type == Gst.MessageType.STATE_CHANGED
+                and msg.src == pipe
+                and msg.parse_state_changed()[1] == Gst.State.PLAYING
+            ):
+                fcntl.flock(live, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                status.set_text("Live preview")
+                button.set_sensitive(True)
+
+        def photo(*_):
+            sample = sink.get_property("last-sample")
+            if sample is None:
+                status.set_text("Waiting for video")
+                return
+            try:
+                root = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+                path = snapshot(
+                    sample,
+                    (Path(root) if root else Path.home() / "Pictures") / "Camera",
+                )
+                status.set_text("Saved " + path.name)
+            except (GLib.Error, OSError) as e:
+                status.set_text(str(e))
+
+        bus.connect("message", event)
+        button.connect("clicked", photo)
+        win.connect("destroy", stop)
+        win.show_all()
+        pipe.set_state(Gst.State.PLAYING)
+
+    app.connect("activate", activate)
+    return app.run([sys.argv[0]])
+
+
+if __name__ == "__main__":
+    sys.exit(main(*sys.argv[1:]))

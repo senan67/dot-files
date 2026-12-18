@@ -1,0 +1,18 @@
+@import url("file:///etc/xdg/swayosd/style.css");
+window#osd {
+  background: $surface;
+  border: 2px solid $accent;
+  border-radius: 0;
+}
+window#osd label,
+window#osd image {
+  color: $fg;
+  font: 13pt "JetBrainsMono Nerd Font";
+}
+window#osd progress,
+window#osd segment.active {
+  background: $accent;
+}
+window#osd trough {
+  background: $border;
+}

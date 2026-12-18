@@ -1,0 +1,54 @@
+#!/bin/bash
+set -euo pipefail
+original=$HOME
+export NO_AT_BRIDGE=1 GTK_A11Y=none GIO_USE_VFS=local WLR_BACKENDS=headless WLR_RENDERER=pixman
+unset SWAYSOCK DISPLAY WAYLAND_DISPLAY
+HOME=$(mktemp -d)
+export HOME XDG_RUNTIME_DIR=$HOME XDG_CONFIG_HOME=$HOME/.config XDG_DATA_HOME=$HOME/.local/share XDG_CACHE_HOME=$HOME/.cache
+scripts/install --offline
+mkdir -p "$XDG_DATA_HOME" "$HOME/mock"
+ln -s "$original/.local/share/fonts" "$XDG_DATA_HOME/fonts"
+ln -s "$original/.config/workstation/backgrounds" "$XDG_CONFIG_HOME/workstation/backgrounds"
+for tool in sway swaymsg pkill dconf gsettings makoctl tmux fuzzel; do ln -s /bin/true "$HOME/mock/$tool"; done
+export PATH="$HOME/.local/bin:$PATH"
+PATH="$HOME/mock:$PATH" ws-theme "$(cat "$original/.local/state/workstation/current-theme")" >/dev/null
+cd "$HOME"
+echo "$HOME"
+printf 'output * resolution 1920x1080\n' >config
+grep '^output .* bg ' .config/sway/config >>config
+sway -c "$PWD/config" >log 2>&1 &
+server=$!
+trap 'kill "$server" 2>/dev/null || true' EXIT
+sleep 1
+export SWAYSOCK="$PWD/sway-ipc.$UID.$server.sock" WAYLAND_DISPLAY=wayland-1
+[[ -S $PWD/$WAYLAND_DISPLAY ]] || export WAYLAND_DISPLAY=wayland-0
+swaymsg -t get_outputs | jq -e '.[0].name|startswith("HEADLESS")'
+ws desktop >/dev/null
+swaymsg -t get_workspaces | jq -e 'any(.[];.focused and .name=="Desktop")'
+ws desktop >/dev/null
+swaymsg -t get_workspaces | jq -e 'any(.[];.focused and .name=="1")'
+waybar >bar.log 2>&1 &
+bar=$!
+sleep 2
+kill -0 "$bar"
+grim bar.png
+ghostty --gtk-single-instance=false -e sleep 14 >terminal.log 2>&1 &
+sleep 1.7
+ws-maximize --bars
+swaymsg -rt get_workspaces | jq -e 'any(.[];.focused and .name=="1")'
+swaymsg -rt get_tree | jq -e '..|objects|select(.focused==true)|.fullscreen_mode == 0 and .rect.y >= 35'
+grim maximized.png
+ws-maximize
+swaymsg -rt get_tree | jq -e '..|objects|select(.focused==true)|.fullscreen_mode == 1'
+ws-maximize
+ws-maximize --bars
+swaymsg -rt get_workspaces | jq -e 'any(.[];.focused and .name=="1")'
+swaymsg output HEADLESS-1 scale 2 >/dev/null
+sleep 1
+grim large.png
+swaymsg output HEADLESS-1 scale 1 >/dev/null
+sleep .5
+ws lock
+sleep .5
+pgrep -x -f "gtklock -s $HOME/.config/gtklock/style.css .*"
+grim locked.png

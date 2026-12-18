@@ -1,0 +1,174 @@
+@define-color bg #2d353b;
+@define-color surface #343f44;
+@define-color fg #d3c6aa;
+@define-color muted #828bb8;
+@define-color blue #a7c080;
+@define-color cyan #e69875;
+@define-color green #9ece6a;
+@define-color purple #e69875;
+@define-color yellow #e0af68;
+@define-color red #f7768e;
+
+* {
+  font-family:
+    "JetBrainsMono Nerd Font Propo", "JetBrainsMono Nerd Font", monospace;
+  font-size: 13pt;
+  border: none;
+  border-radius: 0;
+  min-height: 0;
+}
+
+window#waybar {
+  background: alpha(@bg, 0.93);
+  color: @fg;
+  border-bottom: 1px solid @surface;
+}
+
+tooltip {
+  background: @surface;
+  color: @fg;
+  border: 1px solid @blue;
+}
+
+#custom-launcher {
+  color: @blue;
+  font-size: 13pt;
+  padding: 0 10px;
+}
+
+#workspaces button {
+  padding: 0 5px;
+  margin: 0;
+  color: @muted;
+  background: transparent;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+#workspaces button.focused {
+  background: @blue;
+  color: #000000;
+}
+
+#workspaces button.visible {
+  color: @cyan;
+}
+
+#workspaces button.focused.visible {
+  color: #000000;
+}
+
+#workspaces button.urgent {
+  background: @red;
+  color: #000000;
+}
+
+#workspaces button:hover {
+  background: @surface;
+  color: @fg;
+}
+
+#window {
+  color: @muted;
+  padding: 0 5px;
+}
+
+#mode {
+  color: @yellow;
+}
+#workspaces button {
+  min-width: 18px;
+}
+/* The Propo face reserves the full ink width of each status glyph. */
+.modules-right label {
+  padding: 0 10px;
+  margin: 0;
+  border-right: 1px solid alpha(@bg, 0.26);
+  font-feature-settings: "tnum";
+}
+#tray {
+  padding: 0 8px;
+}
+#tray menu label {
+  padding: 2px 6px;
+  border: none;
+}
+#custom-camera,
+#bluetooth,
+#custom-expand,
+#custom-bell,
+#language,
+#backlight,
+#custom-gpu,
+#custom-temperature,
+#disk {
+  background-color: #343f44;
+  color: #ffffff;
+}
+#pulseaudio {
+  background-color: #d3b36e;
+  color: #000000;
+}
+#custom-network {
+  background-color: #64a5b7;
+  color: #000000;
+}
+#cpu {
+  background-color: #64bf82;
+  color: #000000;
+}
+#memory {
+  background-color: #bf74b4;
+  color: #000000;
+}
+#custom-battery {
+  background-color: #a2b497;
+  color: #000000;
+}
+#language {
+  background-color: #72aa9d;
+  color: #000000;
+}
+#clock {
+  background-color: #4d5554;
+  color: #ffffff;
+  font-weight: bold;
+}
+#custom-power {
+  background-color: #a7c080;
+  color: #000000;
+}
+#custom-battery.warning {
+  background-color: #d3b36e;
+  color: #000000;
+}
+#custom-battery.critical,
+#custom-network.disconnected,
+#pulseaudio.muted:not(.mic),
+#pulseaudio.mic.source-muted,
+#custom-camera.enabled,
+#custom-recording.recording {
+  background-color: #f7768e;
+  color: #000000;
+}
+.modules-right label:hover {
+  box-shadow: inset 0 -3px alpha(currentColor, 0.75);
+}
+/* Keep adjacent targets still as sensor readings cross ten percent. */
+#cpu,
+#memory {
+  min-width: 64px;
+}
+#custom-network,
+#backlight,
+#custom-battery,
+#pulseaudio:not(.mic) {
+  min-width: 73px;
+}
+#custom-camera,
+#bluetooth,
+#pulseaudio.mic,
+#custom-bell,
+#custom-power {
+  min-width: 20px;
+}

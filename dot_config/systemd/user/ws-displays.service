@@ -1,0 +1,9 @@
+[Unit]
+Description=Workstation displays
+PartOf=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+ExecStart=/usr/bin/kanshi
+Restart=on-failure
+RestartSec=3

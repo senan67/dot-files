@@ -1,0 +1,79 @@
+#!/usr/bin/python3
+"""Drive the actual menu in the private display without launching any app."""
+
+import runpy, sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path.home() / ".config/workstation"))
+from panel import Gtk, GLib, Gdk
+
+ws = runpy.run_path(str(Path.home() / ".local/bin/ws-center"))
+steps = []
+
+
+def test():
+    win = next(w for w in Gtk.Window.list_toplevels() if w.get_name() == "overlay")
+    box = win.get_child().get_child()
+    top, entry, body = box.get_children()
+    back, caption, count = top.get_children()
+    page = caption.get_text()
+    assert box.get_allocated_width() < win.get_allocated_width()
+
+    def wheel(widget, direction):
+        event = Gdk.Event.new(Gdk.EventType.SCROLL)
+        event.direction = direction
+        event.window = widget.get_window()
+        Gtk.propagate_event(widget, event)
+
+    step = len(steps)
+    if step == 0:
+        body.get_children()[0].clicked()
+    elif step == 1:
+        assert page == "Applications" and len(body.get_children()) >= 3
+        first = body.get_children()[0]
+        wheel(first, Gdk.ScrollDirection.DOWN)
+        assert body.get_children()[0] != first
+        wheel(body.get_children()[0], Gdk.ScrollDirection.UP)
+        assert count.get_text().startswith("1 /")
+        entry.set_text("vscode")
+    elif step == 2:
+        assert len(body.get_children()) == 1
+        assert "◆+⇧+V" in [
+            w.get_text()
+            for w in body.get_children()[0].get_child().get_children()
+            if isinstance(w, Gtk.Label)
+        ]
+        back.clicked()
+    elif step == 3:
+        assert page == "Workstation"
+        body.get_children()[3].clicked()
+    elif step == 4:
+        assert page == "Appearance"
+        body.get_children()[0].clicked()
+    elif step == 5:
+        assert page == "Themes"
+        first = body.get_children()[0]
+        wheel(first, Gdk.ScrollDirection.DOWN)
+        assert body.get_children()[0] != first and count.get_text().startswith("2 /")
+        wheel(body.get_children()[0], Gdk.ScrollDirection.UP)
+        assert count.get_text().startswith("1 /")
+        back.clicked()
+    elif step == 6:
+        assert page == "Appearance"
+        back.clicked()
+    else:
+        assert page == "Workstation"
+        Gtk.main_quit()
+        return False
+    steps.append(page)
+    return True
+
+
+GLib.timeout_add(210, test)
+GLib.timeout_add_seconds(6, Gtk.main_quit)
+try:
+    ws["menu"]("menu")
+except SystemExit:
+    pass
+assert len(steps) == 7
+print("In-window navigation, list search and editor shortcut passed")

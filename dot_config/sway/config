@@ -1,0 +1,368 @@
+
+# ==========================================
+# UBUNTU ENGINEERING WORKSTATION
+# Sway Foundation
+# ==========================================
+
+set $mod Mod4
+set $term /usr/bin/ghostty
+set $menu ~/.local/bin/ws
+
+# ------------------------------------------
+# Appearance
+# ------------------------------------------
+
+font pango:JetBrainsMono Nerd Font 13
+
+default_border pixel 2
+default_floating_border pixel 2
+
+gaps inner 4
+gaps outer 2
+
+client.focused #a7c080 #2d353b #d3c6aa #a7c080 #a7c080
+client.focused_inactive #5f605c #343f44 #d3c6aa #5f605c #5f605c
+client.unfocused #343f44 #2d353b #a19a89 #343f44 #343f44
+client.urgent #f7768e #2d353b #d3c6aa #f7768e #f7768e
+
+output * bg #2d353b solid_color
+
+# ------------------------------------------
+# Input
+# ------------------------------------------
+
+input type:touchpad {
+    tap enabled
+    natural_scroll enabled
+    dwt enabled
+}
+
+input type:keyboard {
+    repeat_delay 250
+    repeat_rate 35
+}
+
+focus_follows_mouse no
+
+# ------------------------------------------
+# Application launching
+# ------------------------------------------
+
+bindsym $mod+Return exec $term
+
+bindsym $mod+Alt+Return exec $term -e tmux new-session -A -s main
+
+
+bindsym $mod+Shift+q exec ~/.local/bin/ws-launch --focus org.gnome.Calculator gnome-calculator
+bindsym $mod+w kill
+bindsym $mod+Alt+h exec ~/.local/bin/ws herdr
+bindsym $mod+Alt+r exec ~/.local/bin/ws rex
+
+# ------------------------------------------
+# Window navigation
+# ------------------------------------------
+
+bindsym $mod+Left focus left
+bindsym $mod+Right focus right
+bindsym $mod+Up focus up
+bindsym $mod+Down focus down
+
+bindsym $mod+Shift+Left swap container with left
+bindsym $mod+Shift+Right swap container with right
+bindsym $mod+Shift+Up swap container with up
+bindsym $mod+Shift+Down swap container with down
+
+bindsym --no-repeat $mod+f fullscreen toggle
+bindsym --no-repeat $mod+Alt+f exec ~/.local/bin/ws-maximize --bars
+bindsym --no-repeat $mod+Ctrl+f fullscreen toggle
+bindsym $mod+u exec ~/.local/bin/ws links
+bindsym $mod+b exec ~/.local/bin/ws superfile
+bindsym $mod+Shift+u exec ~/.local/bin/ws-launch --focus riseup-vpn riseup-vpn
+bindsym $mod+Shift+space exec ~/.local/bin/ws bar
+
+floating_modifier $mod normal
+
+# Layouts
+bindsym $mod+h splith
+bindsym --release $mod+v exec ~/.local/bin/ws key paste
+bindsym $mod+t floating toggle
+bindsym $mod+e layout toggle split
+
+# ------------------------------------------
+# Security and session management
+# ------------------------------------------
+
+bindsym $mod+Ctrl+l exec ~/.local/bin/ws lock
+
+bindsym $mod+Shift+Escape exec swaynag -t warning \
+    -m 'Exit Sway session?' \
+    -b 'Exit' 'swaymsg exit'
+
+# ------------------------------------------
+# Workspaces
+# ------------------------------------------
+
+
+# ------------------------------------------
+# Desktop integration
+# ------------------------------------------
+
+# Waybar replaces the default Swaybar.
+# ==========================================
+# SCREENSHOTS
+# ==========================================
+
+# Click a window or drag a region. Escape cancels.
+bindsym --release Print exec ~/.local/bin/ws-shot smart
+bindsym --release $mod+Ctrl+Print exec ~/.local/bin/ws-shot save
+bindsym --release Ctrl+Print exec ~/.local/bin/ws-shot full-copy
+bindsym --release Shift+Print exec ~/.local/bin/ws-shot full-save
+bindsym $mod+Alt+comma exec swaync-client --skip-wait --close-latest
+
+# Ubuntu-provided integration configuration
+include /etc/sway/config.d/*
+
+
+exec waybar
+
+# ==========================================
+# APPLICATION DOCK
+# ==========================================
+
+exec_always ~/.local/bin/ws-desktop
+
+bindsym $mod+d exec ~/.local/bin/ws-dock-toggle
+
+# ==========================================
+# TOUCHPAD GESTURES
+# ==========================================
+
+bindgesture --exact swipe:3:left workspace next_on_output
+bindgesture --exact swipe:3:right workspace prev_on_output
+
+
+# ==========================================
+# VICINAE SESSION INTEGRATION
+# ==========================================
+
+exec dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY SWAYSOCK XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
+
+# ==========================================
+# ENGINEERING APPLICATIONS
+# ==========================================
+
+# Neovim
+bindsym $mod+Shift+n exec ~/.local/bin/ws-launch --focus org.workstation.Neovim ghostty --class=org.workstation.Neovim --gtk-single-instance=false -e nvim
+
+# Lazydocker
+bindsym $mod+Shift+d exec ~/.local/bin/ws-launch --focus org.workstation.Lazydocker ghostty --class=org.workstation.Lazydocker --gtk-single-instance=false -e lazydocker
+
+# Lazygit
+bindsym $mod+Shift+l exec ~/.local/bin/ws-launch --focus org.workstation.Lazygit ghostty --class=org.workstation.Lazygit --gtk-single-instance=false -e ~/.local/bin/ws-center tool-run lazygit
+
+# Superfile
+bindsym $mod+Shift+f exec ~/.local/bin/ws-launch --focus org.gnome.Nautilus nautilus
+
+# System monitor
+bindsym $mod+Shift+t exec ~/.local/bin/ws-launch --focus org.workstation.Btop ghostty --class=org.workstation.Btop --gtk-single-instance=false -e btop
+
+# Graphical applications
+bindsym $mod+Shift+v exec ~/.local/bin/ws-launch --focus com.microsoft.VSCode code
+bindsym $mod+Shift+b exec ~/.local/bin/ws-launch --focus chromium chromium
+bindsym $mod+Shift+Alt+b exec chromium --incognito
+bindsym $mod+Shift+o exec ~/.local/bin/ws-launch --focus md.obsidian.Obsidian flatpak run md.obsidian.Obsidian
+
+
+# ==========================================
+# APPLICATION AND WINDOW SWITCHING
+# ==========================================
+
+bindsym $mod+space exec ~/.local/bin/ws
+bindsym $mod+Alt+Tab exec ~/.local/bin/ws-windows
+
+
+
+# ==========================================
+# NATIVE WORKSPACE NAVIGATION
+# ==========================================
+
+bindcode --no-repeat $mod+23 workspace next_on_output
+bindcode --no-repeat $mod+Shift+23 workspace prev_on_output
+bindcode --no-repeat $mod+Ctrl+23 workspace back_and_forth
+
+# Window focus within current layout
+bindcode --no-repeat Alt+23 focus next
+bindcode --no-repeat Alt+Shift+23 focus prev
+
+# Workspace selection and window movement
+bindcode --no-repeat $mod+10 workspace number 1
+bindcode --no-repeat $mod+Shift+10 move container to workspace number 1; workspace number 1
+bindcode --no-repeat $mod+Shift+Alt+10 move container to workspace number 1
+
+bindcode --no-repeat $mod+11 workspace number 2
+bindcode --no-repeat $mod+Shift+11 move container to workspace number 2; workspace number 2
+bindcode --no-repeat $mod+Shift+Alt+11 move container to workspace number 2
+
+bindcode --no-repeat $mod+12 workspace number 3
+bindcode --no-repeat $mod+Shift+12 move container to workspace number 3; workspace number 3
+bindcode --no-repeat $mod+Shift+Alt+12 move container to workspace number 3
+
+bindcode --no-repeat $mod+13 workspace number 4
+bindcode --no-repeat $mod+Shift+13 move container to workspace number 4; workspace number 4
+bindcode --no-repeat $mod+Shift+Alt+13 move container to workspace number 4
+
+bindcode --no-repeat $mod+14 workspace number 5
+bindcode --no-repeat $mod+Shift+14 move container to workspace number 5; workspace number 5
+bindcode --no-repeat $mod+Shift+Alt+14 move container to workspace number 5
+
+bindcode --no-repeat $mod+15 workspace number 6
+bindcode --no-repeat $mod+Shift+15 move container to workspace number 6; workspace number 6
+bindcode --no-repeat $mod+Shift+Alt+15 move container to workspace number 6
+
+bindcode --no-repeat $mod+16 workspace number 7
+bindcode --no-repeat $mod+Shift+16 move container to workspace number 7; workspace number 7
+bindcode --no-repeat $mod+Shift+Alt+16 move container to workspace number 7
+
+bindcode --no-repeat $mod+17 workspace number 8
+bindcode --no-repeat $mod+Shift+17 move container to workspace number 8; workspace number 8
+bindcode --no-repeat $mod+Shift+Alt+17 move container to workspace number 8
+
+bindcode --no-repeat $mod+18 workspace number 9
+bindcode --no-repeat $mod+Shift+18 move container to workspace number 9; workspace number 9
+bindcode --no-repeat $mod+Shift+Alt+18 move container to workspace number 9
+
+bindcode --no-repeat $mod+19 workspace number 10
+bindcode --no-repeat $mod+Shift+19 move container to workspace number 10; workspace number 10
+bindcode --no-repeat $mod+Shift+Alt+19 move container to workspace number 10
+
+
+# Theme selector
+bindsym $mod+Ctrl+t exec ~/.local/bin/ws theme
+
+# BEGIN HARDWARE CONTROLS
+
+# Volume
+bindsym --locked XF86AudioRaiseVolume exec ~/.local/bin/ws audio 5%+
+bindsym --locked XF86AudioLowerVolume exec ~/.local/bin/ws audio 5%-
+bindsym --locked XF86AudioMute exec ~/.local/bin/ws audio mute
+bindsym --locked XF86AudioMicMute exec ~/.local/bin/ws audio mic
+
+# Screen brightness
+bindsym --locked XF86MonBrightnessUp exec ~/.local/bin/ws brightness 5%+
+bindsym --locked XF86MonBrightnessDown exec ~/.local/bin/ws brightness 5%-
+
+# Media playback
+bindsym XF86AudioPlay exec ~/.local/bin/ws-lofi toggle
+bindsym XF86AudioPause exec ~/.local/bin/ws-lofi pause
+bindsym XF86AudioNext exec ~/.local/bin/ws-lofi next
+bindsym XF86AudioPrev exec ~/.local/bin/ws-lofi previous
+bindsym XF86AudioStop exec ~/.local/bin/ws-lofi stop
+
+# END HARDWARE CONTROLS
+
+
+exec ~/.local/bin/ws-session
+exec_always ~/.local/bin/ws-minimize watch
+bindsym --release --locked Caps_Lock exec ~/.local/bin/ws caps
+bindsym $mod+Alt+space exec ~/.local/bin/ws apps
+bindsym $mod+Ctrl+space exec ~/.local/bin/ws wallpaper
+bindsym $mod+slash exec ~/.local/bin/ws scale
+bindsym $mod+Ctrl+w exec ~/.local/bin/ws wallpaper
+bindsym $mod+Ctrl+v exec ~/.local/bin/ws clipboard
+bindsym $mod+Ctrl+p exec ~/.local/bin/ws power
+bindsym $mod+Shift+r exec ~/.local/bin/ws record
+bindsym Alt+Print exec ~/.local/bin/ws screenrecord
+bindsym $mod+Escape exec ~/.local/bin/ws power
+bindsym $mod+Ctrl+n exec ~/.local/bin/ws wifi
+for_window [app_id="^pavucontrol$"] floating enable
+for_window [window_type="dialog"] floating enable
+
+# Control center and web apps
+bindsym $mod+i input type:keyboard xkb_switch_layout next
+bindsym $mod+k exec ~/.local/bin/ws keyhelp
+bindsym $mod+p exec ~/.local/bin/ws projects
+bindsym $mod+Print exec ~/.local/bin/ws picker
+bindsym $mod+Shift+m exec ~/.local/bin/ws-spotify --resume
+bindsym $mod+Shift+Alt+m exec ~/.local/bin/ws lofi-terminal
+
+# Navigation and writing
+bindsym $mod+Shift+w exec ~/.local/bin/ws markdown
+bindsym $mod+Ctrl+d exec ~/.local/bin/ws display
+bindsym $mod+Ctrl+c exec ~/.local/bin/ws capture
+bindsym --release --locked Num_Lock exec ~/.local/bin/ws num
+bindsym $mod+Alt+slash exec ~/.local/bin/ws scale
+bindsym $mod+g layout toggle tabbed split
+bindsym $mod+j layout toggle split
+bindsym $mod+l layout toggle splith splitv tabbed stacking
+bindsym $mod+o floating toggle; sticky toggle
+bindsym --no-repeat $mod+m exec ~/.local/bin/ws-minimize
+bindsym --no-repeat $mod+Alt+m exec ~/.local/bin/ws-minimize restore
+bindsym $mod+Alt+l layout toggle stacking tabbed splitv splith
+bindsym $mod+s scratchpad show
+bindsym $mod+Alt+s move scratchpad
+bindsym $mod+minus resize grow width 5 ppt
+bindsym $mod+equal resize shrink width 5 ppt
+bindsym $mod+Shift+minus resize shrink height 5 ppt
+bindsym $mod+Shift+equal resize grow height 5 ppt
+bindsym $mod+Ctrl+a exec ~/.local/bin/ws sound
+bindsym $mod+Shift+Alt+f exec ~/.local/bin/ws-launch --focus org.gnome.Nautilus nautilus
+bindsym Alt+XF86MonBrightnessUp exec ~/.local/bin/ws brightness 1%+
+bindsym Alt+XF86MonBrightnessDown exec ~/.local/bin/ws brightness 1%-
+bindsym Alt+XF86AudioRaiseVolume exec ~/.local/bin/ws audio 1%+
+bindsym Alt+XF86AudioLowerVolume exec ~/.local/bin/ws audio 1%-
+bindsym $mod+Shift+Alt+Left move workspace to output left
+bindsym $mod+Ctrl+Left focus left
+bindsym $mod+Shift+Alt+Right move workspace to output right
+bindsym $mod+Ctrl+Right focus right
+bindsym $mod+Shift+Alt+Up move workspace to output up
+bindsym $mod+Ctrl+Up focus up
+bindsym $mod+Shift+Alt+Down move workspace to output down
+bindsym $mod+Ctrl+Down focus down
+bindsym --release $mod+a exec ~/.local/bin/ws key select-all
+bindsym $mod+Ctrl+e exec ~/.local/bin/ws emoji
+
+# Workstation menus and controls
+bindsym $mod+Ctrl+Alt+m exec ~/.local/bin/ws music
+bindsym $mod+Ctrl+Alt+b exec ~/.local/bin/ws battery
+bindsym $mod+Ctrl+Alt+s exec ~/.local/bin/ws software
+bindsym $mod+Ctrl+Alt+f exec ~/.local/bin/ws desktop-mode
+bindsym $mod+Ctrl+Alt+p exec ~/.local/bin/ws passwords
+bindsym $mod+Ctrl+Shift+space exec ~/.local/bin/ws theme
+bindsym --no-repeat $mod+Alt+Shift+space exec ~/.local/bin/ws music-toggle
+bindsym --no-repeat $mod+Ctrl+Alt+Right exec ~/.local/bin/ws music-next
+bindsym --no-repeat $mod+Ctrl+Alt+Left exec ~/.local/bin/ws music-previous
+bindsym --no-repeat $mod+Alt+Shift+BackSpace exec ~/.local/bin/ws music-pause
+bindsym $mod+Ctrl+Alt+g exec ~/.local/bin/ws-lofi girl
+
+for_window [app_id="^org.workstation.About$"] floating enable, resize set width 1200 px height 700 px, move position center
+bindsym $mod+Ctrl+s exec ~/.local/bin/ws share
+bindsym $mod+Ctrl+b exec ~/.local/bin/ws bluetooth
+bindsym $mod+Shift+i input type:keyboard xkb_switch_layout prev
+bindsym $mod+q kill
+bindsym $mod+Ctrl+Alt+c exec ~/.local/bin/ws-shot smart
+bindsym $mod+Ctrl+Return exec ~/.local/bin/ws herdr
+bindsym $mod+Shift+slash exec ~/.local/bin/ws passwords
+bindsym Alt+space exec ~/.local/bin/ws dictate
+bindsym $mod+Ctrl+Alt+t exec ~/.local/bin/ws time
+bindsym --release $mod+c exec ~/.local/bin/ws key copy
+bindsym --release $mod+x exec ~/.local/bin/ws key cut
+bindsym $mod+Shift+BackSpace exec ~/.local/bin/ws gaps
+bindsym $mod+Ctrl+Alt+space exec ~/.local/bin/ws settings
+bindsym $mod+Alt+minus resize grow width 1 ppt
+bindsym $mod+Alt+equal resize shrink width 1 ppt
+bindsym $mod+Ctrl+minus resize grow width 10 ppt
+bindsym $mod+Ctrl+equal resize shrink width 10 ppt
+bindsym XF86PowerOff exec ~/.local/bin/ws power
+bindsym $mod+Shift+Ctrl+Left move container to output left
+bindsym $mod+Shift+Ctrl+Right move container to output right
+bindsym $mod+Shift+Ctrl+Up move container to output up
+bindsym $mod+Shift+Ctrl+Down move container to output down
+bindsym Ctrl+Alt+Tab focus output right
+bindsym Ctrl+Alt+Shift+Tab focus output left
+bindsym $mod+comma exec swaync-client --skip-wait -a
+bindsym $mod+Shift+comma exec swaync-client --skip-wait -C
+bindsym $mod+Ctrl+comma exec swaync-client --skip-wait -t
+bindsym $mod+Shift+Alt+comma exec swaync-client --skip-wait -op
+bindsym $mod+Ctrl+Alt+comma exec swaync-client --skip-wait -d
+bindsym --whole-window $mod+button4 workspace prev_on_output
+bindsym --whole-window $mod+button5 workspace next_on_output

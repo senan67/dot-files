@@ -1,0 +1,33 @@
+#!/usr/bin/python3
+"""Import palette values only. Never source a third-party script."""
+
+import json, re, sys, tomllib
+from pathlib import Path
+
+source = Path(sys.argv[1]).expanduser()
+name = sys.argv[2] if len(sys.argv) > 2 else source.name
+dest = Path.home() / ".config/workstation"
+if name in json.loads((dest / "palettes.json").read_text()) or not re.fullmatch(
+    r"[\w .-]{1,64}", name
+):
+    sys.exit("Choose a unique palette name")
+if (source / "colors.toml").is_file():
+    colors = tomllib.loads((source / "colors.toml").read_text())
+    values = [
+        colors[k] for k in ("background", "color0", "accent", "color5", "foreground")
+    ]
+else:
+    colors = tomllib.loads((source / "alacritty.toml").read_text())["colors"]
+    values = [
+        colors["primary"]["background"],
+        colors["normal"]["black"],
+        colors["cursor"]["cursor"],
+        colors["normal"]["cyan"],
+        colors["primary"]["foreground"],
+    ]
+if not all(re.fullmatch("#[a-fA-F0-9]{6}", v) for v in values):
+    sys.exit("Expected six-digit hex colors")
+folder = dest / "community"
+folder.mkdir(exist_ok=True)
+with (folder / (name + ".json")).open("x") as fp:
+    json.dump([v[1:] for v in values], fp)

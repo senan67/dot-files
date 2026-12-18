@@ -1,0 +1,5 @@
+background = $bg
+foreground = $fg
+cursor-color = $accent
+selection-background = $selection
+selection-foreground = $fg

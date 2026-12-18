@@ -1,0 +1,49 @@
+#!/bin/bash
+# Toggle only our preview. Leave USB authorization and other applications alone.
+set -eu
+shopt -s nullglob
+devices=(/sys/bus/usb/devices/*/product)
+camera=
+for product in "${devices[@]}"; do
+  if grep -qiE 'camera|webcam' "$product"; then
+    camera=${product%/*}
+    if [[ $(cat "$camera/idVendor") == 30c9 && $(cat "$camera/idProduct") == 000e ]]; then break; fi
+  fi
+done
+node=
+if [[ -n $camera ]]; then
+  for entry in "$camera"/*/video4linux/video*; do
+    if [[ $(cat "$entry/index") == 0 && -c /dev/${entry##*/} ]]; then
+      node=/dev/${entry##*/}
+      break
+    fi
+  done
+fi
+if [[ -z $node ]]; then
+  for entry in /sys/class/video4linux/video*; do
+    if [[ $(cat "$entry/index") == 0 && -c /dev/${entry##*/} ]]; then
+      node=/dev/${entry##*/}
+      break
+    fi
+  done
+fi
+state=unknown
+icon='󰕨'
+tip='Camera unavailable • Click for details'
+if [[ -n $camera && $(cat "$camera/authorized") == 0 ]]; then
+  state=disabled
+  tip='USB camera disabled • Reboot to restore access'
+elif [[ -n $node ]]; then
+  state=ready
+  tip='Open camera preview'
+  if [[ -e $XDG_RUNTIME_DIR/ws-camera.live ]] && ! flock -n "$XDG_RUNTIME_DIR/ws-camera.live" true; then
+    state=enabled
+    icon='󰕧'
+    tip='Camera preview open • Click to close'
+  fi
+fi
+case ${1:-toggle} in
+  bar) printf '{"text":"%s","class":"%s","tooltip":"%s"}\n' "$icon" "$state" "$tip" ;;
+  status) printf '%s %s\n' "$tip" "$node" ;;
+  *) exec "$HOME/.local/bin/ws-preview" "$node" "$state" ;;
+esac

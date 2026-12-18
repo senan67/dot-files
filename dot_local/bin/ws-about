@@ -1,0 +1,41 @@
+#!/usr/bin/python3
+"""Keep About open and redraw it when the workstation palette changes."""
+
+import os, select, subprocess as sp, sys, termios, tty
+from pathlib import Path
+
+home = Path.home()
+watched = [
+    home / ".config/workstation/active.json",
+    home / ".config/fastfetch/config.jsonc",
+]
+
+
+def version():
+    return tuple(p.stat().st_mtime_ns if p.exists() else 0 for p in watched)
+
+
+def render(redraw=False):
+    sp.run([home / ".local/bin/ws-fetch", *(["--redraw"] if redraw else [])])
+    print("\n  Press Esc or Q to close.", flush=True)
+
+
+original = termios.tcgetattr(0) if sys.stdin.isatty() else None
+try:
+    if original is not None:
+        tty.setcbreak(0)
+    current = version()
+    render()
+    while True:
+        ready, _, _ = select.select([0], [], [], 0.4)
+        if ready:
+            key = os.read(0, 1)
+            if key in (b"", b"q", b"Q", b"\x1b"):
+                break
+        updated = version()
+        if updated != current:
+            current = updated
+            render(True)
+finally:
+    if original is not None:
+        termios.tcsetattr(0, termios.TCSADRAIN, original)

@@ -1,0 +1,538 @@
+#!/usr/bin/python3
+"""Sway scratchpad actions with an optional one-shot animation."""
+
+import fcntl, json, os, re, subprocess as sp, sys
+from pathlib import Path
+
+
+def sway(*args):
+    return json.loads(sp.check_output(["swaymsg", "-r", *args], timeout=2))
+
+
+def walk(node, output=None, floating=False, hidden=False):
+    if node.get("type") == "output":
+        output = node
+    if node.get("name") == "__i3_scratch":
+        hidden = True
+    if node.get("app_id") or node.get("window"):
+        yield node, output, floating, hidden
+    for branch in ("nodes", "floating_nodes"):
+        for child in node.get(branch, []):
+            yield from walk(
+                child, output, floating or branch == "floating_nodes", hidden
+            )
+
+
+def ease(t):
+    t = max(0, min(1, t))
+    if t > 1 - 1e-10:
+        return 1
+    return t * t * t * (t * (6 * t - 15) + 10)
+
+
+def band(p, u, x, w, tx):
+    # The lower edge reaches the dock while the title bar is still wide.
+    pull = ease(p / 0.44) * ease(u + (1 - u) * ease((p - 0.34) / 0.66))
+    width = w + (min(18, w) - w) * pull
+    return x + (tx - x - w / 2) * pull + (w - width) / 2, width
+
+
+def render(c, surface, p, x, y, w, h, tx, ty):
+    import cairo
+
+    travel = ease((p - 0.26) / 0.74)
+    top = round(y + (ty - y) * travel)
+    bottom = round(y + h + (ty - y - h) * ease(p / 0.44))
+    height = bottom - top
+    if height <= 0:
+        return
+    pattern = cairo.SurfacePattern(surface)
+    pattern.set_extend(cairo.EXTEND_PAD)
+    pattern.set_filter(cairo.FILTER_BILINEAR)
+    sw, sh = surface.get_width(), surface.get_height()
+    # Reuse one texture. Integer scanlines avoid gaps between adjacent strips.
+    c.save()
+    c.set_antialias(cairo.ANTIALIAS_NONE)
+    alpha = 1 - ease((p - 0.86) / 0.14)
+    for i in range(height):
+        u = (i + 0.5) / height
+        left, width = band(p, u, x, w, tx)
+        # Feed the bottom rows into the narrow neck ahead of the title bar.
+        v = u * (1 - 0.74 * travel * (1 - u))
+        pattern.set_matrix(
+            cairo.Matrix(
+                sw / width, 0, 0, 1, -left * sw / width, v * sh - top - i - 0.5
+            )
+        )
+        c.save()
+        c.rectangle(left, top + i, width, 1)
+        c.clip()
+        c.set_source(pattern)
+        c.paint_with_alpha(alpha)
+        c.restore()
+    c.restore()
+
+
+def snapshot(data):
+    import cairo, io
+    from PIL import Image
+
+    with Image.open(io.BytesIO(data)) as image:
+        surface = cairo.ImageSurface(cairo.FORMAT_RGB24, *image.size)
+        surface.get_data()[:] = image.tobytes(
+            "raw", "BGRX" if sys.byteorder == "little" else "XRGB"
+        )
+        surface.mark_dirty()
+        return surface
+
+
+def previews():
+    folder = Path(os.environ["XDG_RUNTIME_DIR"]) / (
+        "ws-genie-" + Path(os.getenv("SWAYSOCK", "default")).name
+    )
+    folder.mkdir(mode=0o700, exist_ok=True)
+    return folder
+
+
+def remember(wid, rect, data):
+    folder = previews()
+    path = folder / str(wid)
+    path.unlink(missing_ok=True)
+    with open(path, "xb", opener=lambda name, flags: os.open(name, flags, 0o600)) as f:
+        f.write(json.dumps(rect).encode() + b"\n")
+        f.write(data)
+    for old in sorted(
+        folder.iterdir(), key=lambda f: f.stat().st_mtime_ns, reverse=True
+    )[6:]:
+        old.unlink(missing_ok=True)
+
+
+def dock_target(wid, output):
+    r = output["rect"]
+    try:
+        data = json.loads(
+            (Path(os.environ["XDG_RUNTIME_DIR"]) / "ws-dock-targets.json").read_text()
+        )
+        if data.get("socket") != os.getenv("SWAYSOCK"):
+            return None
+        os.kill(int(data["pid"]), 0)
+        position = data["targets"][str(wid)]
+        x, y = float(position["x"]) - r["x"], float(position["y"]) - r["y"]
+        if 0 <= x <= r["width"] and 0 <= y <= r["height"]:
+            return x, y
+    except (OSError, KeyError, ValueError, TypeError):
+        pass
+    return None
+
+
+def animate(rect, output, action, wid, reverse=None, duration=0.52):
+    import gi, cairo
+
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("GtkLayerShell", "0.1")
+    from gi.repository import Gtk, Gdk, GLib, GtkLayerShell as Layer
+
+    if not Layer.is_supported():
+        return
+    x, y, w, h = [rect[k] for k in ("x", "y", "width", "height")]
+    ox, oy, ow, oh = [output["rect"][k] for k in ("x", "y", "width", "height")]
+    display = Gdk.Display.get_default()
+    monitor = display.get_monitor_at_point(x + w // 2, y + h // 2)
+    if not monitor or min(w, h) < 10:
+        return
+    data = (
+        reverse
+        if reverse is not None
+        else sp.check_output(
+            ["grim", "-s", "1", "-g", f"{x},{y} {w}x{h}", "-t", "ppm", "-"],
+            timeout=0.65,
+        )
+    )
+    surface = snapshot(data)
+    destination = dock_target(wid, output)
+    if destination is None:
+        import time
+
+        for _ in range(20):
+            time.sleep(0.025)
+            destination = dock_target(wid, output)
+            if destination is not None:
+                break
+    if destination is None:
+        return
+    tx, ty = destination
+    if reverse is None:
+        try:
+            remember(wid, rect, data)
+        except OSError as error:
+            print(error, file=sys.stderr)
+    win = Gtk.Window()
+    win.set_accept_focus(False)
+    win.set_visual(win.get_screen().get_rgba_visual())
+    win.set_app_paintable(True)
+    Layer.init_for_window(win)
+    Layer.set_namespace(win, "ws-minimize")
+    Layer.set_monitor(win, monitor)
+    Layer.set_keyboard_mode(win, Layer.KeyboardMode.NONE)
+    Layer.set_layer(win, Layer.Layer.OVERLAY)
+    Layer.set_exclusive_zone(win, -1)
+    for edge in (Layer.Edge.LEFT, Layer.Edge.RIGHT, Layer.Edge.TOP, Layer.Edge.BOTTOM):
+        Layer.set_anchor(win, edge, True)
+    start = None
+    painted = False
+    expanded = False
+    handoff = None
+
+    def draw(widget, c):
+        nonlocal painted, expanded
+        c.set_operator(cairo.OPERATOR_CLEAR)
+        c.paint()
+        c.set_operator(cairo.OPERATOR_OVER)
+        if handoff is not None:
+            elapsed = widget.get_frame_clock().get_frame_time() - handoff
+            # Keep the intact frame through Sway's resize transaction, then
+            # blend the still image into the live client over several frames.
+            alpha = 1 - ease((elapsed - 110000) / 100000)
+            c.set_source_surface(surface, x - ox, y - oy)
+            c.paint_with_alpha(alpha)
+            if not alpha:
+                Gtk.main_quit()
+        elif start is None:
+            if reverse is None:
+                c.set_source_surface(surface, x - ox, y - oy)
+                c.paint()
+            # Submit the intact snapshot before Sway rearranges the workspace.
+            painted = True
+        else:
+            p = min(
+                1,
+                (widget.get_frame_clock().get_frame_time() - start)
+                / (duration * 1_000_000),
+            )
+            render(
+                c,
+                surface,
+                p if reverse is None else 1 - p,
+                x - ox,
+                y - oy,
+                w,
+                h,
+                tx,
+                ty,
+            )
+            if p >= 1:
+                if reverse is None:
+                    Gtk.main_quit()
+                else:
+                    expanded = True
+        return True
+
+    def tick(widget, clock):
+        nonlocal start, handoff
+        # A frame callback after the initial paint gives the compositor
+        # a full-sized buffer before the fullscreen workspace changes.
+        if painted and start is None:
+            if reverse is None:
+                action()
+            start = clock.get_frame_time()
+        elif expanded and handoff is None:
+            action()
+            handoff = clock.get_frame_time()
+        widget.queue_draw()
+        return True
+
+    win.connect("draw", draw)
+    win.connect(
+        "realize",
+        lambda w: w.get_window().input_shape_combine_region(cairo.Region(), 0, 0),
+    )
+    win.add_tick_callback(tick)
+    win.show_all()
+    GLib.timeout_add(1500, Gtk.main_quit)
+    Gtk.main()
+
+
+def marker(node, floating):
+    rect = node["rect"]
+    state = [
+        node["id"],
+        int(floating),
+        node.get("fullscreen_mode", 0),
+        *(rect[k] for k in ("x", "y", "width", "height")),
+    ]
+    return "_ws_min_" + "_".join(map(str, state))
+
+
+def restore_command(node):
+    for mark in node.get("marks", []):
+        match = re.fullmatch(
+            r"_ws_min_(\d+)_([01])_([012])_(-?\d+)_(-?\d+)_(\d+)_(\d+)", mark
+        )
+        if not match:
+            continue
+        wid, floating, fullscreen, x, y, w, h = map(int, match.groups())
+        if wid != node["id"]:
+            continue
+        commands = ["floating disable"]
+        if floating:
+            commands.extend(
+                [
+                    "floating enable",
+                    f"resize set width {w} px height {h} px",
+                    f"move absolute position {x} px {y} px",
+                ]
+            )
+        if fullscreen:
+            commands.append(
+                "fullscreen enable" + (" global" if fullscreen == 2 else "")
+            )
+        commands.append("unmark " + mark)
+        return f'[con_id={wid} con_mark="^{mark}$"] ' + ", ".join(commands)
+
+
+def legacy_command(tree):
+    # Earlier releases made one Max-ID workspace per maximized window.
+    for node, _, floating, hidden in walk(tree):
+        if hidden or not node.get("focused"):
+            continue
+        wid = int(node["id"])
+        for mark in node.get("marks", []):
+            if not re.fullmatch(r"_ws_max_(?:[0-9a-f]{2})+", mark):
+                continue
+            try:
+                source = bytes.fromhex(mark[8:]).decode()
+            except UnicodeDecodeError:
+                continue
+            if not re.fullmatch(r"[0-9]+", source):
+                continue
+            target = f"[con_id={wid}]"
+            return (
+                f"{target} unmark {mark}, floating disable, move container to workspace number {source}; "
+                f"workspace number {source}; {target} focus"
+            )
+
+        # Older scratchpad restores have no saved geometry. Recover a visible
+        # scratchpad tile without changing ordinary floating dialogs.
+        if (
+            floating
+            and node.get("scratchpad_state") in ("fresh", "changed")
+            and not restore_command(node)
+            and not node.get("fullscreen_mode")
+        ):
+            return f"[con_id={wid}] floating disable"
+
+
+def normalize(tree):
+    for node, _, _, hidden in walk(tree):
+        if hidden or not node.get("focused"):
+            continue
+        command = restore_command(node)
+        if command:
+            try:
+                sway(command)
+            except sp.CalledProcessError:
+                # The dock watcher and explicit restore can see the same mark.
+                if any(
+                    n["id"] == node["id"] and restore_command(n) == command
+                    for n, _, _, _ in walk(sway("-t", "get_tree"))
+                ):
+                    raise
+
+
+def watch():
+    # Dock clicks bypass the launcher. Only inspect the tree on marked events.
+    lock = open(Path(os.environ["XDG_RUNTIME_DIR"]) / "ws-restore.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return
+    tree = sway("-t", "get_tree")
+    repair = legacy_command(tree)
+    if repair:
+        sway(repair)
+    normalize(sway("-t", "get_tree") if repair else tree)
+    with sp.Popen(
+        ["swaymsg", "-m", "-r", "-t", "subscribe", '["window"]'],
+        stdout=sp.PIPE,
+        text=True,
+    ) as events:
+        for line in events.stdout:
+            event = json.loads(line)
+            if not isinstance(event, dict):
+                continue
+            if event.get("change") not in ("focus", "move"):
+                continue
+            if not restore_command(event.get("container", {})):
+                continue
+            try:
+                normalize(sway("-t", "get_tree"))
+            except sp.SubprocessError as error:
+                print(error, file=sys.stderr)
+
+
+def restore(tree, wid=None):
+    hidden = {n["id"]: n for n, _, _, inside in walk(tree) if inside}
+    outputs = [
+        o
+        for o in tree.get("nodes", [])
+        if o.get("type") == "output" and o.get("name") != "__i3"
+    ]
+    focused = tree.get("focus", [])
+    output = next(
+        (o for o in outputs if focused and o.get("id") == focused[0]),
+        outputs[0] if outputs else None,
+    )
+    done = False
+
+    def show():
+        nonlocal done
+        if done:
+            return
+        done = True
+        command = restore_command(hidden[wid]) if wid in hidden else None
+        if command:
+            # A single IPC batch prevents the intermediate floating frame
+            # and the watcher racing the explicit restore.
+            selector, actions = command.split("] ", 1)
+            sway(selector + "] scratchpad show, " + actions)
+        else:
+            sway((f"[con_id={wid}] " if wid is not None else "") + "scratchpad show")
+        normalize(sway("-t", "get_tree"))
+
+    try:
+        folder = previews()
+        candidates = sorted(
+            (f for f in folder.iterdir() if f.name.isdigit() and int(f.name) in hidden),
+            key=lambda f: f.stat().st_mtime_ns,
+            reverse=True,
+        )
+        if wid is None and candidates:
+            wid = int(candidates[0].name)
+        if wid not in hidden or not output:
+            return
+        path = folder / str(wid)
+        if not path.exists():
+            return
+        with path.open("rb") as f:
+            rect = json.loads(f.readline())
+            data = f.read()
+        path.unlink()
+        animate(rect, output, show, wid, reverse=data)
+    except Exception as error:
+        print(error, file=sys.stderr)
+    finally:
+        show()
+
+
+def main():
+    mode = next(iter(sys.argv[1:]), "minimize")
+    if mode == "watch":
+        return watch()
+    if mode not in ("watch", "fullscreen"):
+        guard = open(Path(os.environ["XDG_RUNTIME_DIR"]) / "ws-minimize.lock", "w")
+        try:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+    if mode == "toggle":
+        tree = sway("-t", "get_tree")
+        wid = int(sys.argv[2])
+        entry = next(
+            ((n, inside) for n, _, _, inside in walk(tree) if n["id"] == wid), None
+        )
+        if not entry:
+            return
+        node, inside = entry
+        if inside:
+            return restore(tree, wid)
+        if not node.get("focused"):
+            sys.path.insert(0, str(Path.home() / ".config/workstation"))
+            from window_actions import focus_command
+
+            return sway(focus_command(tree, wid))
+        mode = "minimize"
+
+    if mode == "fullscreen":
+        repair = legacy_command(sway("-t", "get_tree"))
+        if repair:
+            sway(repair)
+        return sway("fullscreen toggle")
+    if mode == "show-all":
+        names = sway("-t", "get_workspaces")
+        workspace = next((w["name"] for w in names if w.get("focused")), None)
+        if workspace is None:
+            return
+        ids = list(dict.fromkeys(int(value) for value in sys.argv[2:]))
+        for wid in ids:
+            tree = sway("-t", "get_tree")
+            match = next(
+                ((n, hidden) for n, _, _, hidden in walk(tree) if n["id"] == wid), None
+            )
+            if match is None:
+                continue
+            if match[1]:
+                restore(tree, wid)
+            sway(
+                f"[con_id={wid}] fullscreen disable, move container to workspace "
+                + json.dumps(workspace)
+            )
+        if ids:
+            sway(f"[con_id={ids[-1]}] focus")
+        return
+    if mode == "focus":
+        sys.path.insert(0, str(Path.home() / ".config/workstation"))
+        from window_actions import focus_command
+
+        tree = sway("-t", "get_tree")
+        wid = int(sys.argv[2])
+        if any(n["id"] == wid and inside for n, _, _, inside in walk(tree)):
+            return restore(tree, wid)
+        sway(focus_command(tree, wid))
+        return normalize(sway("-t", "get_tree"))
+    tree = sway("-t", "get_tree")
+    if mode == "restore":
+        return restore(tree)
+    windows = list(walk(tree))
+    for node, output, floating, hidden in windows:
+        if not node.get("focused") or hidden:
+            continue
+        wid = node["id"]
+        # A visible scratchpad window is also a valid minimize target.
+        shown = node.get("scratchpad_state", "none") in ("fresh", "changed")
+        stale = [
+            m for m in node.get("marks", []) if re.fullmatch(r"_ws_min_[0-9_-]+", m)
+        ]
+        done = False
+
+        def hide():
+            nonlocal done
+            if done:
+                return
+            commands = ["unmark " + m for m in stale]
+            commands.append("mark --add " + marker(node, floating))
+            if node.get("fullscreen_mode"):
+                commands.append("fullscreen disable")
+            commands.append("scratchpad show" if shown else "move scratchpad")
+            # Never toggle a scratchpad twice after a partial IPC failure.
+            done = True
+            sway(f"[con_id={wid}] " + ", ".join(commands))
+
+        try:
+            animate(
+                output["rect"] if node.get("fullscreen_mode") else node["rect"],
+                output,
+                hide,
+                wid,
+                duration=0.24 if mode == "instant" else 0.52,
+            )
+        except Exception as error:
+            print(error, file=sys.stderr)
+        finally:
+            hide()
+        return
+    if any(hidden for _, _, _, hidden in windows):
+        return restore(tree)
+
+
+if __name__ == "__main__":
+    main()

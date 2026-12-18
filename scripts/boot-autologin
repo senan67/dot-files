@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+config=/etc/gdm3/custom.conf
+account=$(id -un)
+case "$account" in root | *[!a-zA-Z0-9_-]*)
+  echo "Run as your normal desktop user" >&2
+  exit 1
+  ;;
+esac
+case "${1:-enable}" in
+  enable) enabled=true ;;
+  disable) enabled=false ;;
+  *) exit 2 ;;
+esac
+grep -qx '\[daemon\]' "$config"
+sudo cp -an "$config" "$config.before-autologin"
+sudo sed -i -e '/^[[:space:]]*AutomaticLogin\(Enable\)\?[[:space:]]*=/d' \
+  -e "/^\[daemon\]$/a AutomaticLoginEnable=$enabled\nAutomaticLogin=$account" "$config"
+grep -Fx "AutomaticLoginEnable=$enabled" "$config"
+grep -Fx "AutomaticLogin=$account" "$config"

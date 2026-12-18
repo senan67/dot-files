@@ -1,0 +1,72 @@
+#!/usr/bin/python3
+"""Edit user artwork separately from the installed defaults."""
+
+import os, sys, subprocess as sp
+from pathlib import Path
+
+cfg = Path.home() / ".config/workstation"
+art = cfg / "branding"
+art.mkdir(exist_ok=True)
+action = sys.argv[1]
+kind = sys.argv[2] if len(sys.argv) > 2 else "about"
+if kind != "about":
+    sys.exit("ASCII artwork now follows the active theme.")
+target = art / (kind + ".txt")
+default = cfg / "about.txt"
+
+
+def picture(path, width):
+    from PIL import Image, ImageOps
+
+    with Image.open(path) as src:
+        img = ImageOps.exif_transpose(src).convert("L")
+        img.thumbnail((width, 48), Image.Resampling.LANCZOS)
+        img = ImageOps.autocontrast(img.resize((img.width, max(1, img.height // 2))))
+        ramp = " .:-=+*#%@"
+        return "\n".join(
+            "".join(ramp[img.getpixel((x, y)) * 9 // 255] for x in range(img.width))
+            for y in range(img.height)
+        )
+
+
+if action == "about":
+    os.execl(
+        str(Path.home() / ".local/bin/ws-launch"),
+        "ws-launch",
+        "org.workstation.About",
+        "ghostty",
+        "--class=org.workstation.About",
+        "--gtk-single-instance=false",
+        "--title=About Workstation",
+        "-e",
+        str(Path.home() / ".local/bin/ws-about"),
+    )
+elif action == "ascii":
+    os.execl(str(Path.home() / ".local/bin/ws-saver"), "ws-saver")
+elif action == "edit":
+    if not target.exists():
+        target.write_bytes(default.read_bytes())
+    os.execlp("gnome-text-editor", "gnome-text-editor", str(target))
+elif action in ("image", "reset"):
+    if action == "image":
+        path = sp.run(
+            ["zenity", "--file-selection", "--title=Choose artwork"],
+            capture_output=True,
+            text=True,
+        )
+        if path.returncode:
+            sys.exit()
+        try:
+            text = picture(path.stdout.rstrip("\n"), 30)
+        except Exception as error:
+            sp.run(["zenity", "--error", "--no-markup", "--text", str(error)])
+            sys.exit(1)
+    if target.exists():
+        if sp.call(["zenity", "--question", "--text", "Replace your current artwork?"]):
+            sys.exit()
+        target.replace(target.with_suffix(".txt.bak"))
+    if action == "image":
+        target.write_text(text + "\n")
+    sp.run(["notify-send", "Workstation", "Updated " + kind + " artwork"])
+else:
+    sys.exit(2)

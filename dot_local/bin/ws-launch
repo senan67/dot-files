@@ -1,0 +1,275 @@
+#!/usr/bin/python3
+import fcntl
+import json
+import os
+import re
+from pathlib import Path
+import subprocess as sp
+import sys
+import time
+
+NEW_WINDOW_APPS = {
+    "code",
+    "code-insiders",
+    "firefox",
+    "firefox-esr",
+    "chromium",
+    "chromium-browser",
+    "google-chrome",
+    "brave-browser",
+    "nautilus",
+}
+
+
+def failed(app, log, message):
+    detail = (
+        log.read_text(errors="replace").strip()[-350:] if log and log.exists() else ""
+    )
+    raise RuntimeError(message + " for " + app + (". " + detail if detail else ""))
+
+
+def windows(node):
+    if node.get("app_id") or node.get("window"):
+        yield node
+    for kind in ("nodes", "floating_nodes"):
+        for child in node.get(kind, []):
+            yield from windows(child)
+
+
+def match(tree, identities, exclude=()):
+    for w in windows(tree):
+        if w["id"] in exclude:
+            continue
+        props = w.get("window_properties") or {}
+        if any(
+            (i or "").lower() in identities
+            for i in (w.get("app_id"), props.get("class"))
+        ):
+            return int(w["id"])
+
+
+def restore_tabs(profile):
+    """Never touch a browser profile while Chromium holds its singleton lock."""
+    import tempfile
+
+    if (profile / "SingletonLock").is_symlink():
+        return
+    prefs = profile / "Default/Preferences"
+    try:
+        values = json.loads(prefs.read_text()) if prefs.exists() else {}
+        values.setdefault("session", {}).setdefault("restore_on_startup", 1)
+        size_file = Path.home() / ".local/state/workstation/font-size"
+        try:
+            points = int(size_file.read_text().strip())
+        except (OSError, ValueError):
+            points = 13
+        px = round(points * 96 / 72)
+        webprefs = values.setdefault("webkit", {}).setdefault("webprefs", {})
+        webprefs["default_font_size"] = px
+        webprefs["default_fixed_font_size"] = px
+        prefs.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", dir=prefs.parent, delete=False) as tmp:
+            json.dump(values, tmp, separators=(",", ":"))
+        if not (profile / "SingletonLock").is_symlink():
+            os.replace(tmp.name, prefs)
+        else:
+            os.unlink(tmp.name)
+    except (OSError, ValueError):
+        return
+
+
+def desktop_command(identity):
+    """Use explicit window flags for editors and browsers; retain other desktop entries."""
+    from gi.repository import GioUnix
+
+    app = GioUnix.DesktopAppInfo.new(identity)
+    if app is None:
+        raise ValueError("Application entry not found: " + identity)
+    executable = (app.get_executable() or "").strip('"')
+    if Path(executable).name in NEW_WINDOW_APPS | {"ghostty"}:
+        return new_command([executable])
+    return ["gtk-launch", identity]
+
+
+def desktop_new(identity):
+    command = desktop_command(identity)
+    os.execvp(command[0], command)
+
+
+def new_command(cmd):
+    if not cmd:
+        raise ValueError("Expected an application command")
+    binary = Path(cmd[0]).name
+    if binary == "gtk-launch" and len(cmd) == 2:
+        return desktop_command(cmd[1])
+    if binary == "ghostty" and not any(
+        arg.startswith("--gtk-single-instance=") for arg in cmd
+    ):
+        return [*cmd, "--gtk-single-instance=false"]
+    if binary in NEW_WINDOW_APPS:
+        if "--new-window" not in cmd:
+            return [*cmd, "--new-window"]
+    return list(cmd)
+
+
+def main(app, *cmd):
+    if app == "--desktop-new":
+        (identity,) = cmd
+        return desktop_new(identity)
+    force_new = app == "--new"
+    if app in ("--new", "--focus"):
+        if not cmd:
+            raise ValueError("Expected an app identity after the launch option")
+        app, *cmd = cmd
+    if not cmd:
+        # Older Sway bindings used an unquoted comma in the identity. Sway can
+        # split that exec at the comma; retain compatibility until its reload.
+        known = {
+            "code": ["code"],
+            "com.microsoft.vscode": ["code"],
+            "obsidian": ["flatpak", "run", "md.obsidian.Obsidian"],
+            "md.obsidian.obsidian": ["flatpak", "run", "md.obsidian.Obsidian"],
+        }
+        cmd = known.get(app.lower(), [])
+    if app == "spotifast":
+        return main(
+            "--new" if force_new else "--focus",
+            "spotify,com.spotify.Client",
+            "ws-spotify",
+        )
+    if app == "--web":
+        (key,) = cmd
+        if key == "spotify":
+            return main(
+                "--new" if force_new else "--focus",
+                "spotify,com.spotify.Client",
+                "ws-spotify",
+            )  # Previously loaded Sway binding
+        apps = json.loads((Path.home() / ".config/workstation/apps.json").read_text())
+        url = apps[key][1]
+        app = "webapp-" + key
+        profile = Path.home() / ".local/share/workstation/web" / key
+        profile.mkdir(mode=0o700, parents=True, exist_ok=True)
+        cmd = [
+            "chromium",
+            "--ozone-platform=wayland",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--password-store=gnome-libsecret",
+            "--user-data-dir=" + str(profile),
+            "--class=" + app,
+            "--app=" + url,
+        ]
+    elif app.lower() in {"chromium", "chromium-browser"}:
+        profile = Path.home() / "snap/chromium/common/chromium"
+    if force_new:
+        cmd = new_command(cmd)
+    cfg = Path.home() / ".config/workstation"
+    source_modules = Path(__file__).resolve().parents[2] / "dot_config/workstation"
+    sys.path.insert(0, str(source_modules if source_modules.is_dir() else cfg))
+    from window_actions import focus_command, focused_workspace, workspace_of
+
+    ids = app.lower().split(",")
+    if set(ids) & {"code", "com.microsoft.vscode"}:
+        ids.extend(("code", "com.microsoft.vscode"))
+    if app.startswith("webapp-") and "url" in locals():
+        from urllib.parse import urlsplit
+
+        parts = urlsplit(url)
+        ids.append(
+            "chrome-"
+            + (parts.hostname or "local")
+            + "_"
+            + parts.path.replace("/", "_").lower()
+            + "-default"
+        )
+        ids.append("chrome-" + (parts.hostname or "local") + "__-default")
+    lock = Path(os.environ["XDG_RUNTIME_DIR"]) / ("ws-" + ids[0].replace("/", "_"))
+    with lock.open("w") as fd:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | (0 if force_new else fcntl.LOCK_NB))
+        except BlockingIOError:
+            return
+        existing = set()
+        workspace = None
+        for attempt in range(60):
+            try:
+                tree = json.loads(sp.check_output(["swaymsg", "-rt", "get_tree"]))
+            except (OSError, ValueError, sp.SubprocessError):
+                if force_new and not attempt:
+                    # Window tracking must never prevent the application itself opening.
+                    os.execvp(cmd[0], cmd)
+                    return
+                if force_new:
+                    return
+                raise
+            if force_new and not attempt:
+                existing = {w["id"] for w in windows(tree)}
+                workspace = focused_workspace(tree)
+            target = match(tree, ids, existing)
+            if target:
+                if force_new and workspace and workspace_of(tree, target) != workspace:
+                    command = f"[con_id={target}] move container to workspace {json.dumps(workspace)}"
+                    if focused_workspace(tree) == workspace:
+                        command += f"; [con_id={target}] focus"
+                    sp.run(["swaymsg", command], check=True)
+                if not attempt:
+                    sp.run(["swaymsg", focus_command(tree, target)], check=True)
+                return
+            if not attempt:
+                if "profile" in locals():
+                    restore_tabs(profile)
+                if any(
+                    i.split(".")[-1]
+                    in ("deckcraft", "gridcraft", "wordcraft", "pdfcraft")
+                    for i in ids
+                ):
+                    sp.run([sys.executable, str(cfg / "app_theme.py")], check=False)
+                if cmd[0] == "ghostty":
+                    # Do not poll the full desktop tree for the lifetime of a terminal startup.
+                    os.execvp(cmd[0], cmd)
+                logs = Path(os.environ["XDG_RUNTIME_DIR"]) / "workstation-launch-logs"
+                logs.mkdir(mode=0o700, exist_ok=True)
+                log = logs / (re.sub(r"[^a-zA-Z0-9_.-]", "_", ids[0]) + ".log")
+                with log.open("w") as errors:
+                    log.chmod(0o600)
+                    child = sp.Popen(
+                        cmd, start_new_session=True, stdout=sp.DEVNULL, stderr=errors
+                    )
+                if force_new:
+                    # Allow another launch request while this window is starting.
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+            if child.poll() not in (None, 0):
+                failed(
+                    app, log, "Application exited with status " + str(child.returncode)
+                )
+            time.sleep(0.2)
+        if force_new:
+            # Some desktop apps enforce one window per process. If they ignore
+            # the new-window request, focus the existing app instead of failing.
+            target = match(tree, ids)
+            if target:
+                sp.run(["swaymsg", focus_command(tree, target)], check=True)
+                return
+        failed(app, log, "No window appeared")
+
+
+if __name__ == "__main__":
+    try:
+        main(*sys.argv[1:])
+    except (OSError, ValueError, RuntimeError, sp.SubprocessError) as error:
+        print(error, file=sys.stderr)
+        try:
+            sp.run(
+                [
+                    "notify-send",
+                    "--app-name=Workstation",
+                    "Could not open application",
+                    str(error)[-450:],
+                ],
+                check=False,
+                timeout=3,
+            )
+        except (OSError, sp.TimeoutExpired):
+            pass
+        sys.exit(1)

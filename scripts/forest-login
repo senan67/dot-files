@@ -1,0 +1,53 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+if [[ ${1:-} == undo ]]; then
+  sudo dpkg-reconfigure gdm3
+  exit
+fi
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+python3 - "$stage" <<'PY'
+import json, re, shutil, sys, pwd, os
+from pathlib import Path
+home=Path.home()
+out=Path(sys.argv[1])
+colors=json.loads((home/'.config/workstation/active.json').read_text())
+css=(home/'.config/gtklock/style.css').read_text()
+wall=Path(re.search('file://([^"]+)',css)[1])
+qml=Path('forest/Main.qml').read_text()
+for key in ('bg','fg','surface','accent'):
+    if not re.fullmatch('#[0-9a-fA-F]{6}', colors[key]): raise ValueError(key)
+    qml=qml.replace('@'+key+'@',colors[key])
+user=pwd.getpwuid(os.getuid()).pw_name
+qml=qml.replace('@base@',colors['bg'][1:]).replace('"@user@"',json.dumps(user))
+(out/'Main.qml').write_text(qml)
+shutil.copyfile(wall,out/'wall.jpg')
+shutil.copyfile('forest/metadata.desktop',out/'metadata.desktop')
+for style in ('Regular','Bold'):
+    shutil.copyfile(home/f'.local/share/fonts/JetBrainsMono/JetBrainsMonoNerdFont-{style}.ttf',out/(style.lower()+'.ttf'))
+PY
+packages=(sddm xserver-xorg xauth qml6-module-qtqml qml6-module-qtquick-window)
+case ${1:-install} in
+  check)
+    apt-get -s --no-remove --no-install-recommends install "${packages[@]}" >/dev/null
+    echo "Theme staged and package simulation passed"
+    exit
+    ;;
+  install) ;;
+  *) exit 2 ;;
+esac
+echo "Keep gdm3 selected during package installation. Choose sddm only after previewing."
+sudo apt-get --no-remove --no-install-recommends install "${packages[@]}"
+greeter=$(command -v sddm-greeter-qt6 || command -v sddm-greeter)
+echo "Preview only. Use dummy text. Close the preview window to continue."
+"$greeter" --test-mode --theme "$stage"
+read -rp 'If the layout and session switcher worked, type yes to install the theme: ' confirm
+[[ $confirm == yes ]] || exit 1
+sudo install -d -m755 /usr/share/sddm/themes/forest
+sudo install -m644 "$stage"/{Main.qml,metadata.desktop,wall.jpg,regular.ttf,bold.ttf} /usr/share/sddm/themes/forest/
+printf '[Theme]\nCurrent=forest\n' >"$stage/forest.conf"
+sudo install -Dm644 "$stage/forest.conf" /etc/sddm.conf.d/90-forest.conf
+echo "Choose sddm for the next boot."
+sudo dpkg-reconfigure sddm
+cat /etc/X11/default-display-manager

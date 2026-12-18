@@ -1,0 +1,440 @@
+#!/usr/bin/python3
+"""Capture actions share session context, error reporting and cancellation handling."""
+
+import argparse, datetime, fcntl, io, json, os, shutil, signal, subprocess as sp, sys, tempfile, time
+from pathlib import Path
+
+bin_dir = Path.home() / ".local/bin"
+
+
+def notify(message):
+    print(message, file=sys.stderr)
+    try:
+        sp.run(
+            ["notify-send", "--app-name=Workstation", "Capture & share", message],
+            check=False,
+            timeout=3,
+        )
+    except (OSError, sp.TimeoutExpired):
+        pass
+
+
+def run(args, **kw):
+    return sp.run(
+        list(map(str, args)), check=True, stdout=sp.PIPE, stderr=sp.PIPE, **kw
+    ).stdout
+
+
+def service(unit, command):
+    context = [
+        f"--setenv={key}={os.environ[key]}"
+        for key in (
+            "WAYLAND_DISPLAY",
+            "SWAYSOCK",
+            "DISPLAY",
+            "XDG_RUNTIME_DIR",
+            "DBUS_SESSION_BUS_ADDRESS",
+            "HOME",
+            "PATH",
+            "PULSE_SERVER",
+            "XDG_CONFIG_HOME",
+            "XDG_VIDEOS_DIR",
+        )
+        if key in os.environ
+    ]
+    run(
+        [
+            "systemd-run",
+            "--user",
+            "--quiet",
+            "--collect",
+            "--service-type=exec",
+            "--unit=" + unit,
+            "--property=KillMode=mixed",
+            "--property=TimeoutStopSec=20",
+            *context,
+            *command,
+        ]
+    )
+
+
+def select(*args):
+    result = sp.run(["slurp", *args], stdout=sp.PIPE, stderr=sp.PIPE)
+    if result.returncode:
+        if result.stderr.strip() and b"cancel" not in result.stderr.lower():
+            raise RuntimeError(result.stderr.decode(errors="replace").strip())
+        return None
+    return result.stdout.decode().strip() or None
+
+
+def video_folder():
+    if os.getenv("XDG_VIDEOS_DIR"):
+        return Path(os.environ["XDG_VIDEOS_DIR"]).expanduser()
+    if shutil.which("xdg-user-dir"):
+        path = run(["xdg-user-dir", "VIDEOS"]).decode().strip()
+        if path:
+            return Path(path)
+    return Path.home() / "Videos"
+
+
+def recording_state():
+    return Path(os.environ["XDG_RUNTIME_DIR"]) / "workstation-recording.json"
+
+
+def read_recording():
+    try:
+        state = json.loads(recording_state().read_text())
+        os.kill(state["pid"], 0)
+        command = (
+            (Path("/proc") / str(state["pid"]) / "cmdline").read_bytes().split(b"\0")
+        )
+        if b"recorder" in command and any(p.endswith(b"/ws-capture") for p in command):
+            return state
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def write_recording(state):
+    path = recording_state()
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps(state))
+    temp.chmod(0o600)
+    temp.replace(path)
+
+
+def recording_active():
+    result = sp.run(
+        ["systemctl", "--user", "is-active", "workstation-recorder"],
+        capture_output=True,
+        text=True,
+    )
+    if result.stdout.strip() in ("active", "activating", "deactivating"):
+        return True
+    if result.returncode not in (0, 3, 4):
+        raise RuntimeError(
+            result.stderr.strip() or "Cannot reach the desktop session service manager."
+        )
+    return False
+
+
+def audio_source(mode):
+    if mode == "none":
+        return []
+    command = "get-default-sink" if mode == "desktop" else "get-default-source"
+    source = run(["pactl", command]).decode().strip()
+    if not source:
+        raise RuntimeError("No default audio device is available.")
+    if mode == "desktop":
+        source += ".monitor"
+    if mode == "microphone":
+        muted = run(["pactl", "get-source-mute", source]).decode().strip()
+        if muted.endswith("yes"):
+            raise RuntimeError(
+                "Microphone is muted. Unmute it before recording with microphone audio."
+            )
+    return ["--audio=" + source, "--audio-codec=aac"]
+
+
+def record(args):
+    parser = argparse.ArgumentParser(
+        description="Record an area or the focused display. Run again to stop."
+    )
+    parser.add_argument(
+        "--fullscreen", action="store_true", help="Record the focused display"
+    )
+    parser.add_argument(
+        "--audio", choices=("none", "desktop", "microphone"), default="none"
+    )
+    for flag in ("stop", "status", "bar", "menu", "open", "folder"):
+        parser.add_argument("--" + flag, action="store_true")
+    options = parser.parse_args(args)
+    if options.bar or options.status:
+        state = read_recording()
+        if options.status:
+            print(json.dumps(state or {"status": "idle"}))
+            return
+        if not state:
+            print(json.dumps({"text": "", "tooltip": "", "class": "idle"}))
+            return
+        elapsed = max(0, int(time.time() - state["started"]))
+        text = (
+            f"󰑋 {elapsed // 60:02}:{elapsed % 60:02}"
+            if state["status"] == "recording"
+            else "󰑋 " + state["status"].title()
+        )
+        print(
+            json.dumps(
+                {
+                    "text": text,
+                    "class": "recording",
+                    "tooltip": "Click to stop recording\n" + state["file"],
+                }
+            )
+        )
+        return
+    if options.folder or options.open:
+        folder = video_folder()
+        folder.mkdir(parents=True, exist_ok=True)
+        target = (
+            folder
+            if options.folder
+            else max(
+                folder.glob("Screen-*.mp4"),
+                key=lambda p: p.stat().st_mtime,
+                default=None,
+            )
+        )
+        if target is None:
+            return notify("No saved recording yet. Start with Record screen.")
+        run(["xdg-open", target])
+        return
+    # Serialize starts, including the selector, so a double press cannot spawn two workers.
+    with (Path(os.environ["XDG_RUNTIME_DIR"]) / "workstation-recorder.lock").open(
+        "w"
+    ) as guard:
+        try:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        if recording_active():
+            run(
+                [
+                    "systemctl",
+                    "--user",
+                    "kill",
+                    "--kill-whom=main",
+                    "-s",
+                    "INT",
+                    "workstation-recorder",
+                ]
+            )
+            return
+        if options.stop:
+            return notify("No screen recording is running.")
+        if options.menu:
+            os.execvp("ws-center", ["ws-center", "recording"])
+        for command in (
+            "wf-recorder",
+            "ffprobe",
+            "slurp" if not options.fullscreen else "swaymsg",
+        ):
+            if not shutil.which(command):
+                raise RuntimeError("Missing required tool: " + command)
+        audio = audio_source(options.audio)
+        if options.fullscreen:
+            outputs = json.loads(run(["swaymsg", "-rt", "get_outputs"]))
+            output = next(
+                (o["name"] for o in outputs if o.get("active") and o.get("focused")),
+                None,
+            )
+            if not output:
+                raise RuntimeError("No focused display is available.")
+            target = ["--output", output]
+        else:
+            # Offer monitors as click targets as well as freely drawn regions.
+            area = select("-o", "-d")
+            if not area:
+                return
+            target = ["--geometry", area]
+        folder = video_folder()
+        folder.mkdir(parents=True, exist_ok=True)
+        dest = folder / datetime.datetime.now().strftime("Screen-%Y%m%d-%H%M%S-%f.mp4")
+        service(
+            "workstation-recorder",
+            [bin_dir / "ws-capture", "recorder", str(dest), *target, *audio],
+        )
+
+
+def recorder(args):
+    dest = Path(args[0])
+    partial = dest.with_name("." + dest.stem + ".partial.mp4")
+    state = {
+        "pid": os.getpid(),
+        "file": str(dest),
+        "started": time.time(),
+        "status": "starting",
+    }
+    child = None
+    stopped = False
+    stop_time = None
+
+    def finish(*_):
+        nonlocal stopped, stop_time
+        if stopped:
+            return
+        stop_time = time.monotonic()
+        stopped = True
+        if child is not None and child.poll() is None:
+            child.send_signal(signal.SIGINT)
+
+    old = {sig: signal.signal(sig, finish) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        write_recording(state)
+        with tempfile.TemporaryFile() as log:
+            child = sp.Popen(
+                [
+                    "wf-recorder",
+                    "-D",
+                    "-r",
+                    "30",
+                    "--codec=libx264",
+                    "-p",
+                    "preset=veryfast",
+                    "-p",
+                    "crf=23",
+                    "--pixel-format=yuv420p",
+                    "-f",
+                    str(partial),
+                    *args[1:],
+                ],
+                stdout=sp.DEVNULL,
+                stderr=log,
+            )
+            if stopped:
+                child.send_signal(signal.SIGINT)
+            ready = False
+            while child.poll() is None:
+                if stopped:
+                    if state["status"] != "saving":
+                        state["status"] = "saving"
+                        write_recording(state)
+                    if time.monotonic() - stop_time > 15:
+                        child.kill()
+                        child.wait()
+                        raise RuntimeError("Recorder did not stop in time.")
+                elif not ready:
+                    if (
+                        partial.exists()
+                        and partial.stat().st_size >= 32
+                        and time.time() - state["started"] >= 0.5
+                    ):
+                        ready = True
+                        state.update(status="recording", started=time.time())
+                        write_recording(state)
+                        notify(
+                            "Recording started. Press Super+Shift+R or click the recording timer to stop."
+                        )
+                    elif time.time() - state["started"] > 10:
+                        finish()
+                time.sleep(0.1)
+            log.seek(0)
+            error = log.read().decode(errors="replace")
+        if child.returncode not in (0, 130, -signal.SIGINT):
+            raise RuntimeError(error[-500:] or "Recorder exited before saving a video.")
+        probe = json.loads(
+            run(
+                [
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-show_entries",
+                    "stream=codec_type:format=duration",
+                    "-of",
+                    "json",
+                    partial,
+                ]
+            )
+        )
+        if (
+            not any(s.get("codec_type") == "video" for s in probe.get("streams", []))
+            or float(probe.get("format", {}).get("duration", 0)) <= 0
+        ):
+            raise RuntimeError("No playable video was saved. " + error[-350:])
+        partial.replace(dest)
+    finally:
+        if child is not None and child.poll() is None:
+            child.kill()
+            child.wait()
+        recording_state().unlink(missing_ok=True)
+        partial.unlink(missing_ok=True)
+        for sig, handler in old.items():
+            signal.signal(sig, handler)
+    notify("Recording saved to " + str(dest))
+
+
+def main(action, args):
+    if action == "clipboard":
+        env = dict(
+            os.environ,
+            CLIPHIST_DB_PATH=str(
+                Path(os.environ["XDG_RUNTIME_DIR"]) / "workstation-clipboard.db"
+            ),
+            XDG_CACHE_HOME=os.environ["XDG_RUNTIME_DIR"],
+        )
+        entries = run(["cliphist", "list"], env=env)
+        if not entries.strip():
+            return notify("Clipboard history is empty. Copy some text first.")
+        choice = sp.run(
+            ["fuzzel", "--dmenu", "--prompt", "Clipboard  "],
+            input=entries,
+            stdout=sp.PIPE,
+            stderr=sp.PIPE,
+        )
+        if choice.returncode or not choice.stdout.strip():
+            return
+        data = run(["cliphist", "decode"], input=choice.stdout, env=env)
+        run(["wl-copy"], input=data)
+    elif action == "picker":
+        point = select("-p")
+        if not point:
+            return
+        from PIL import Image
+
+        with Image.open(
+            io.BytesIO(run(["grim", "-g", point, "-t", "ppm", "-"]))
+        ) as image:
+            rgb = image.convert("RGB").getpixel((0, 0))
+        color = "#" + "".join(f"{c:02X}" for c in rgb)
+        run(["wl-copy"], input=color.encode())
+        notify("Copied " + color)
+    elif action == "record":
+        record(args)
+    elif action == "recorder":
+        recorder(args)
+    elif action == "dictate":
+        unit = "ws-dictation"
+        if (
+            sp.run(["systemctl", "--user", "is-active", "--quiet", unit]).returncode
+            == 0
+        ):
+            run(["systemctl", "--user", "kill", "--kill-whom=main", "-s", "USR1", unit])
+        else:
+            service(unit, [bin_dir / "ws-capture", "speech-worker"])
+    elif action == "speech-worker":
+        # Keep the dictation process as the service's main process for stop signals.
+        import runpy
+
+        runpy.run_path(str(bin_dir / "ws-dictate"), run_name="__main__")
+    elif action == "camera":
+        run([bin_dir / "ws-camera"])
+    else:
+        raise ValueError("Unknown capture action")
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        main(sys.argv[1], sys.argv[2:])
+    except (
+        OSError,
+        ValueError,
+        RuntimeError,
+        KeyError,
+        IndexError,
+        sp.SubprocessError,
+    ) as error:
+        detail = (
+            (error.stderr or str(error))
+            if isinstance(error, sp.CalledProcessError)
+            else str(error)
+        )
+        if isinstance(detail, bytes):
+            detail = detail.decode(errors="replace")
+        notify(
+            "Could not complete "
+            + sys.argv[1]
+            + ". "
+            + (detail.strip() or str(error))[-350:]
+        )
+        sys.exit(1)

@@ -1,0 +1,59 @@
+{
+  "positionX": "right",
+  "positionY": "top",
+  "control-center-width": 490,
+  "notification-window-width": 395,
+  "transition-time": 0,
+  "timeout": 4,
+  "timeout-critical": 0,
+  "widgets": ["title", "dnd", "notifications", "buttons-grid"],
+  "widget-config": {
+    "title": {
+      "text": "NOTIFICATIONS",
+      "clear-all-button": true,
+      "button-text": "Clear"
+    },
+    "dnd": {
+      "text": "Do not disturb"
+    },
+    "notifications": {
+      "vexpand": true
+    },
+    "buttons-grid": {
+      "buttons-per-row": 3,
+      "actions": [
+        {
+          "label": "  Lo-fi",
+          "type": "toggle",
+          "command": "~/.local/bin/ws lofi",
+          "update-command": "systemctl --user is-active --quiet ws-lofi.service && echo true || echo false"
+        },
+        {
+          "label": "  Dictate",
+          "command": "swaync-client -cp; ~/.local/bin/ws dictate"
+        },
+        {
+          "label": "  Camera",
+          "command": "swaync-client -cp; ~/.local/bin/ws camera"
+        }
+      ]
+    }
+  },
+  "fit-to-screen": true,
+  "control-center-margin-top": 8,
+  "control-center-margin-right": 10,
+  "notification-window-height": -1,
+  "notification-grouping": true,
+  "scripts": {
+    "open-screenshot": {
+      "summary": "^Screenshot$",
+      "body": "Screenshot-[\\w-]+\\.png",
+      "exec": "$HOME/.local/bin/ws-shot open-notification",
+      "run-on": "action"
+    }
+  },
+  "control-center-positionY": "top",
+  "control-center-margin-bottom": 12,
+  "relative-timestamps": true,
+  "keyboard-shortcuts": true
+}

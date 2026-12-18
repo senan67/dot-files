@@ -1,0 +1,10 @@
+[Unit]
+Description=Workstation osd
+PartOf=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+ExecStart=/usr/bin/swayosd-server
+ExecStartPost=/usr/bin/gdbus wait --session --timeout=2 org.erikreider.swayosd-server
+Restart=on-failure
+RestartSec=3

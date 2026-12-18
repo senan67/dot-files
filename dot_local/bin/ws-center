@@ -1,0 +1,1048 @@
+#!/usr/bin/python3
+"""Unified application and action search."""
+
+import sys, os, subprocess as sp, json, shutil, re, hashlib, time
+from pathlib import Path
+from gi.repository import Gio, GioUnix
+
+home = Path.home()
+cfg = home / ".config/workstation"
+bin_dir = home / ".local/bin"
+os.environ["PATH"] = str(bin_dir) + ":" + os.environ["PATH"]
+sys.path.insert(0, str(cfg))
+from pages import pages
+
+actions = dict(pages["Workstation"])
+search = {"Web apps": "webapps", "Terminal": "terminal"}
+
+
+def choose(title, rows, visible=None):
+    if not rows:
+        sp.run(["notify-send", title, "No entries available"])
+        sys.exit()
+    sys.path.insert(0, str(cfg))
+    from panel import pick
+
+    return pick(title, rows, visible=visible)
+
+
+def run(*args):
+    os.execvp(str(args[0]), list(map(str, args)))
+
+
+def terminal(*args):
+    run(
+        "ghostty",
+        "--gtk-single-instance=false",
+        "-e",
+        "bash",
+        "-c",
+        '"$@" || echo "Action failed or cancelled (exit $?)."; printf "\\nPress Enter to close"; read -r',
+        "ws",
+        *args,
+    )
+
+
+def root():
+    return Path((cfg / "source").read_text().strip())
+
+
+def apps():
+    return sorted(
+        (
+            app
+            for app in Gio.AppInfo.get_all()
+            if app.should_show()
+            and app.get_id()
+            and not app.get_id().startswith("webapp-")
+        ),
+        key=lambda x: x.get_display_name().casefold(),
+    )
+
+
+def launch(app):
+    identity = app.get_id().removesuffix(".desktop")
+    ids = [identity, app.get_executable().split("/")[-1]]
+    wm = app.get_startup_wm_class()
+    if wm:
+        ids.append(wm)
+    if identity == "code":
+        ids.append("com.microsoft.VSCode")
+    ids = [
+        i
+        for i in ids
+        if i.lower()
+        not in ("env", "flatpak", "sh", "bash", "snap", "python3", "electron")
+    ]
+    run("ws-launch", "--new", ",".join(ids), "gtk-launch", app.get_id())
+
+
+def key_in_entries(entries, start, label):
+    return any(row[0].casefold() == label.casefold() for row in entries[start:])
+
+
+sections = {
+    "capture": "Capture & share",
+    "recording": "Record screen",
+    "install": "Install software",
+    "update": "Update",
+    "software": "Software",
+    "remove": "Remove software",
+    "themes": "Themes",
+    "wallpapers": "Wallpapers",
+    "power": "Power",
+    "apps": "Applications",
+    "settings": "Settings",
+    "display": "Display",
+    "scale": "Display scale",
+    "profiles": "Profiles",
+    "emoji": "Emoji",
+    "shortcuts": "Shortcuts",
+    "links": "Quicklinks",
+    "fonts": "Fonts",
+    "apply-font": "Apply font",
+    "music": "Music",
+    "sound": "Sound",
+    "light": "Brightness",
+    "plugins": "Plugins",
+    "bluetooth": "Bluetooth",
+    "wifi": "Wi-Fi",
+    "menu": "Workstation",
+}
+
+
+def menu(mode):
+    # Forward to an existing panel before enumerating desktop entries.
+    if mode in sections and os.getenv("XDG_RUNTIME_DIR"):
+        display = Path(os.getenv("WAYLAND_DISPLAY") or "wayland-0").name
+        channel = Path(os.environ["XDG_RUNTIME_DIR"]) / ("ws-pages-" + display)
+        if channel.is_fifo():
+            try:
+                fd = os.open(channel, os.O_WRONLY | os.O_NONBLOCK)
+            except OSError:
+                pass
+            else:
+                try:
+                    os.write(fd, (sections[mode] + "\n").encode())
+                finally:
+                    os.close(fd)
+                return
+    applications = [] if mode == "webapps" else apps()
+    entries = (
+        [] if mode == "webapps" else [(name, "", cmd) for name, cmd in actions.items()]
+    )
+    if mode != "webapps":
+        sys.path.insert(0, str(cfg))
+        from plugins import actions as plugins
+
+        entries.extend((name, "", cmd) for name, cmd in search.items())
+        entries.extend(
+            [
+                ("   Markdown writer", "", "markdown"),
+                ("   Dictation", "", "dictate"),
+                ("󰍹   Show desktop / return", "", "desktop"),
+                ("󰍹   Display scale", "", "scale"),
+                ("   Manage plugins", "", "plugins"),
+            ]
+        )
+        entries.extend(plugins(cfg / "plugins"))
+    keys = {}
+    for line in (cfg.parent / "sway/config").read_text().splitlines():
+        line = line.replace("ws-launch --new ", "ws-launch ", 1).replace(
+            "ws-launch --focus ", "ws-launch ", 1
+        )
+        match = re.match(r"bindsym (?:--[\w-]+ )*(\S+) exec ~/.local/bin/(.+)$", line)
+        if not match:
+            continue
+        key, command = match.groups()
+        cmd = {
+            "ws-theme": "theme",
+            "ws-windows": "windows",
+            "ws shortcuts": "keyhelp",
+            "ws applications": "webapps",
+            "ws commands": "aliashelp",
+        }.get(command, command.removeprefix("ws "))
+        key = (
+            key.replace("$mod", "Super").replace("space", "Space").replace("slash", "/")
+        )
+        key = "+".join(i.upper() if len(i) == 1 else i for i in key.split("+"))
+        if cmd not in keys or len(key) < len(keys[cmd]):
+            keys[cmd] = key
+    start_apps = len(entries)
+    for k, (name, url) in json.loads((cfg / "apps.json").read_text()).items():
+        try:
+            app = GioUnix.DesktopAppInfo.new("webapp-" + k + ".desktop")
+        except TypeError:
+            app = None
+        icon = app.get_icon().to_string() if app and app.get_icon() else ""
+        local = home / ".local/share/icons/webapps" / (k + ".png")
+        if not icon and local.is_file():
+            icon = str(local)
+        if icon in ("", "web-browser"):
+            symbol = dict(
+                zip(
+                    json.loads((cfg / "apps.json").read_text()),
+                    "󰚩 󰊠 󰧑 󰫢        ".split(),
+                )
+            ).get(k, "󰖟")
+            name = symbol + "   " + name
+            icon = ""
+        entries.append((name, icon, ("web", k)))
+
+    seen = set()
+    for app in applications:
+        name = app.get_display_name()
+        if app.get_id() == "spotifast.desktop":
+            continue
+        if app.get_id() == "org.gnome.Settings.desktop":
+            continue
+        if name.casefold() == "fonts":
+            name = "Font viewer"
+        if name.casefold() in seen:
+            continue
+        seen.add(name.casefold())
+        if app.get_id() == "Docker.desktop":
+            entries.append(
+                (
+                    "Lazydocker",
+                    str(home / ".local/share/icons/webapps/docker.png")
+                    if (home / ".local/share/icons/webapps/docker.png").is_file()
+                    else "docker utilities-terminal",
+                    "lazydocker",
+                )
+            )
+            continue
+        if app.get_id() == "org.gnome.Settings.desktop":
+            name = "GNOME Settings"
+        icon = app.get_icon()
+        entries.append(
+            (
+                name,
+                icon.to_string()
+                if icon
+                else "texmaker"
+                if name.casefold() == "texdoctk"
+                else "application-x-executable",
+                app,
+            )
+        )
+    for line in (cfg.parent / "sway/config").read_text().splitlines():
+        line = line.replace("ws-launch --new ", "ws-launch ", 1).replace(
+            "ws-launch --focus ", "ws-launch ", 1
+        )
+        if " exec ~/.local/bin/ws-launch " not in line or "--web" in line:
+            continue
+        key = line.split()[1].replace("$mod", "Super")
+        label = (
+            line.split("ws-launch ")[1].split()[0].split(",")[0].split(".")[-1].lower()
+        )
+        keys["app:" + label] = "+".join(
+            v.upper() if len(v) == 1 else v for v in key.split("+")
+        )
+    if mode != "webapps":
+        catalog = json.loads((cfg / "terminal-tools.json").read_text())
+        tools = []
+        for tool, spec in catalog.items():
+            binary = spec["check"]
+            if not (
+                shutil.which(binary)
+                or (home / ".local/share/mise/shims" / binary).is_file()
+            ):
+                continue
+            label = spec["name"]
+            if label.casefold() in seen or key_in_entries(entries, start_apps, label):
+                entries[:] = [
+                    row for row in entries if row[0].casefold() != label.casefold()
+                ]
+            keys[tool] = keys.get(tool) or keys.get("app:" + label.casefold(), "")
+            tools.append(("   " + label, "utilities-terminal", ("tool", tool)))
+        entries.extend(tools)
+    keys["tmux"] = "Super+Alt+Enter"
+    keys["Fonts"] = keys.get("fonts", "")
+    keys["keyhelp"] = "Super+K"
+    keys["screenshot"] = keys.get("ws-shot smart", "Print")
+    keys.update(
+        {
+            "Applications": keys.get("apps", ""),
+            "Settings": keys.get("settings", ""),
+            "Shortcuts": keys.get("keyhelp", ""),
+            "terminal": "Super+Enter",
+            "app:ghostty": "Super+Enter",
+            "app:localsend": keys.get("share", ""),
+            "app:visual studio code": keys.get("app:code", keys.get("app:vscode", "")),
+            "app:ghostwriter": keys.get("markdown", ""),
+            "app:files": keys.get("app:nautilus", ""),
+            "app:riseup-vpn": keys.get("app:riseup-vpn", ""),
+            "app:chromium": keys.get("app:chromium", ""),
+        }
+    )
+    for i, (name, icon, obj) in enumerate(entries):
+        command = (
+            obj
+            if isinstance(obj, str)
+            else obj[1]
+            if isinstance(obj, tuple) and obj[0] == "tool"
+            else "ws-launch --web " + obj[1]
+            if isinstance(obj, tuple)
+            else "app:" + name.casefold()
+        )
+        if isinstance(obj, str):
+            command = next(
+                (mode for mode, page in sections.items() if page == obj), obj
+            )
+        command = {
+            "themes": "theme",
+            "wallpapers": "wallpaper",
+            "display": "display",
+            "Display scale": "scale",
+            "shortcuts": "keyhelp",
+        }.get(command, command)
+        if command == "app:riseup-vpn":
+            keys[command] = keys.get("app:riseup-vpn", "Super+Shift+U")
+        if keys.get(command):
+            entries[i] = (name + "\t" + keys[command], icon, obj)
+    if mode == "webapps":
+        obj = entries[choose("Web apps", [(a, b) for a, b, _ in entries])][2]
+    else:
+        from panel import pick
+        from controls import shortcuts
+        from appkeys import extra
+
+        book = {}
+        seen = {row[0].split("\t")[0].split("   ")[-1].casefold() for row in entries}
+        for page, rows in pages.items():
+            section = []
+            for label, target in rows:
+                if isinstance(target, str):
+                    command = next(
+                        (mode for mode, page in sections.items() if page == target),
+                        target,
+                    )
+                elif isinstance(target, list) and "localsend_app" in target:
+                    command = "share"
+                elif isinstance(target, list):
+                    import shlex
+
+                    command = shlex.join(target).removeprefix("ws ")
+                else:
+                    command = ""
+                command = {
+                    "themes": "theme",
+                    "wallpapers": "wallpaper",
+                    "display": "display",
+                    "Display scale": "scale",
+                    "shortcuts": "keyhelp",
+                }.get(command, command)
+                hint = keys.get(command, "") if "\t" not in label else ""
+                if isinstance(target, str) and (
+                    target.startswith(("audio ", "brightness ", "music-"))
+                    or target in ("lofi-radio", "lofi-stop", "night")
+                ):
+                    target = ("adjust", target)
+                row = (label + ("\t" + hint if hint else ""), "", target)
+                section.append(row)
+                if (
+                    target != ["ws-music", "replace"]
+                    and not page.startswith("Confirm ")
+                    and page
+                    not in (
+                        "Help",
+                        "Workstation",
+                        "Power",
+                        "Fonts",
+                        "Install fonts",
+                        "Update fonts",
+                        "Remove fonts",
+                        "Install software",
+                        "Remove software",
+                        "Update",
+                    )
+                    and label.split("   ")[-1].casefold() not in seen
+                ):
+                    entries.append(row)
+                    seen.add(label.split("   ")[-1].casefold())
+            book[page] = (section, None)
+        app_rows = [
+            e
+            for e in entries[start_apps:]
+            if hasattr(e[2], "get_icon")
+            or e[2] == "lazydocker"
+            or (isinstance(e[2], tuple) and e[2][0] in ("web", "tool"))
+        ]
+        app_rows.sort(key=lambda e: e[0].split("   ")[-1].casefold())
+        from plugin_manager import STATE, read as plugin_read
+
+        installed = plugin_read(STATE, {})
+        # Show installed plugins directly, including incomplete installations.
+        plugin_list = []
+        for ident, entry in installed.items():
+            detail = "Plugin " + ident
+            missing = any(
+                not shutil.which(binary) for binary in entry.get("requires", [])
+            )
+            status = (
+                "Requires runtime"
+                if entry.get("runtime") == "qml-shell"
+                else "Needs setup"
+                if missing
+                else "Enabled"
+                if entry.get("enabled")
+                else "Disabled"
+            )
+            plugin_list.append((entry["name"] + "\t" + status, "", detail))
+            invoke = lambda operation, key=ident: [
+                "env",
+                "WS_PLUGIN_GUI=1",
+                "ws-plugin",
+                operation,
+                key,
+            ]
+            operations = []
+            if entry.get("enabled") and not missing:
+                operations.append(("Open plugin", "", ["ws-plugin", "open", ident]))
+            if entry.get("runtime") == "qml-shell":
+                operations.append(
+                    (
+                        "Compatibility details",
+                        "",
+                        [
+                            "ghostty",
+                            "--gtk-single-instance=false",
+                            "--hold",
+                            "-e",
+                            "ws-plugin",
+                            "info",
+                            ident,
+                        ],
+                    )
+                )
+            operations.append(
+                (
+                    "Update plugin",
+                    "",
+                    invoke(
+                        "update"
+                        if entry.get("runtime") == "qml-shell" or not missing
+                        else "enable"
+                    ),
+                )
+            )
+            operations.append(("Remove plugin", "", invoke("remove")))
+            book[detail] = (operations, None)
+        book["Plugins"] = (plugin_list, None)
+        book["Applications"] = (app_rows, None)
+        book["Terminal tools"] = (
+            [r for r in app_rows if isinstance(r[2], tuple) and r[2][0] == "tool"],
+            None,
+        )
+        links = json.loads((cfg / "quicklinks.json").read_text())
+        book["Quicklinks"] = (
+            [(name, "", ("link", url)) for name, url in links.items()],
+            None,
+        )
+        book["Shortcuts"] = lambda: (
+            [
+                (name, icon, ("copy", name.split("\t")[-1]))
+                for name, icon in [*shortcuts(cfg.parent), *extra()]
+            ],
+            None,
+        )
+
+        def themes():
+            from theme_picker import previews
+
+            return [
+                (
+                    label,
+                    icon,
+                    lambda n=label.split("\t")[0]: sp.run(["ws-theme", n], check=True),
+                )
+                for label, icon in previews(home)
+            ], None
+
+        def wallpapers():
+            import wallpaper
+
+            wallpaper.refresh()
+            return [
+                (n, icon, lambda k=i: wallpaper.change(k))
+                for i, (n, icon) in enumerate(wallpaper.items)
+            ], None
+
+        def minimized():
+            from window_actions import hidden
+
+            tree = json.loads(sp.check_output(["swaymsg", "-rt", "get_tree"]))
+            rows = []
+            for w in hidden(tree):
+                name = (
+                    w.get("app_id")
+                    or (w.get("window_properties") or {}).get("class")
+                    or "Window"
+                )
+                title = " ".join((w.get("name") or "").split())
+                rows.append((title or name, "", ["ws-minimize", "focus", str(w["id"])]))
+            return rows, None
+
+        book["Minimized windows"] = minimized
+
+        def profiles_page():
+            values = json.loads((cfg / "profiles.json").read_text())
+            state = home / ".local/state/workstation/profile"
+            active = state.read_text().strip() if state.exists() else "daily"
+
+            def select(name):
+                state.parent.mkdir(parents=True, exist_ok=True)
+                state.write_text(name + "\n")
+
+            return [
+                (
+                    name.title() + ("\tActive" if name == active else ""),
+                    "",
+                    lambda n=name: select(n),
+                )
+                for name in values
+            ], None
+
+        book["Profiles"] = profiles_page
+        book["Emoji"] = (
+            [
+                (symbol + "   " + name, "", ("copy", symbol))
+                for symbol, name in [
+                    ("👍", "Thumbs up"),
+                    ("👎", "Thumbs down"),
+                    ("❤️", "Heart"),
+                    ("😀", "Smile"),
+                    ("😂", "Laugh"),
+                    ("🎉", "Celebrate"),
+                    ("✅", "Done"),
+                    ("❌", "No"),
+                    ("👀", "Looking"),
+                    ("🙏", "Thanks"),
+                    ("🤔", "Thinking"),
+                    ("🚀", "Rocket"),
+                ]
+            ],
+            None,
+        )
+        from display_settings import ScalePreview
+
+        scale_preview = ScalePreview()
+        book["Display scale"] = lambda: (
+            [
+                (
+                    str(value) + "×",
+                    "",
+                    (
+                        "page-action",
+                        lambda n=value: scale_preview.preview(n),
+                        "Keep display scale?",
+                    ),
+                )
+                for value in (1, 1.25, 1.5, 1.75, 2)
+            ],
+            None,
+        )
+        book["Keep display scale?"] = (
+            [
+                ("Keep this scale", "", ("page-action", scale_preview.keep, "Display")),
+                ("Revert", "", ("page-action", scale_preview.revert, "Display scale")),
+            ],
+            None,
+        )
+        if Path("/etc/apt/apt.conf.d/99restart-walker").exists():
+            book["System"][0].append(
+                ("󰆴   Finish desktop cleanup", "", ["ws-center", "cleanup"])
+            )
+
+        def font_rows():
+            import fonts
+
+            active = fonts.current()
+            return [
+                (
+                    family + ("\tActive" if family == active else ""),
+                    "",
+                    lambda n=family: fonts.apply(n),
+                )
+                for family in fonts.families()
+            ], None
+
+        def wireless():
+            from controls import networks
+
+            return [
+                (label, "", ("page-action", cmd, "Wi-Fi") if callable(cmd) else cmd)
+                for label, cmd in networks()
+            ], None
+
+        book["Wi-Fi"] = wireless
+        from controls import bluetooth, audio_devices
+
+        book["Bluetooth"] = lambda: (bluetooth(), None)
+        book["Audio outputs"] = lambda: (audio_devices("sink"), None)
+        book["Audio inputs"] = lambda: (audio_devices("source"), None)
+        from software import rows as installed_rows
+        from font_store import rows as font_packages
+
+        for action in ("Install", "Update", "Remove"):
+            book[action + " font"] = lambda a=action: font_packages(a)
+            book[action + " Ubuntu font"] = lambda a=action: installed_rows(
+                "APT", a, fonts=True
+            )
+        for kind in ("Flatpak", "APT"):
+            book["Install " + kind] = lambda k=kind: installed_rows(k, "Install")
+        book["Install Snap"] = ([], None)
+        for kind in ("Flatpak", "Snap", "APT"):
+            book["Update " + kind] = lambda k=kind: installed_rows(k, "Update")
+        for kind in ("Ubuntu apps", "APT", "Flatpak", "Snap"):
+            book[kind] = lambda k=kind: installed_rows(k)
+        book["Apply font"] = font_rows
+
+        def size_rows():
+            import fonts
+
+            return [
+                (
+                    str(size)
+                    + " pt"
+                    + ("\tActive" if size == fonts.current_size() else ""),
+                    "",
+                    lambda n=size: fonts.apply(fonts.current(), n),
+                )
+                for size in (9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24)
+            ], None
+
+        book["Font size"] = size_rows
+        book["Themes"] = themes
+        book["Wallpapers"] = wallpapers
+        for section in [book["Appearance"][0], entries]:
+            for i, (name, icon, action) in enumerate(section):
+                if action in ("theme", "wallpaper"):
+                    section[i] = (
+                        name,
+                        icon,
+                        "Themes" if action == "theme" else "Wallpapers",
+                    )
+        # Every route to a menu page stays inside this panel, including search results.
+        aliases = {**sections, "theme": "Themes", "wallpaper": "Wallpapers"}
+        for section in [
+            entries,
+            *(value[0] for value in book.values() if isinstance(value, tuple)),
+        ]:
+            for index, (label, icon, target) in enumerate(section):
+                if (
+                    isinstance(target, str)
+                    and target in aliases
+                    and aliases[target] in book
+                ):
+                    section[index] = (label, icon, aliases[target])
+        unique = []
+        targets = set()
+        for row in entries:
+            target = row[2]
+            key = (
+                sections.get(target, target)
+                if isinstance(target, str)
+                else repr(target)
+            )
+            if key not in targets:
+                unique.append(row)
+                targets.add(key)
+        entries = unique
+        book["Workstation"] = (entries, len(actions))
+        if mode == "list":
+            print(*[r[0] for r in entries], sep="\n")
+            return
+        rates = home / ".cache/workstation/rates.json"
+        if (
+            mode == "menu"
+            and (bin_dir / "ws-rates").exists()
+            and (not rates.exists() or time.time() - rates.stat().st_mtime > 86400)
+            and os.getenv("SWAYSOCK")
+            and not os.getenv("WORKSTATION_TEST_ROOT")
+        ):
+            sp.Popen([bin_dir / "ws-rates"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        page = sections[mode]
+        obj = pick(page, [], pages=book, cleanup=scale_preview.revert)
+    if isinstance(obj, tuple) and obj[0] == "manage":
+        from software import manage
+
+        return manage(*obj[1:])
+    if isinstance(obj, tuple) and obj[0] == "tool":
+        return launch_tool(obj[1])
+    if isinstance(obj, tuple) and obj[0] == "link":
+        from urllib.parse import quote
+
+        query = sp.run(
+            ["fuzzel", "--dmenu", "--prompt", "Search  "],
+            input="",
+            text=True,
+            capture_output=True,
+        )
+        if query.returncode or not query.stdout.strip():
+            return
+        run("chromium", obj[1].replace("{query}", quote(query.stdout.strip(), safe="")))
+    if isinstance(obj, list):
+        if "{input}" in obj:
+            query = sp.run(
+                ["fuzzel", "--dmenu", "--prompt", "Input  "],
+                input="",
+                text=True,
+                capture_output=True,
+            )
+            if query.returncode or not query.stdout.strip():
+                return
+            obj = [query.stdout.rstrip("\n") if x == "{input}" else x for x in obj]
+        run(*obj)
+    if isinstance(obj, str):
+        run("ws", obj)
+    if isinstance(obj, tuple):
+        run("ws-launch", "--new", "--web", obj[1])
+    launch(obj)
+
+
+def projects():
+    found = {}
+    out = sp.run(
+        ["tmux", "list-sessions", "-F", "#{session_name}\t#{session_path}"],
+        capture_output=True,
+        text=True,
+    )
+    for row in out.stdout.splitlines():
+        if "\t" in row:
+            session, path = row.split("\t", 1)
+            found[session] = Path(path)
+    paths = {p for p in (home / "Projects").glob("*") if p.is_dir()}
+    paths.update(d.parent for d in (home / "Projects").glob("*/*/.git"))
+    choices = [("●  " + s, s, p) for s, p in found.items()]
+    for p in sorted(paths - set(found.values())):
+        title = (
+            "Workstation configuration"
+            if (cfg / "source").exists() and p.resolve() == root().resolve()
+            else str(p.relative_to(home / "Projects"))
+        )
+        choices.append(
+            (
+                title,
+                "p-"
+                + re.sub("[^a-zA-Z0-9_-]", "-", title)[:32]
+                + "-"
+                + hashlib.sha256(os.fsencode(p)).hexdigest()[:7],
+                p,
+            )
+        )
+    _, session, path = choices[
+        choose("Projects", [(title, "folder") for title, _, _ in choices])
+    ]
+    if session not in found:
+        sp.run(["tmux", "new-session", "-d", "-s", session, "-c", path], check=True)
+    if os.getenv("TMUX"):
+        run("tmux", "switch-client", "-t", "=" + session)
+    # Focus an existing attached terminal by its Tmux client process.
+    clients = sp.check_output(
+        ["tmux", "list-clients", "-F", "#{session_name}\t#{client_pid}"], text=True
+    )
+    for row in clients.splitlines():
+        if not row.startswith(session + "\t"):
+            continue
+        pid = int(row.rsplit("\t", 1)[1])
+        ancestors = set()
+        while pid > 1 and pid not in ancestors:
+            ancestors.add(pid)
+            try:
+                pid = int(
+                    (Path("/proc") / str(pid) / "status")
+                    .read_text()
+                    .split("PPid:")[1]
+                    .split()[0]
+                )
+            except (OSError, IndexError):
+                break
+
+        def find(node):
+            if node.get("pid") in ancestors and node.get("app_id"):
+                return node["id"]
+            for child in node.get("nodes", []) + node.get("floating_nodes", []):
+                target = find(child)
+                if target:
+                    return target
+
+        target = find(json.loads(sp.check_output(["swaymsg", "-rt", "get_tree"])))
+        if target:
+            run("swaymsg", f"[con_id={int(target)}] focus")
+    run(
+        "ws-launch",
+        "--focus",
+        "org.workstation.Project" + hashlib.sha256(session.encode()).hexdigest()[:12],
+        "ghostty",
+        "--class=org.workstation.Project"
+        + hashlib.sha256(session.encode()).hexdigest()[:12],
+        "--gtk-single-instance=false",
+        "-e",
+        "tmux",
+        "attach-session",
+        "-t",
+        "=" + session,
+    )
+
+
+def tool_command(tool, spec):
+    packages = {
+        "pi": "@earendil-works/pi-coding-agent",
+        "codex": "@openai/codex",
+        "claude": "@anthropic-ai/claude-code",
+        "opencode": "opencode-ai",
+        "copilot": "@github/copilot",
+        "ghui": "@kitlangton/ghui",
+    }
+    if tool in packages:
+        # Avoid a registry lookup on every launch of an installed CLI.
+        node = home / ".local/share/mise/installs/node/latest/bin"
+        if (node / "node").is_file():
+            os.environ["PATH"] = str(node) + ":" + os.environ["PATH"]
+        for manifest in (home / ".cache/pnpm/dlx").glob("*/pkg/package.json"):
+            try:
+                deps = json.loads(manifest.read_text()).get("dependencies", {})
+            except (ValueError, OSError):
+                continue
+            binary = manifest.parent / "node_modules/.bin" / tool
+            if packages[tool] in deps and os.access(binary, os.X_OK):
+                return [str(binary)]
+        # The local pnpm wrappers may make several registry attempts on first use.
+        wrapper = bin_dir / tool
+        if wrapper.is_file() and not wrapper.is_symlink():
+            with wrapper.open("rb") as f:
+                header = f.read(128)
+            if ('package="' + packages[tool] + '"').encode() in header:
+                print(
+                    f"Preparing {spec['name']} with pnpm. First launch requires network access.",
+                    flush=True,
+                )
+                os.environ.setdefault("npm_config_fetch_retries", "1")
+    return spec.get("argv", [spec["check"]])
+
+
+def tool_run(tool, spec, args):
+    if (
+        tool == "lazygit"
+        and not args
+        and sp.call(
+            ["git", "rev-parse", "--git-dir"], stdout=sp.DEVNULL, stderr=sp.DEVNULL
+        )
+    ):
+        repos = sorted(
+            p.parent
+            for base in ("Projects", "Work")
+            for p in (home / base).glob("*/.git")
+        )
+        if repos:
+            for i, repo in enumerate(repos, 1):
+                print(f"{i}. {repo.relative_to(home)}")
+            choice = input("Repository number (Enter to cancel) ").strip()
+            if not choice.isdecimal() or not 1 <= int(choice) <= len(repos):
+                return
+            os.chdir(repos[int(choice) - 1])
+    command = tool_command(tool, spec)
+    try:
+        code = sp.call([*command, *args])
+    except OSError as error:
+        print(error, file=sys.stderr)
+        code = 127
+    if code and not args and sys.stdin.isatty():
+        input(f"{spec['name']} exited with status {code}. Press Enter to close.")
+    sys.exit(code)
+
+
+def launch_tool(tool):
+    spec = json.loads((cfg / "terminal-tools.json").read_text())[tool]
+    if "action" in spec and tool != "pi":
+        run("ws", spec["action"])
+    ident = "org.workstation." + {"nvim": "Neovim"}.get(tool, tool)
+    run(
+        "ws-launch",
+        "--focus",
+        ident,
+        "ghostty",
+        "--class=" + ident,
+        "--gtk-single-instance=false",
+        "-e",
+        bin_dir / "ws-center",
+        "tool-run",
+        tool,
+    )
+
+
+def main(mode):
+    if mode == "cleanup":
+        if (
+            choose(
+                "Remove legacy desktop components?",
+                [("Cancel", ""), ("Review and remove with sudo", "")],
+            )
+            == 1
+        ):
+            terminal(root() / "scripts/finish-standalone")
+        return
+    if mode == "tool":
+        return launch_tool(sys.argv[2])
+    if mode == "tool-run":
+        spec = json.loads((cfg / "terminal-tools.json").read_text())[sys.argv[2]]
+        return tool_run(sys.argv[2], spec, sys.argv[3:])
+    if mode == "webapps":
+        return menu("webapps")
+    if mode in sections:
+        return menu(mode)
+
+    if mode == "list":
+        return menu(mode)
+    if mode == "projects":
+        projects()
+    if mode == "commands":
+        commands = []
+        for line in (cfg / "aliases.zsh").read_text().splitlines():
+            if line.startswith("alias ") and "=" in line:
+                key, value = line[6:].split("=", 1)
+                commands.append((key, value.strip("'")))
+        index = choose(
+            "Copy command", [("   " + cmd + "\t" + key, "") for key, cmd in commands]
+        )
+        sp.run(["wl-copy", commands[index][1]], check=True)
+        return
+    if mode == "functionhelp":
+        names = set()
+        for file in [home / ".zshrc", *cfg.glob("*.zsh")]:
+            if file.exists():
+                names.update(
+                    re.findall(
+                        r"(?m)^\s*(?:function\s+)?([\w.-]+)\s*\(\)\s*\{",
+                        file.read_text(errors="ignore"),
+                    )
+                )
+        names = sorted(n for n in names if not n.startswith("_"))
+        selected = names[choose("Copy function name", [(n, "") for n in names])]
+        sp.run(["wl-copy", selected], check=True)
+        return
+    if mode == "status":
+        terminal(
+            "bash",
+            "-c",
+            "uptime; free -h; df -h /; systemctl --failed --no-pager; cat /sys/class/power_supply/BAT*/status",
+        )
+    if mode == "benchmark":
+        terminal(
+            "python3",
+            "-m",
+            "timeit",
+            "-n",
+            "300",
+            "-r",
+            "3",
+            "import hashlib; hashlib.sha256(bytes(1048576)).digest()",
+        )
+    if mode == "security":
+        terminal(
+            "bash",
+            "-c",
+            "systemctl --failed --no-pager; ss -lnt; systemd-analyze security --no-pager",
+        )
+    if mode == "preview-updates":
+        run("gnome-software", "--mode=updates")
+    if mode == "refresh-rates":
+        run("ws-rates", "--force")
+    if mode in ("doctor", "validate", "apply"):
+        if mode == "apply" and not choose(
+            "Apply settings?", [("Cancel", ""), ("Back up and apply", "")]
+        ):
+            return
+        terminal(
+            root()
+            / "scripts"
+            / dict(doctor="doctor", validate="check", apply="bootstrap")[mode]
+        )
+    if mode in ("backup", "restore", "rollback"):
+        folder = home / ".local/state/workstation-backups"
+        if mode == "backup":
+            run(root() / "scripts/snapshot", "save")
+        marker = "theme.json" if mode == "rollback" else "snapshot.json"
+        options = sorted(
+            folder.glob("*/" + marker), key=lambda f: f.stat().st_mtime, reverse=True
+        )
+        b = options[
+            choose(
+                "Choose backup",
+                [
+                    (
+                        time.strftime("%F %T", time.localtime(f.stat().st_mtime))
+                        + "   "
+                        + f.parent.name,
+                        "",
+                    )
+                    for f in options
+                ],
+            )
+        ].parent
+        if not choose("Restore?", [("Cancel", ""), ("Restore selected settings", "")]):
+            return
+        if mode == "rollback":
+            terminal(root() / "scripts/rollback-theme", b)
+        terminal(root() / "scripts/snapshot", "restore", b)
+    profiles = json.loads((cfg / "profiles.json").read_text())
+    if mode == "profiles":
+        selected = home / ".local/state/workstation/profile"
+        active = selected.read_text().strip() if selected.exists() else "daily"
+        profile = list(profiles)[
+            choose(
+                "Profiles",
+                [
+                    (k.title() + ("\tActive" if k == active else ""), "")
+                    for k in profiles
+                ],
+            )
+        ]
+        selected.write_text(profile + "\n")
+        os.environ["WS_PROFILE"] = profile
+        run("ws", "profile-tools")
+    if mode == "profile-tools":
+        file = home / ".local/state/workstation/profile"
+        tools = profiles[file.read_text().strip() if file.exists() else "daily"]
+    elif mode == "toolhelp":
+        profile = list(profiles)[choose("Profile", [(k.title(), "") for k in profiles])]
+        tools = profiles[profile]
+    else:
+        tools = profiles[mode]
+    options = [
+        (
+            "✓  "
+            if shutil.which(t) or (home / ".local/share/mise/shims" / t).exists()
+            else "–  "
+        )
+        + t
+        for t in tools
+    ]
+    tool = tools[choose("Installed ✓", [(label, "") for label in options])]
+    catalog = json.loads((cfg / "terminal-tools.json").read_text())
+    if tool == "spf":
+        tool = "superfile"
+    if tool in catalog:
+        return launch_tool(tool)
+    if not shutil.which(tool):
+        run("notify-send", tool, "Not installed on this machine")
+    terminal(tool, "--help")
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1] if len(sys.argv) > 1 else "menu")
+    except (OSError, ValueError, KeyError, sp.SubprocessError) as error:
+        print("Workstation action failed:", error, file=sys.stderr)
+        sp.run(
+            [
+                "notify-send",
+                "--app-name=Workstation",
+                "Could not complete action",
+                str(error)[-400:],
+            ],
+            check=False,
+        )
+        sys.exit(1)

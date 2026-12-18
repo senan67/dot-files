@@ -1,0 +1,39 @@
+#!/usr/bin/python3
+import os, sys, subprocess as sp
+from pathlib import Path
+
+os.environ["PATH"] = str(Path.home() / ".local/bin") + ":" + os.environ["PATH"]
+sys.path.insert(0, str(Path.home() / ".config/workstation"))
+from plugin_manager import main
+
+gui = os.getenv("WS_PLUGIN_GUI") == "1"
+action = sys.argv[1] if len(sys.argv) > 1 else ""
+
+
+def notice(message):
+    if gui:
+        sp.run(
+            ["notify-send", "--app-name=Workstation", "Plugins", message], check=False
+        )
+
+
+try:
+    notice(
+        {
+            "update": "Updating plugin…",
+            "enable": "Finishing plugin setup…",
+            "remove": "Removing plugin…",
+        }.get(action, "Working…")
+    )
+    main()
+    notice(
+        {
+            "update": "Plugin updated",
+            "enable": "Plugin ready",
+            "remove": "Plugin removed",
+        }.get(action, "Done")
+    )
+except Exception as error:
+    print("Workstation plugins: " + str(error), file=sys.stderr)
+    notice(str(error))
+    sys.exit(1)

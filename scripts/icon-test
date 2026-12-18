@@ -1,0 +1,37 @@
+#!/usr/bin/python3
+"""Verify the actual launcher catalog without opening any application."""
+
+import json, runpy, sys
+from pathlib import Path
+
+cfg = Path.home() / ".config/workstation"
+sys.path.insert(0, str(cfg))
+import panel
+from appicons import launcher_icon
+from gi.repository import Gdk, Gtk
+
+if Gdk.Display.get_default() is None:
+    import configparser
+
+    settings = configparser.ConfigParser()
+    settings.read(cfg.parent / "gtk-3.0/settings.ini")
+    theme = Gtk.IconTheme.new()
+    theme.set_custom_theme(settings["Settings"]["gtk-icon-theme-name"])
+    Gtk.IconTheme.get_default = staticmethod(lambda: theme)
+
+
+def check(page, items, pages):
+    palette = json.loads((cfg / "active.json").read_text())
+    rows = pages["Applications"][0]
+    failed = [
+        name
+        for name, icon, obj in rows
+        if not icon or not launcher_icon(icon, 48, palette)
+    ]
+    print(len(rows), "entries, failed:", failed)
+    assert rows and not failed
+    raise SystemExit
+
+
+panel.pick = check
+runpy.run_path(str(Path.home() / ".local/bin/ws-center"))["menu"]("apps")

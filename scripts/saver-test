@@ -1,0 +1,119 @@
+#!/bin/bash
+set -eu
+if [[ ${1:-} == --offline ]]; then
+  /usr/bin/python3 - <<'CHECK'
+from pathlib import Path
+saver=Path('dot_local/bin/ws-saver').read_text()
+session=Path('dot_local/bin/ws-session').read_text()
+assert 'timeout 150 ' in session and 'timeout 300 ' in session
+assert 'before-sleep' in session and 'gtklock|swaylock' in session
+assert 'Gtk.Label' not in saver and 'gtklock/style.css' not in saver
+import cairo,sys,json
+sys.path.insert(0,'dot_config/workstation')
+import ascii_scenes as scenes
+import archive_art
+assert 'arcade' not in saver
+themes=json.loads(Path('dot_config/workstation/palettes.json').read_text())
+assert themes.keys()<=scenes.SCENES.keys()
+seen=set()
+for name,palette in themes.items():
+    def render(t):
+        surface=cairo.ImageSurface(cairo.FORMAT_RGB24,960,540)
+        scenes.paint(cairo.Context(surface),960,540,name,palette,'JetBrainsMono Nerd Font',t)
+        return bytes(surface.get_data())
+    assert render(1)!=render(3),name
+    design=''.join(''.join(row) for row in scenes.frame(name,3).rows)
+    assert design.isascii() and design not in seen and len(design.strip())>50,name
+    motif,artist,link=archive_art.source(name,scenes.spec(name)[0])
+    assert link.startswith('https://www.asciiart.eu/')
+    for line in archive_art.ART[motif][2].splitlines():
+        if line.strip(): assert line.strip() in design,(name,line)
+    seen.add(design)
+print(len(seen),'distinct animated ASCII scenes passed')
+import tempfile
+from PIL import Image
+from wall_ascii import grid,paint,wallpaper,raster
+with tempfile.TemporaryDirectory() as tmp:
+    home=Path(tmp)
+    path=home/'wide image.png'
+    picture=Image.new('L',(250,100))
+    picture.paste(255,(125,0,250,100))
+    picture.save(path)
+    rows=grid(path,600,600,80,40,False)
+    inverse=grid(path,600,600,80,40,True)
+    assert rows[0][0][0]==' ' and rows[0][-1][0]=='@'
+    assert inverse[0][0][0]=='@' and inverse[0][-1][0]==' '
+    config=home/'.config/sway/config'
+    config.parent.mkdir(parents=True)
+    config.write_text(f'output * bg "{path}" fill\n')
+    assert wallpaper(home,name,palette,live=True)==path
+    assert wallpaper(home,name,palette,'solid') is None
+    surface=cairo.ImageSurface(cairo.FORMAT_RGB24,640,360)
+    def draw(t):
+        return paint(cairo.Context(surface),640,360,name,palette,'monospace',t,path)
+    from datetime import datetime
+    from wall_ascii import clock
+    assert draw(4)
+    clock(cairo.Context(surface),640,360,palette,'monospace',datetime(2026,1,1,12,34,55))
+    one=bytes(surface.get_data())
+    assert draw(4)
+    clock(cairo.Context(surface),640,360,palette,'monospace',datetime(2026,1,1,12,34,56))
+    assert bytes(surface.get_data())!=one
+    assert draw(4)
+    first=bytes(surface.get_data())
+    assert draw(10) and bytes(surface.get_data())!=first and raster.cache_info().hits
+    from ascii_motion import CYCLE,EFFECTS,phase
+    assert phase(5) is None
+    assert phase(0)[1]==0
+    # Each transition changes the image and eventually restores readable artwork.
+    for effect,index in zip(EFFECTS,range(len(EFFECTS))):
+        frames=[]
+        for offset in (1.5,3,5,15):
+            assert draw(index*CYCLE+offset)
+            pixels=bytes(surface.get_data())
+            assert len(set(pixels))>8,(effect,offset)
+            frames.append(pixels)
+        assert frames[0]!=frames[1]!=frames[2]!=frames[3],effect
+        assert phase(index*CYCLE+1)[0]==effect
+    path.unlink()
+    assert not draw(1)
+print('Wallpaper crop, contrast inversion, cached animation and fallback passed')
+print('Scatter, rain, beams and waves animate and settle into the original artwork')
+from saver_scene import paint as single,artwork
+from unittest.mock import patch
+def single_frame(palette,t):
+    canvas=cairo.ImageSurface(cairo.FORMAT_RGB24,960,540)
+    with patch('PIL.Image.open',side_effect=AssertionError('Screensaver must not read wallpapers')):
+        single(cairo.Context(canvas),960,540,palette,'monospace',t)
+    return bytes(canvas.get_data())
+palettes=list(themes.values())
+assert single_frame(palettes[0],1)!=single_frame(palettes[0],3)
+assert single_frame(palettes[0],5)==single_frame(palettes[0],7)
+assert single_frame(palettes[0],5)!=single_frame(palettes[1],5)
+for palette in palettes:
+    assert len(set(single_frame(palette,5)))>8
+assert 'wallpaper(' not in saver and 'from saver_scene import paint, clock' in saver
+print('Single Linux Tux design, theme colors and wallpaper independence passed')
+print('Idle and lock configuration checked')
+CHECK
+  exit 0
+fi
+root=$PWD
+export root
+sed '/^for action/,$d' scripts/menu-test | cat - <(
+  cat <<'TEST'
+"$root/dot_local/bin/ws-saver" &
+pid=$!
+sleep 1
+kill -0 "$pid"
+grim first.png
+sleep 3
+grim saver.png
+! cmp -s first.png saver.png || exit 1
+convert saver.png -resize 720x /tmp/ws-saver-preview.jpg
+wtype -s 300 -k Escape -s 200
+sleep 1
+if kill -0 "$pid" 2>/dev/null; then kill "$pid"; exit 1; fi
+echo "Saver dismissed"
+TEST
+) | dbus-run-session -- bash

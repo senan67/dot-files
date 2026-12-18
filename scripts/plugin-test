@@ -1,0 +1,83 @@
+#!/usr/bin/python3
+"""Exercise repository lifecycle and bar rollback without executing plugin code."""
+
+from pathlib import Path
+import tempfile, sys, json, shutil
+from unittest.mock import patch, Mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dot_config/workstation"))
+import plugin_manager as pm
+
+with tempfile.TemporaryDirectory() as folder:
+    home = Path(folder)
+    root = home / "plugins"
+    root.mkdir()
+    bar = home / "bar.json"
+    pm.write(bar, {"modules-right": ["clock"], "clock": {"format": "{:%H:%M}"}})
+    manifest = dict(
+        schemaVersion=1,
+        id="test.plugin",
+        name="Test",
+        requires=[],
+        actions=[
+            dict(name="One", argv=["echo", "hello"]),
+            dict(name="Two", argv=["echo", "two"]),
+        ],
+        waybar=[dict(id="custom/test-plugin", config={"exec": "echo ok"})],
+    )
+
+    def execute(args, **kwargs):
+        if "clone" in args:
+            dest = Path(args[-1])
+            dest.mkdir()
+            pm.write(dest / "workstation-plugin.json", manifest)
+
+    with (
+        patch.multiple(
+            pm,
+            HOME=home,
+            ROOT=root,
+            CONFIG=home / "actions",
+            BAR=bar,
+            STATE=root / "installed.json",
+        ),
+        patch.object(pm, "execute", execute),
+        patch.object(pm.sp, "run", return_value=Mock(returncode=0)),
+    ):
+        pm.main(["add", "https://example.com/test/plugin.git", "--enable"])
+        assert pm.read(pm.STATE, {})["test.plugin"]["enabled"]
+        assert "custom/test-plugin" in pm.read(bar, {})["modules-right"]
+        assert len(list(pm.CONFIG.glob("*.json"))) == 2
+        pm.main(["disable", "test.plugin"])
+        assert pm.read(bar, {})["modules-right"] == ["clock"]
+        pm.main(["enable", "test.plugin"])
+        pm.main(["update-all"])
+        assert pm.read(pm.STATE, {})["test.plugin"]["enabled"]
+        pm.main(["remove", "test.plugin"])
+        assert pm.read(pm.STATE, {}) == {} and not list(pm.CONFIG.glob("*.json"))
+        assert pm.read(bar, {})["clock"]["format"] == "{:%H:%M}"
+        pm.main(["auto", "on"])
+        assert (
+            home / ".config/systemd/user/timers.target.wants/ws-plugin-update.timer"
+        ).is_symlink()
+        pm.main(["auto", "off"])
+        assert not (
+            home / ".config/systemd/user/timers.target.wants/ws-plugin-update.timer"
+        ).is_symlink()
+    foreign = home / "foreign"
+    foreign.mkdir()
+    pm.write(
+        foreign / "manifest.json",
+        {"id": "test.foreign", "name": "Foreign plugin", "kinds": ["bar-widget"]},
+    )
+    record = pm.manifest(foreign, "https://example.com/foreign")
+    assert record["runtime"] == "qml-shell"
+    try:
+        pm.prepare(record)
+    except ValueError as error:
+        assert "cannot start" in str(error)
+    else:
+        raise AssertionError("Unsupported frontend was enabled")
+print(
+    "Plugin lifecycle, multiple actions, bar preservation, automatic update settings and compatibility checks passed"
+)

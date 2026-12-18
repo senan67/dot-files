@@ -1,0 +1,39 @@
+#!/bin/bash
+# Keep the test session separate from desktop accessibility and volume services.
+export NO_AT_BRIDGE=1 GIO_USE_VFS=local GTK_A11Y=none
+set -euo pipefail
+original=$HOME
+XDG_RUNTIME_DIR=$(mktemp -d)
+export XDG_RUNTIME_DIR WLR_BACKENDS=headless WLR_RENDERER=pixman
+unset SWAYSOCK WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
+cd "$XDG_RUNTIME_DIR"
+export TMPDIR="$PWD" HOME="$PWD" XDG_CONFIG_HOME="$PWD/.config" XDG_CACHE_HOME="$PWD/.cache"
+mkdir -p .config/ghostty/themes
+cp "$original"/.config/ghostty/config .config/ghostty/
+cp "$original"/.config/ghostty/themes/Workstation .config/ghostty/themes/
+mkdir -p .local/share
+ln -s "$original"/.local/share/fonts .local/share/fonts
+printf 'output * resolution 1280x720\noutput * bg #000000 solid_color\n' >config
+sway -c "$PWD/config" >log 2>&1 &
+server=$!
+trap 'kill "$server" 2>/dev/null || true' EXIT
+sleep 1
+export SWAYSOCK="$PWD/sway-ipc.$UID.$server.sock" WAYLAND_DISPLAY=wayland-1
+[[ -S $PWD/$WAYLAND_DISPLAY ]] || export WAYLAND_DISPLAY=wayland-0
+[[ -S $SWAYSOCK && -S $PWD/$WAYLAND_DISPLAY ]]
+swaymsg -t get_outputs | jq -e '.[0].name|startswith("HEADLESS")'
+echo "$PWD"
+ghostty --gtk-single-instance=false -e sleep 40 >terminal.log 2>&1 &
+term=$!
+sleep 4
+grim before.png
+sed -i 's/^background = .*/background = #118844/' .config/ghostty/themes/Workstation
+kill -USR2 "$term"
+sleep 1
+grim after.png
+python3 - <<'PY'
+from PIL import Image
+for file in ('before.png','after.png'):
+ print(file, Image.open(file).getpixel((450,350)))
+assert Image.open('before.png').getpixel((450,350))!=Image.open('after.png').getpixel((450,350))
+PY

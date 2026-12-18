@@ -1,0 +1,257 @@
+#!/usr/bin/python3
+"""Verify selector cancellation and worker session context without touching real devices."""
+
+from pathlib import Path
+import runpy, subprocess as sp, os, io, json, tempfile, signal, time
+from unittest.mock import patch, Mock
+from PIL import Image
+
+source = Path(__file__).resolve().parents[1] / "dot_local/bin/ws-capture"
+m = runpy.run_path(str(source))
+main = m["main"]
+with patch.object(
+    sp,
+    "run",
+    return_value=Mock(returncode=1, stderr=b"selection cancelled", stdout=b""),
+):
+    assert m["select"]() is None
+for action in ("picker",):
+    invoke = Mock()
+    with (
+        patch.dict(main.__globals__, select=lambda *args: None, run=invoke),
+        patch.object(sp, "run", return_value=Mock(returncode=3)),
+    ):
+        main(action, [])
+        invoke.assert_not_called()
+with (
+    patch.dict(
+        os.environ,
+        WAYLAND_DISPLAY="capture-test",
+        SWAYSOCK="/tmp/sway-test",
+        XDG_RUNTIME_DIR="/tmp",
+    ),
+    patch.dict(m["service"].__globals__, run=Mock()) as values,
+):
+    m["service"]("ws-dictation", ["worker"])
+    cmd = values["run"].call_args.args[0]
+    assert (
+        "--setenv=WAYLAND_DISPLAY=capture-test" in cmd
+        and "--setenv=SWAYSOCK=/tmp/sway-test" in cmd
+    )
+    assert "--service-type=exec" in cmd
+image = io.BytesIO()
+Image.new("RGB", (1, 1), (23, 45, 67)).save(image, "PPM")
+run = Mock(return_value=image.getvalue())
+with patch.dict(
+    main.__globals__, select=lambda *args: "1,1 1x1", run=run, notify=Mock()
+):
+    main("picker", [])
+    assert run.call_args.kwargs["input"] == b"#172D43"
+for action in ("dictate",):
+    run = Mock()
+    with (
+        patch.dict(main.__globals__, run=run),
+        patch.object(sp, "run", return_value=Mock(returncode=0)),
+    ):
+        main(action, [])
+        command = run.call_args.args[0]
+        assert command[:3] == ["systemctl", "--user", "kill"]
+        assert "--kill-whom=main" in command
+
+with (
+    tempfile.TemporaryDirectory() as folder,
+    patch.dict(os.environ, XDG_RUNTIME_DIR=folder),
+):
+    record = m["record"]
+    invoke = Mock()
+    with patch.dict(
+        record.__globals__,
+        recording_active=lambda: False,
+        select=lambda *a: None,
+        run=invoke,
+    ):
+        record([])
+        invoke.assert_not_called()
+    with patch.dict(
+        record.__globals__,
+        recording_active=lambda: True,
+        run=invoke,
+        select=Mock(
+            side_effect=AssertionError("Selector must not open while recording")
+        ),
+    ):
+        record(["--fullscreen", "--audio", "desktop"])
+        assert invoke.call_args.args[0] == [
+            "systemctl",
+            "--user",
+            "kill",
+            "--kill-whom=main",
+            "-s",
+            "INT",
+            "workstation-recorder",
+        ]
+    service = Mock()
+    with patch.dict(
+        record.__globals__,
+        recording_active=lambda: False,
+        video_folder=lambda: Path(folder),
+        service=service,
+        select=lambda *a: "0,0 100x100",
+    ):
+        record([])
+        assert service.call_args.args[1][-2:] == ["--geometry", "0,0 100x100"]
+        with patch.dict(
+            record.__globals__,
+            run=lambda *a: json.dumps(
+                [dict(name="DP-1", focused=True, active=True)]
+            ).encode(),
+            audio_source=lambda mode: ["--audio=desktop.monitor"],
+        ):
+            record(["--fullscreen", "--audio", "desktop"])
+            cmd = service.call_args.args[1]
+            assert cmd[-3:] == ["--output", "DP-1", "--audio=desktop.monitor"]
+    with patch.dict(
+        m["recording_active"].__globals__,
+        sp=Mock(
+            run=Mock(
+                return_value=Mock(
+                    returncode=1, stdout="", stderr="Session bus unavailable"
+                )
+            )
+        ),
+    ):
+        try:
+            m["recording_active"]()
+        except RuntimeError as e:
+            assert "Session bus" in str(e)
+        else:
+            raise AssertionError("Bus failure treated as idle")
+    audio = m["audio_source"]
+    invoke = Mock(side_effect=[b"speakers\n"])
+    with patch.dict(audio.__globals__, run=invoke):
+        assert audio("desktop") == ["--audio=speakers.monitor", "--audio-codec=aac"]
+    with patch.dict(
+        audio.__globals__, run=Mock(side_effect=[b"mic\n", b"Mute: yes\n"])
+    ):
+        try:
+            audio("microphone")
+        except RuntimeError as e:
+            assert "muted" in str(e)
+        else:
+            raise AssertionError("Muted microphone silently accepted")
+
+# Exercise the actual worker process and stop signal with a deterministic encoder.
+# ffprobe still reads a real MP4, so saving cannot succeed for an invalid container.
+with tempfile.TemporaryDirectory() as folder:
+    temp = Path(folder)
+    fixture = temp / "fixture.mp4"
+    sp.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=size=64x64:rate=30",
+            "-t",
+            "0.6",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(fixture),
+        ],
+        check=True,
+    )
+    encoder = temp / "wf-recorder"
+    encoder.write_text("""#!/usr/bin/python3
+import os,sys,shutil,signal,time
+from pathlib import Path
+dest=Path(sys.argv[sys.argv.index('-f')+1])
+if os.getenv('ENCODER_FAIL'):
+    print('Test encoder unavailable',file=sys.stderr)
+    sys.exit(7)
+if os.getenv('ENCODER_CORRUPT'):
+    dest.write_bytes(b'invalid video' * 200)
+    sys.exit(0)
+signal.signal(signal.SIGINT,lambda *_:sys.exit(0))
+shutil.copyfile(os.environ['FIXTURE'],dest)
+while True: time.sleep(.05)
+""")
+    encoder.chmod(0o700)
+    notice = temp / "notify-send"
+    notice.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >> "$NOTICE"\n')
+    notice.chmod(0o700)
+    env = dict(
+        os.environ,
+        XDG_RUNTIME_DIR=folder,
+        PATH=folder + ":" + os.environ["PATH"],
+        FIXTURE=str(fixture),
+        NOTICE=str(temp / "notice"),
+    )
+    dest = temp / "saved.mp4"
+    worker = sp.Popen(
+        [source, "recorder", str(dest), "--geometry", "0,0 64x64"],
+        env=env,
+        stdout=sp.PIPE,
+        stderr=sp.PIPE,
+    )
+    try:
+        state = temp / "workstation-recording.json"
+        deadline = time.monotonic() + 8
+        while True:
+            if worker.poll() is not None:
+                raise AssertionError(worker.communicate())
+            if (
+                state.exists()
+                and json.loads(state.read_text())["status"] == "recording"
+            ):
+                break
+            assert time.monotonic() < deadline, "Worker never became ready"
+            time.sleep(0.05)
+        status = json.loads(
+            sp.check_output([source, "record", "--status"], env=env, text=True)
+        )
+        assert status["status"] == "recording" and state.stat().st_mode & 0o777 == 0o600
+        bar = json.loads(
+            sp.check_output([source, "record", "--bar"], env=env, text=True)
+        )
+        assert bar["class"] == "recording" and "Click to stop" in bar["tooltip"]
+        worker.send_signal(signal.SIGINT)
+        out, err = worker.communicate(timeout=8)
+        assert worker.returncode == 0, err
+        assert dest.exists() and not state.exists()
+        assert "Recording saved" in (temp / "notice").read_text()
+        failed = sp.run(
+            [source, "recorder", str(temp / "failed.mp4")],
+            env=dict(env, ENCODER_FAIL="1"),
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
+        assert failed.returncode == 1 and "Test encoder unavailable" in failed.stderr
+        assert not state.exists()
+        corrupt = temp / "corrupt.mp4"
+        invalid = sp.run(
+            [source, "recorder", str(corrupt)],
+            env=dict(env, ENCODER_CORRUPT="1"),
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
+        assert invalid.returncode == 1 and not corrupt.exists() and not state.exists()
+        assert not list(temp.glob(".*.partial.mp4"))
+        assert (
+            json.loads(
+                sp.check_output([source, "record", "--bar"], env=env, text=True)
+            )["text"]
+            == ""
+        )
+    finally:
+        if worker.poll() is None:
+            worker.kill()
+            worker.wait()
+print(
+    "Capture cancellation, audio routing, service errors, display/region selection, worker startup, status, stop and MP4 validation passed"
+)

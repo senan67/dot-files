@@ -1,0 +1,40 @@
+#!/bin/bash
+# Keep the test session separate from desktop accessibility and volume services.
+export NO_AT_BRIDGE=1 GIO_USE_VFS=local GTK_A11Y=none
+set -euo pipefail
+XDG_RUNTIME_DIR=$(mktemp -d)
+export XDG_RUNTIME_DIR WLR_BACKENDS=headless WLR_RENDERER=pixman
+unset SWAYSOCK WAYLAND_DISPLAY DISPLAY
+cd "$XDG_RUNTIME_DIR"
+echo 'output * resolution 1280x720' >config
+sway -c "$PWD/config" >log 2>&1 &
+server=$!
+trap 'kill "$server" 2>/dev/null || true' EXIT
+sleep 1
+export SWAYSOCK="$PWD/sway-ipc.$UID.$server.sock" WAYLAND_DISPLAY=wayland-1
+[[ -S $PWD/$WAYLAND_DISPLAY ]] || export WAYLAND_DISPLAY=wayland-0
+[[ -S $SWAYSOCK && -S $PWD/$WAYLAND_DISPLAY ]]
+swaymsg -t get_outputs | jq -e '.[0].name|startswith("HEADLESS")'
+echo "$PWD"
+for action in menu theme wallpaper; do
+  setsid "$HOME/.local/bin/ws" "$action" >"$action.log" 2>&1 &
+  menu=$!
+  if [[ $action == wallpaper ]]; then sleep 5; else sleep 2; fi
+  kill -0 "$menu" || {
+    cat "$action.log"
+    exit 1
+  }
+  grim "$action.png"
+  python3 - "$action.png" <<'PY'
+from PIL import Image
+import sys
+with Image.open(sys.argv[1]) as image:
+    assert len(image.getcolors(1000000)) > 15, 'Blank menu'
+PY
+  kill -TERM -- "-$menu"
+  sleep .2
+done
+export TMUX_TMPDIR="$PWD"
+tmux new-session -d -s example
+tmux has-session -t '=example'
+tmux kill-server

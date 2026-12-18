@@ -1,0 +1,44 @@
+#!/usr/bin/python3
+"""Report external power independently of cell charge state."""
+
+from pathlib import Path
+import json
+
+
+def read(root):
+    def value(file):
+        try:
+            return file.read_text().strip()
+        except OSError:
+            return ""
+
+    cells = [p for p in sorted(root.glob("BAT*")) if value(p / "capacity").isdigit()]
+    if not cells:
+        return {"text": ""}
+    cell = cells[0]
+    level = int(value(cell / "capacity"))
+    state = value(cell / "status")
+    ac = any(
+        value(p) == "1"
+        for p in root.glob("*/online")
+        if value(p.parent / "scope") != "Device"
+    )
+    charging = state == "Charging"
+    icon = "󰂄" if charging else "" if ac else ""[4 - min(4, (level + 12) // 25)]
+    style = (
+        "charging"
+        if charging
+        else "plugged"
+        if ac
+        else "critical"
+        if level <= 10
+        else "warning"
+        if level <= 25
+        else "normal"
+    )
+    label = "Charging" if charging else ("AC • " + state if ac else state)
+    return {"text": f"{icon} {level}%", "tooltip": label, "class": style}
+
+
+if __name__ == "__main__":
+    print(json.dumps(read(Path("/sys/class/power_supply"))))

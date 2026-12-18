@@ -1,0 +1,8 @@
+#!/bin/sh
+# Keep one dock visible: close the redundant nwg launcher, then toggle the task dock.
+pkill -x nwg-dock >/dev/null 2>&1 || true
+if systemctl --user is-active --quiet ws-dock.service; then
+  systemctl --user stop ws-dock.service
+else
+  systemctl --user start ws-dock.service
+fi

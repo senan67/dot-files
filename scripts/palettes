@@ -1,0 +1,34 @@
+#!/usr/bin/python3
+"""Generate editor contributions from the central palettes and one token template."""
+
+import json
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+palettes = json.loads((root / "dot_config/workstation/palettes.json").read_text())
+dest = root / "extensions/vscode/workstation-palette-sync"
+manifest = json.loads((dest / "package.json").read_text())
+tpl = (root / "dot_config/workstation/templates/editor.json.in").read_text()
+themes = []
+for i, (name, p) in enumerate(palettes.items()):
+    data = tpl
+    for key, value in p.items():
+        if isinstance(value, str):
+            data = data.replace("@" + key + "@", value)
+    obj = json.loads(data)
+    obj.update(name="Workstation: " + name, type="light" if p["light"] else "dark")
+    file = f"theme-{i}.json"
+    (dest / file).write_text(json.dumps(obj, indent=2, ensure_ascii=False) + "\n")
+    themes.append(
+        dict(
+            label=obj["name"],
+            uiTheme="vs" if p["light"] else "vs-dark",
+            path="./" + file,
+        )
+    )
+manifest["contributes"]["themes"] = themes
+manifest["version"] = "0.0.6"
+manifest["capabilities"] = {"untrustedWorkspaces": {"supported": True}}
+(dest / "package.json").write_text(
+    json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
+)

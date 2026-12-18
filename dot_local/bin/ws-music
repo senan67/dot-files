@@ -1,0 +1,105 @@
+#!/usr/bin/python3
+"""Keep radio in an independent tmux session and use Spotify when already playing."""
+
+import os, shutil, subprocess as sp, sys
+from pathlib import Path
+
+home = Path.home()
+sys.path.insert(0, str(home / ".config/workstation"))
+tmux = ["tmux", "-L", "ws-cliamp", "-f", "/dev/null"]
+session = "radio"
+
+
+def quiet(*cmd):
+    return sp.call(cmd, stdout=sp.DEVNULL, stderr=sp.DEVNULL) == 0
+
+
+def active():
+    return quiet(*tmux, "has-session", "-t", session)
+
+
+def spotify():
+    return (
+        sp.run(
+            ["playerctl", "-p", "spotify", "status"], capture_output=True, text=True
+        ).stdout.strip()
+        == "Playing"
+    )
+
+
+def radio():
+    if active():
+        return True
+    if not shutil.which("cliamp"):
+        return False
+    return quiet(
+        *tmux,
+        "new-session",
+        "-d",
+        "-s",
+        session,
+        "-x",
+        "116",
+        "-y",
+        "32",
+        "cliamp",
+        "https://radio.cliamp.stream/lofi/stream.pls",
+        "https://stream.laut.fm/lofi",
+    )
+
+
+def main(action):
+    if action == "replace":
+        from software import manage
+
+        manage("APT", "Replace", "spotifast")
+        if Path("/usr/bin/spotifast").exists():
+            return 1
+        action = "cliamp"
+    if action in ("stop", "radio-stop"):
+        if active():
+            quiet(*tmux, "kill-session", "-t", session)
+        quiet("systemctl", "--user", "stop", "ws-lofi.service")
+        if action == "stop":
+            quiet("ws-lofi", "stop-local")
+            quiet("playerctl", "-p", "spotify", "pause")
+        return 0
+    quiet("ws-lofi", "stop-local")
+    if action in ("auto", "terminal"):
+        action = "cliamp"
+    if action == "cliamp" and not shutil.which("cliamp"):
+        from software import manage
+
+        manage("APT", "Install", "cliamp")
+        if not shutil.which("cliamp"):
+            return 1
+    if action == "cliamp":
+        quiet("playerctl", "-p", "spotify", "pause")
+    if shutil.which("cliamp"):
+        quiet("systemctl", "--user", "stop", "ws-lofi.service")
+    if not radio():
+        if not quiet("systemctl", "--user", "is-active", "ws-lofi.service"):
+            return sp.call(["ws", "lofi-radio"])
+        return 0
+    if action == "cliamp":
+        os.execvp(
+            "ws-launch",
+            [
+                "ws-launch",
+                "org.workstation.Cliamp",
+                "ghostty",
+                "--gtk-single-instance=false",
+                "--class=org.workstation.Cliamp",
+                "--title=Cliamp",
+                "-e",
+                *tmux,
+                "attach-session",
+                "-t",
+                session,
+            ],
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1]))

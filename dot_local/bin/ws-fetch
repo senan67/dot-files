@@ -1,0 +1,62 @@
+#!/usr/bin/python3
+"""System details and illustration for About Workstation."""
+
+import json, os, sys, shutil, subprocess as sp, tempfile
+from pathlib import Path
+
+home = Path.home()
+config = home / ".config/workstation"
+if not shutil.which("fastfetch"):
+    sys.exit()
+size = shutil.get_terminal_size((100, 30))
+if "--welcome" in sys.argv:
+    sys.exit()
+try:
+    palette = json.loads((config / "active.json").read_text())
+except (OSError, ValueError):
+    palette = dict(
+        bg="#2d353b",
+        surface="#343f44",
+        accent="#a7c080",
+        secondary="#e69875",
+        fg="#d3c6aa",
+    )
+sys.path.insert(0, str(config))
+from fetch_art import themed_art
+
+art = themed_art(home, palette)
+compact = json.loads((home / ".config/fastfetch/config.jsonc").read_text())
+with tempfile.TemporaryDirectory(prefix="ws-fetch-") as folder:
+    cfg = Path(folder) / "config.json"
+    cfg.write_text(json.dumps(compact))
+    cmd = [
+        "fastfetch",
+        "--config",
+        str(cfg),
+        "--color-keys",
+        palette["accent"],
+        "--pipe",
+        "false",
+    ]
+    custom = config / "branding/about.txt"
+    if custom.exists():
+        cmd += ["--logo-type", "file-raw", "--logo", str(custom)]
+    elif art.exists() and os.getenv("TERM_PROGRAM") == "ghostty":
+        cmd += [
+            "--logo-type",
+            "kitty-direct",
+            "--logo",
+            str(art),
+            "--logo-width",
+            str(max(18, min(30, size.columns // 4))),
+        ]
+    else:
+        cmd += ["--logo-type", "file", "--logo", str(config / "about.txt")]
+    result = sp.run(cmd, stdout=sp.PIPE, stderr=sp.PIPE)
+    if result.returncode:
+        sys.stderr.buffer.write(result.stderr)
+        sys.exit(result.returncode)
+    # Commit the About display together.
+    clear = b"\x1b_Ga=d,d=A\x1b\\\x1b[H\x1b[2J" if "--redraw" in sys.argv else b""
+    sys.stdout.buffer.write(b"\x1b[?2026h" + clear + result.stdout + b"\x1b[?2026l")
+    sys.stdout.buffer.flush()

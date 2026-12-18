@@ -1,0 +1,82 @@
+#!/usr/bin/python3
+"""Private, finite settings snapshots. Restore through the theme engine."""
+
+import json, os, shutil, sys, subprocess, tempfile, hashlib
+from pathlib import Path
+
+home = Path.home()
+base = home / ".local/state/workstation-backups"
+base.mkdir(parents=True, exist_ok=True)
+os.umask(0o077)
+root = Path(__file__).resolve().parents[1]
+allowed = {
+    Path(".config") / p.relative_to(root / "dot_config")
+    for p in (root / "dot_config").rglob("*")
+    if p.is_file() and "__pycache__" not in p.parts
+}
+allowed.update(
+    Path(".local/bin") / p.name
+    for p in (root / "dot_local/bin").glob("ws*")
+    if p.is_file()
+)
+allowed.update(
+    [Path(".local/state/workstation/backgrounds.json"), Path(".config/ghostty/config")]
+)
+
+
+def digest(file):
+    return hashlib.sha256(file.read_bytes()).hexdigest()
+
+
+def capture():
+    b = Path(tempfile.mkdtemp(prefix="settings-", dir=base))
+    data = {
+        "files": {},
+        "theme": (home / ".local/state/workstation/current-theme").read_text().strip(),
+    }
+    for rel in allowed:
+        path = home / rel
+        if not path.is_file() or path.is_symlink():
+            continue
+        dest = b / rel
+        dest.parent.mkdir(exist_ok=True, parents=True)
+        shutil.copy2(path, dest)
+        data["files"][str(rel)] = digest(dest)
+    (b / "snapshot.json").write_text(json.dumps(data))
+    return b
+
+
+if sys.argv[1] == "save":
+    backup = capture()
+    print(backup)
+    if os.getenv("SWAYSOCK"):
+        subprocess.run(["notify-send", "Settings backed up", backup.name])
+elif sys.argv[1] == "restore":
+    b = Path(sys.argv[2]).resolve()
+    if b.parent != base or not b.name.startswith("settings-"):
+        sys.exit("Invalid snapshot")
+    data = json.loads((b / "snapshot.json").read_text())
+    for name, sha in data["files"].items():
+        if (
+            Path(name) not in allowed
+            or (home / name).is_symlink()
+            or digest(b / name) != sha
+        ):
+            sys.exit("Snapshot validation failed")
+    subprocess.run(["sway", "-C", "-c", b / ".config/sway/config"], check=True)
+    subprocess.run(
+        [
+            "fuzzel",
+            "--check-config",
+            "--config=" + str(b / ".config/fuzzel/fuzzel.ini"),
+        ],
+        check=True,
+    )
+    before = capture()
+    print("Previous settings", before)
+    for name in data["files"]:
+        (home / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(b / name, home / name)
+    subprocess.run([home / ".local/bin/ws-theme", data["theme"]], check=True)
+else:
+    sys.exit("Use save or restore")

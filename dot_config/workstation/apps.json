@@ -1,0 +1,17 @@
+{
+  "chatgpt": ["ChatGPT", "https://chatgpt.com/"],
+  "grok": ["Grok", "https://grok.com/"],
+  "claude": ["Claude", "https://claude.ai/"],
+  "gemini": ["Gemini", "https://gemini.google.com/"],
+  "youtube": ["YouTube", "https://www.youtube.com/"],
+  "github": ["GitHub", "https://github.com/"],
+  "gmail": ["Gmail", "https://mail.google.com/"],
+  "outlook": ["Outlook Mail", "https://outlook.office.com/mail/"],
+  "protonmail": ["Proton Mail", "https://mail.proton.me/"],
+  "maps": ["Google Maps", "https://www.google.com/maps/"],
+  "photos": ["Google Photos", "https://photos.google.com/"],
+  "whatsapp": ["WhatsApp", "https://web.whatsapp.com/"],
+  "udemy": ["Udemy", "https://www.udemy.com/"],
+  "x": ["X", "https://x.com/"],
+  "calendar": ["Calendar", "https://calendar.google.com/"]
+}

@@ -1,0 +1,259 @@
+#!/usr/bin/python3
+"""Audio-only radio. Media keys also work with desktop MPRIS players."""
+
+import json, os, socket, subprocess as sp, sys
+from pathlib import Path
+
+runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+endpoint = runtime / "ws-music.sock"
+stations = [
+    "https://radio.cliamp.stream/lofi/stream.pls",
+    "https://stream.laut.fm/lofi",
+]
+
+
+def local_control(action):
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as channel:
+            channel.sendto(action.encode(), "\0ws-tunes-" + str(os.getuid()))
+            return True
+    except OSError:
+        return False
+
+
+def control(action):
+    if local_control(action):
+        return True
+    import shutil
+
+    if shutil.which("cliamp"):
+        try:
+            state = sp.run(
+                ["cliamp", "status", "--json"],
+                capture_output=True,
+                text=True,
+                timeout=1,
+            )
+            if not state.returncode and json.loads(state.stdout).get("state") in (
+                "playing",
+                "paused",
+            ):
+                cmd = {"previous": "prev", "toggle": "toggle"}.get(action, action)
+                return (
+                    sp.call(["cliamp", cmd], stdout=sp.DEVNULL, stderr=sp.DEVNULL) == 0
+                )
+        except (OSError, ValueError, sp.TimeoutExpired):
+            pass
+    command = {
+        "pause": ["set_property", "pause", True],
+        "stop": ["quit"],
+        "toggle": ["cycle", "pause"],
+        "next": ["playlist-next", "force"],
+        "previous": ["playlist-prev", "force"],
+    }[action]
+    try:
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(0.4)
+            sock.connect(str(endpoint))
+            sock.sendall((json.dumps({"command": command}) + "\n").encode())
+            return json.loads(sock.makefile().readline())["error"] == "success"
+    except (OSError, ValueError, KeyError):
+        return (
+            sp.call(["playerctl", "play-pause" if action == "toggle" else action]) == 0
+        )
+
+
+def girl():
+    if sp.call([Path.home() / ".local/bin/ws-spotify", "--lofi"]):
+        return 1
+    watch_ads()
+
+
+def is_ad(meta):
+    title = meta.get("xesam:title", "").strip().casefold()
+    ref = str(meta.get("mpris:trackid", "")).lower()
+    url = meta.get("xesam:url", "").lower()
+    return (
+        "/ad/" in ref
+        or url.startswith(("spotify:ad:", "https://open.spotify.com/ad/"))
+        or title
+        in ("advertisement", "spotify ad", "spotify advertisement", "advertising")
+    )
+
+
+def watch_ads():
+    import fcntl, signal, time
+    from gi.repository import Gio, GLib
+
+    lock = open(runtime / "ws-spotify-watch.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    for _ in range(10):
+        names = bus.call_sync(
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "ListNames",
+            None,
+            None,
+            0,
+            2000,
+            None,
+        ).unpack()[0]
+        name = next(
+            (
+                n
+                for n in names
+                if n.lower().startswith("org.mpris.mediaplayer2.spotify")
+            ),
+            None,
+        )
+        if not name:
+            for candidate in names:
+                if not candidate.startswith("org.mpris.MediaPlayer2."):
+                    continue
+                try:
+                    identity = bus.call_sync(
+                        candidate,
+                        "/org/mpris/MediaPlayer2",
+                        "org.freedesktop.DBus.Properties",
+                        "Get",
+                        GLib.Variant("(ss)", ("org.mpris.MediaPlayer2", "Identity")),
+                        None,
+                        0,
+                        500,
+                        None,
+                    ).unpack()[0]
+                except GLib.Error:
+                    continue
+                if identity.casefold() == "spotify":
+                    name = candidate
+                    break
+        if name:
+            break
+        time.sleep(0.5)
+    else:
+        return
+    interface = "org.mpris.MediaPlayer2.Player"
+    proxy = Gio.DBusProxy.new_sync(
+        bus,
+        Gio.DBusProxyFlags.DO_NOT_AUTO_START,
+        None,
+        name,
+        "/org/mpris/MediaPlayer2",
+        interface,
+        None,
+    )
+    owner = proxy.get_name_owner()
+    loop = GLib.MainLoop()
+    saved = None
+    last = None
+
+    def volume(value):
+        proxy.call_sync(
+            "org.freedesktop.DBus.Properties.Set",
+            GLib.Variant("(ssv)", (interface, "Volume", GLib.Variant("d", value))),
+            0,
+            1500,
+            None,
+        )
+
+    def update(*_):
+        nonlocal saved, last
+        if not owner or proxy.get_name_owner() != owner:
+            loop.quit()
+            return
+        data = proxy.get_cached_property("Metadata")
+        meta = data.unpack() if data else {}
+        if not meta:
+            return
+        if not is_ad(meta):
+            last = None
+            restore()
+            return
+        track = (meta.get("mpris:trackid"), meta.get("xesam:title"))
+        if last == track:
+            return
+        last = track
+        level = proxy.get_cached_property("Volume")
+        if saved is None and level is not None and level.unpack() > 0:
+            try:
+                volume(0.0)
+                saved = level.unpack()
+            except GLib.Error:
+                pass
+        allowed = proxy.get_cached_property("CanGoNext")
+        if allowed is not None and allowed.unpack():
+            proxy.call("Next", None, 0, 2000, None, None)
+
+    def restore():
+        nonlocal saved
+        current = proxy.get_cached_property("Volume")
+        if (
+            saved is not None
+            and current is not None
+            and current.unpack() == 0
+            and proxy.get_name_owner() == owner
+        ):
+            try:
+                volume(saved)
+            except GLib.Error:
+                return
+        saved = None
+
+    proxy.connect("g-properties-changed", update)
+    proxy.connect("notify::g-name-owner", update)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
+    try:
+        update()
+        if owner:
+            loop.run()
+    finally:
+        restore()
+
+
+def main(action):
+    if action == "stop-local":
+        return local_control("stop")
+    if action == "watch-ads":
+        return watch_ads()
+    if action == "girl":
+        return girl()
+    if action != "play":
+        if not control(action):
+            sys.exit("No active music player")
+        return
+    local_control("stop")
+    endpoint.unlink(missing_ok=True)
+    cmd = [
+        "mpv",
+        "--no-config",
+        "--no-video",
+        "--no-ytdl",
+        "--no-terminal",
+        "--volume=55",
+        "--network-timeout=8",
+        "--cache=yes",
+        "--cache-on-disk=no",
+        "--cache-secs=10",
+        "--input-ipc-server=" + str(endpoint),
+        "--",
+        *stations,
+    ]
+    result = sp.call(cmd)
+    if result:
+        sp.call(
+            [
+                "notify-send",
+                "Music",
+                "Radio unavailable. Check your connection or open Spotify.",
+            ]
+        )
+    sys.exit(result)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "play")

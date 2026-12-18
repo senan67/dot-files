@@ -1,0 +1,38 @@
+#!/usr/bin/python3
+"""Verify both theme directions and keep unrelated document settings intact."""
+
+from pathlib import Path
+import sys, json, tempfile, tomllib
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dot_config/workstation"))
+from app_theme import sync, updates
+
+with tempfile.TemporaryDirectory() as temp:
+    cfg = Path(temp)
+    for name, settings in [
+        ("deckcraft", {"brightness": "light", "zoom": 1.5, "recent": ["a"]}),
+        ("gridcraft", {"dark": False, "systemTheme": True, "gridlines": True}),
+        ("wordcraft", {"theme": "system", "darkPage": False}),
+    ]:
+        (cfg / name).mkdir()
+        (cfg / name / "ui.json").write_text(json.dumps(settings))
+    (cfg / "PdfCraft").mkdir()
+    pdf = cfg / "PdfCraft/config.toml"
+    pdf.write_text('[layout]\ntheme = "system"\nzoom = 1.1\n')
+    (cfg / "workstation").mkdir()
+    for light in (False, True, False):
+        (cfg / "workstation/active.json").write_text(json.dumps({"light": light}))
+        sync(cfg)
+        assert not list(updates(cfg, light))
+        color = "light" if light else "dark"
+        assert json.loads((cfg / "deckcraft/ui.json").read_text()) == dict(
+            brightness=color, zoom=1.5, recent=["a"]
+        )
+        assert json.loads((cfg / "gridcraft/ui.json").read_text()) == dict(
+            dark=not light, systemTheme=False, gridlines=True
+        )
+        assert json.loads((cfg / "wordcraft/ui.json").read_text()) == dict(
+            theme=color, darkPage=False
+        )
+        assert tomllib.loads(pdf.read_text())["layout"] == dict(theme=color, zoom=1.1)
+print("Craft light and dark settings passed")

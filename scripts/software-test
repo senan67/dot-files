@@ -1,0 +1,117 @@
+#!/usr/bin/python3
+"""Exercise package plans and font transactions in isolation."""
+
+import sys, tempfile, zipfile, os
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dot_config/workstation"))
+import software as sw
+import font_store as fs
+from gi.repository import Gio
+
+with patch.object(
+    sw,
+    "read",
+    return_value="ii \talpha\tno\tno\toptional\nii \tsystem\tyes\tno\trequired\nii \tprotected\tno\tyes\toptional\nrc \tremoved\tno\tno\toptional\n",
+):
+    assert list(sw.inventory("APT")) == [("alpha", "alpha")]
+for kind, ident in [
+    ("APT", "alpha"),
+    ("Snap", "alpha"),
+    ("Flatpak", "user:org.example.Test"),
+]:
+    with (
+        patch.object(sw, "inventory", return_value=[(ident, "Test")]),
+        patch.object(sw, "read", return_value="Remv alpha [1.0]"),
+    ):
+        for op in ("Remove", "Update"):
+            args = sw.plan(kind, op, ident)
+            assert args[-1] == ident.split(":")[-1] and not set(args).intersection(
+                {"sudo", "--delete-data", "--purge", "ghostty"}
+            )
+            assert (
+                args[:3] == ["/usr/bin/sudo.ws", "-A", "--"]
+                or "--disable-internal-agent" in args
+                or "--noninteractive" in args
+            )
+        try:
+            sw.plan(kind, "Remove", "--invalid")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Invalid ID accepted")
+    with patch.object(sw, "available", return_value=[(ident, "Test")]):
+        assert sw.plan(kind, "Install", ident)[-1] == ident.split(":")[-1]
+    assert sw.plan(kind, "Update", "*")
+with (
+    patch.object(sw, "inventory", return_value=[("alpha", "Test")]),
+    patch.object(sw, "read", return_value="Remv alpha\nRemv beta"),
+):
+    try:
+        sw.plan("APT", "Remove", "alpha")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Collateral removal accepted")
+
+with tempfile.TemporaryDirectory() as folder:
+    home = Path(folder)
+    root = home / "fonts"
+    src = Path(sw.read(["fc-match", "-f", "%{file}", "DejaVu Sans Mono"]))
+
+    def fetch(key, path):
+        with zipfile.ZipFile(path, "w") as z:
+            z.write(src, "fixture/Regular.ttf")
+            z.writestr("../../unwanted", "ignored")
+
+    def trash(file, unused):
+        Path(file.get_path()).rename(home / ("saved-" + str(len(list(home.iterdir())))))
+
+    with (
+        patch.object(fs, "ROOT", root),
+        patch.object(fs, "fetch", fetch),
+        patch.object(fs, "refresh"),
+        patch.object(
+            fs.fonts, "families", return_value=["DejaVu Sans Mono", fs.fonts.DEFAULT]
+        ),
+        patch.object(fs.fonts, "apply") as apply,
+        patch.object(Gio.File, "trash", trash),
+    ):
+        fs.change("Install", "FiraCode")
+        apply.assert_called_once_with("DejaVu Sans Mono")
+        dest = root / "ws-FiraCode/Regular.ttf"
+        assert dest.read_bytes() == src.read_bytes()
+        with patch.object(fs, "refresh", side_effect=[RuntimeError("test"), None]):
+            try:
+                fs.change("Update", "FiraCode")
+            except RuntimeError:
+                pass
+            assert dest.is_file()
+        fs.change("Update", "FiraCode")
+        with patch.object(fs.fonts, "current", return_value="DejaVu Sans Mono"):
+            fs.change("Remove", "FiraCode")
+            assert apply.call_args.args == (fs.fonts.DEFAULT,)
+        assert not dest.exists()
+print(
+    "Graphical package plans, dependency guard and isolated font install, update, rollback and removal passed"
+)
+
+# A zero exit status alone cannot prove an uninstall succeeded.
+from types import SimpleNamespace
+
+with (
+    tempfile.TemporaryDirectory() as runtime,
+    patch.dict(os.environ, XDG_RUNTIME_DIR=runtime),
+    patch.object(sw, "plan", return_value=["test"]),
+    patch.object(sw, "notify") as notice,
+    patch.object(sw.sp, "run", return_value=SimpleNamespace(returncode=0)) as run,
+):
+    with patch.object(sw, "inventory", return_value=[("alpha", "alpha")]):
+        sw.manage("APT", "Remove", "alpha")
+        assert run.call_args.args[0][1] == "--error"
+        notice.assert_not_called()
+    with patch.object(sw, "inventory", return_value=[]):
+        sw.manage("APT", "Remove", "alpha")
+        notice.assert_called_once_with("Removed • alpha")
+print("Post-removal verification passed")

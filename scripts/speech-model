@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+folder="$HOME/.local/share/workstation/speech"
+mkdir -p "$folder"
+file="$folder/ggml-base.en.bin"
+hash=a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002
+if [[ -f $file ]]; then
+  echo "$hash  $file" | sha256sum -c -
+  exit
+fi
+tmp=$(mktemp "$folder/download-XXXXXX")
+curl --proto '=https' --retry 2 --max-time 180 --max-filesize 148000000 -fsSL 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin?download=true' -o "$tmp"
+echo "$hash  $tmp" | sha256sum -c -
+mv -n "$tmp" "$file"

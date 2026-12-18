@@ -1,0 +1,30 @@
+#!/usr/bin/python3
+"""Keep a chooser open across two selections and verify the active marker."""
+
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path.home() / ".config/workstation"))
+from panel import Gtk, GLib, pick
+
+chosen = []
+
+
+def select():
+    win = next(w for w in Gtk.Window.list_toplevels() if w.get_name() == "overlay")
+    buttons = win.get_child().get_child().get_children()[2].get_children()
+    if len(chosen) == 2:
+        Gtk.main_quit()
+        return False
+    buttons[len(chosen)].clicked()
+    return True
+
+
+GLib.timeout_add(250, select)
+GLib.timeout_add_seconds(4, Gtk.main_quit)
+try:
+    pick("Wallpaper", [("Forest", ""), ("Hills", "")], apply=chosen.append)
+except SystemExit:
+    pass
+assert chosen == [0, 1]
+print("Picker remained open across selections")

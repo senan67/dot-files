@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Build the shortcut page from the Sway keys used by this desktop."""
+
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "dot_config/workstation"))
+from controls import shortcuts
+
+
+def make_page():
+    rows = []
+    for label, _icon in shortcuts(ROOT / "dot_config"):
+        action, key = label.split("\t", 1)
+        _symbol, _space, action = action.partition("   ")
+        action = action.replace("|", "\\|")
+        key = key.replace("|", "\\|")
+        rows.append((key, action))
+
+    key_width = max(len("Shortcut"), *(len(key) for key, _ in rows))
+    action_width = max(len("Action"), *(len(action) for _, action in rows))
+    table = [
+        f"| {'Shortcut':<{key_width}} | {'Action':<{action_width}} |",
+        f"| {'-' * key_width} | {'-' * action_width} |",
+    ]
+    table.extend(
+        f"| {key:<{key_width}} | {action:<{action_width}} |" for key, action in rows
+    )
+
+    lines = [
+        "# Keyboard shortcuts",
+        "",
+        "This page is built from `dot_config/sway/config`. Press **Super+K** "
+        "to search the same shortcuts in the Workstation menu.",
+        "",
+        "Change a shortcut in the Sway config. Change its name in "
+        "`dot_config/workstation/controls.py` only when the menu label needs help.",
+        "",
+        *table,
+    ]
+
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    target = ROOT / "docs/shortcuts.md"
+    page = make_page()
+    if "--check" in sys.argv:
+        if not target.exists() or target.read_text() != page:
+            raise SystemExit("Shortcut page is out of date. Run scripts/shortcuts-doc.")
+        return
+    target.write_text(page)
+
+
+if __name__ == "__main__":
+    main()

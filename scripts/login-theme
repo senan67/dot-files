@@ -1,0 +1,130 @@
+#!/usr/bin/python3
+"""Build a separate GDM theme from the installed Ubuntu theme."""
+
+import json, re, subprocess as sp, sys, tempfile
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+run = sp.check_call
+base = Path("/usr/share/gnome-shell/theme/Yaru/gnome-shell-theme.gresource")
+dest = "/usr/local/share/workstation/login.gresource"
+alt = "gdm-theme.gresource"
+settings = "/etc/dconf/db/gdm.d/zz-workstation-login"
+wall = "/usr/local/share/workstation/login.jpg"
+if sys.argv[1:] == ["undo"]:
+    run(
+        [
+            "sudo",
+            "sh",
+            "-ec",
+            f"update-alternatives --remove {alt} {dest}; rm -f {settings} {wall} {dest}; dconf update",
+        ]
+    )
+    sys.exit()
+cfg = Path.home() / ".config"
+colors = json.loads((cfg / "workstation/active.json").read_text())
+fg, accent, surface, bg = [colors[k] for k in ("fg", "accent", "surface", "bg")]
+assert all(re.fullmatch("#[0-9a-fA-F]{6}", v) for v in (fg, accent, surface, bg))
+image = Path(re.search(r'file://([^"]+)', (cfg / "gtklock/style.css").read_text())[1])
+assert image.is_file()
+rgb = ",".join(str(int(bg[i : i + 2], 16)) for i in (1, 3, 5))
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    tree = ET.Element("gresources")
+    group = ET.SubElement(tree, "gresource", prefix="/")
+
+    def resources(file):
+        return sp.check_output(["gresource", "list", file], text=True).splitlines()
+
+    for name in resources(base):
+        path = root / name[1:]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(sp.check_output(["gresource", "extract", base, name]))
+        ET.SubElement(group, "file").text = name[1:]
+    css = root / "org/gnome/shell/theme/gdm.css"
+    assert "#lockDialogGroup" in css.read_text()
+    with css.open("a") as out:
+        out.write(f"""
+#panel.login-screen {{ height: 112px; background-color: transparent; }}
+#panel.login-screen .panel-button.clock-display .clock {{
+  font-family: "JetBrainsMono Nerd Font"; font-size: 56pt; font-weight: bold;
+  color: {fg}; text-shadow: 0 2px 6px black;
+}}
+.login-dialog {{
+  background-gradient-direction: vertical;
+  background-gradient-start: rgba({rgb},0.38);
+  background-gradient-end: rgba({rgb},0.68);
+  color: {fg}; font-family: "JetBrainsMono Nerd Font"; font-size: 13pt;
+ }}
+.login-dialog .user-widget.vertical .user-icon, .login-dialog-user-list-item .user-icon {{
+  icon-size: 28px; padding: 4px; background-color: transparent; color: {accent};
+}}
+.login-dialog .user-widget .user-widget-label {{ color: {accent}; font-size: 13pt; font-weight: bold; }}
+.login-dialog StEntry, .login-dialog StEntry:focus,
+.login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item {{
+  background-color: {surface}; color: {fg}; border: 1px solid transparent;
+  border-radius: 0; box-shadow: none; padding: 9px;
+}}
+.login-dialog StEntry:focus,
+.login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:focus,
+.login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:hover {{
+  background-color: {surface}; border-color: {accent};
+}}
+""")
+    ET.ElementTree(tree).write(root / "theme.xml")
+    run(["glib-compile-resources", "theme.xml", "--target=login.gresource"], cwd=root)
+    assert resources(root / "login.gresource") == resources(base)
+    assert (
+        sp.check_output(
+            [
+                "gresource",
+                "extract",
+                root / "login.gresource",
+                "/org/gnome/shell/theme/gdm.css",
+            ]
+        )
+        == css.read_bytes()
+    )
+    (root / "settings").write_text(f"""[com/ubuntu/login-screen]
+background-picture-uri='file://{wall}'
+background-picture-uri-dark='file://{wall}'
+background-size='cover'
+background-repeat='no-repeat'
+
+[org/gnome/login-screen]
+disable-user-list=false
+
+[org/gnome/desktop/interface]
+clock-format='24h'
+clock-show-date=false
+clock-show-weekday=false
+""")
+    assert (
+        sp.check_output(
+            ["gsettings", "range", "org.gnome.login-screen", "disable-user-list"],
+            text=True,
+        ).strip()
+        == "type b"
+    )
+    if sys.argv[1:] == ["check"]:
+        print("Validated", len(resources(base)), "theme resources")
+        sys.exit()
+    assert len(sys.argv) == 1
+    run(
+        [
+            "sudo",
+            "/bin/sh",
+            "-ec",
+            f"""
+install -Dm644 "$1/login.gresource" {dest}
+install -m644 "$2" {wall}
+install -m644 "$1/settings" {settings}
+dconf update
+update-alternatives --install /usr/share/gnome-shell/{alt} {alt} {dest} 5
+update-alternatives --set {alt} {dest}
+""",
+            "login-theme",
+            tmp,
+            image,
+        ]
+    )

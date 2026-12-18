@@ -1,0 +1,40 @@
+#!/usr/bin/python3
+import hashlib, json, shutil, subprocess, sys
+from pathlib import Path
+
+home = Path.home()
+b = Path(sys.argv[1]).resolve()
+if b.parent != home / ".local/state/workstation-backups" or not b.name.startswith(
+    "theme-"
+):
+    sys.exit("Expected a theme snapshot")
+data = json.loads((b / "theme.json").read_text())
+current = home / ".local/state/workstation/current-theme"
+if current.read_text().strip() != data["name"]:
+    sys.exit("Restore the latest theme first")
+for path, (rel, digest) in data["files"].items():
+    target = home / path
+    if (
+        target.is_symlink()
+        or not target.exists()
+        or hashlib.sha256(target.read_bytes()).hexdigest() != digest
+    ):
+        sys.exit("Changed since snapshot: " + path)
+for path, (rel, _) in data["files"].items():
+    old = b / "original" / rel
+    if old.exists():
+        shutil.copy2(old, home / path)
+    else:
+        (home / path).unlink()
+for k, v in data["settings"].items():
+    subprocess.run(
+        ["gsettings", "set", "org.gnome.desktop.interface", k, v], check=True
+    )
+if data["previous"] is None:
+    current.unlink()
+else:
+    current.write_text(data["previous"])
+subprocess.run(["swaymsg", "reload"], check=True)
+if __import__("os").getenv("SWAYSOCK"):
+    subprocess.run(["systemctl", "--user", "reload", "swaync.service"])
+subprocess.run(["pkill", "-USR2", "-u", str(home.stat().st_uid), "-x", "waybar"])

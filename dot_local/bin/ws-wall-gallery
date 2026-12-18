@@ -1,0 +1,85 @@
+#!/usr/bin/python3
+"""Cache a small, curated selection on explicit request."""
+
+from pathlib import Path
+from urllib.parse import quote
+from PIL import Image
+import os, tempfile, subprocess as sp
+
+gallery = Path.home() / ".config/workstation/backgrounds/Linux wallpapers"
+files = [
+    "art-lake.png",
+    "4k-ai-mountain.jpg",
+    "anime_cafe_tokyonight.png",
+    "apple-waves1.jpg",
+    "astronaut-nord.png",
+    "3d-tech.jpg",
+    "3squares.png",
+    "arch-nord-dark.png",
+    "arch-nord-light.png",
+    "151718-silhouette_of_airplane_on_the_beach_during_night_time-1920x1080.jpg",
+]
+
+
+def fetch(name):
+    target = gallery / name
+    if target.exists():
+        return True
+    url = (
+        "https://raw.githubusercontent.com/Knightride1/Linux-wallpapers/main/"
+        + quote(name)
+    )
+    with tempfile.TemporaryDirectory(dir=gallery) as temp:
+        path = Path(temp) / "download"
+        request = sp.run(
+            [
+                "curl",
+                "-q",
+                "--proto",
+                "=https",
+                "-fsS",
+                "--connect-timeout",
+                "6",
+                "--max-time",
+                "30",
+                "--max-filesize",
+                "16777216",
+                "-o",
+                str(path),
+                url,
+            ]
+        )
+        if request.returncode in (6, 7):
+            raise ConnectionError
+        if request.returncode:
+            return False
+        try:
+            with Image.open(path) as im:
+                if im.format not in ("JPEG", "PNG") or im.width * im.height > 36000000:
+                    return False
+                im.verify()
+        except (OSError, ValueError, Image.DecompressionBombError):
+            return False
+        os.replace(path, target)
+        return True
+
+
+if __name__ == "__main__":
+    gallery.mkdir(parents=True, exist_ok=True)
+    sp.run(
+        ["notify-send", "Linux wallpapers", "Checking GitHub for missing backgrounds…"]
+    )
+    try:
+        count = sum(fetch(name) for name in files)
+    except ConnectionError:
+        count = sum((gallery / name).exists() for name in files)
+    sp.run(
+        [
+            "notify-send",
+            "Linux wallpapers",
+            f"{count} of {len(files)} ready in Style → Backgrounds"
+            if count
+            else "GitHub unavailable. Check the connection and try again.",
+        ]
+    )
+    raise SystemExit(0 if count else 1)

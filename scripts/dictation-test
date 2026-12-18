@@ -1,0 +1,63 @@
+#!/bin/bash
+# Use a synthetic PipeWire device and prerecorded speech. Never open the microphone.
+set -euo pipefail
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+export XDG_RUNTIME_DIR=$dir PATH="$dir:$PATH"
+ffmpeg -loglevel error -i /usr/share/sounds/alsa/Front_Center.wav -af apad=pad_dur=1 -ar 16000 -ac 1 "$dir/sample.wav"
+cat >"$dir/mock" <<'MOCK'
+#!/bin/bash
+case ${0##*/} in
+wpctl)
+    case $1 in
+    inspect)
+        if [[ $2 == @DEFAULT_AUDIO_SINK@ || $2 == 81 ]]; then
+            printf 'id 81, type PipeWire:Interface:Node\nobject.serial = "111"\n'
+            exit
+        fi
+        printf 'id 80, type PipeWire:Interface:Node\nobject.serial = "110"\n' ;;
+    get-volume) if [[ $2 == 81 ]]; then echo 'Volume: 1'; else echo 'Volume: 1 [MUTED]'; fi ;;
+    set-mute) echo "$2 $3" >> "$XDG_RUNTIME_DIR/mute" ;;
+    esac ;;
+swaymsg) printf '{"focused":true,"id":1,"app_id":"%s"}\n' "$APP" ;;
+systemd-run)
+    for arg in "$@"; do
+        if [[ $arg == --property=StandardInput=file:* ]]; then
+            cp "${arg#*=file:}" "$XDG_RUNTIME_DIR/selection"
+        fi
+    done ;;
+wl-paste) cat "$XDG_RUNTIME_DIR/selection" ;;
+pw-record) cp "$XDG_RUNTIME_DIR/sample.wav" "${!#}" ;;
+wtype)
+    if [[ $APP == org.workstation.codex ]]; then
+        [[ "$*" == "-M ctrl -M shift -k v -m shift -m ctrl" ]] || exit 1
+        cp "$XDG_RUNTIME_DIR/selection" "$XDG_RUNTIME_DIR/text"
+    else
+        [[ "$*" == "-M ctrl -k v -m ctrl" ]] || exit 1
+        cp "$XDG_RUNTIME_DIR/selection" "$XDG_RUNTIME_DIR/text"
+    fi ;;
+swayosd-client) : ;;
+esac
+MOCK
+chmod +x "$dir/mock"
+for cmd in wpctl pw-record swaymsg swayosd-client wtype systemd-run wl-paste; do ln -s mock "$dir/$cmd"; done
+for APP in editor org.workstation.codex changed; do
+  export APP
+  rm -f "$dir/mute" "$dir/text"
+  /usr/bin/python3 - <<'PY'
+import os,sys,types,runpy
+def review(*args):
+    if os.environ['APP']=='changed': os.environ['APP']='other'
+    return 0
+sys.modules['panel']=types.SimpleNamespace(pick=review)
+runpy.run_path('dot_local/bin/ws-dictate')
+PY
+  diff <(printf '81 1\n80 0\n81 0\n80 1\n') "$dir/mute"
+  grep -qi 'front.*center' "$dir/selection"
+  if [[ $APP == changed ]]; then
+    [[ ! -e $dir/text ]]
+  else
+    grep -qi 'front.*center' "$dir/text"
+  fi
+done
+echo "Local speech recognition, insertion and mute restoration passed"

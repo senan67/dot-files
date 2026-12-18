@@ -1,0 +1,18 @@
+/* Workstation palette */
+body.theme-dark,
+body.theme-light {
+  --background-primary: $bg;
+  --background-primary-alt: $surface;
+  --background-secondary: $surface;
+  --background-secondary-alt: $bg;
+  --background-modifier-border: $border;
+  --text-normal: $fg;
+  --text-muted: $muted;
+  --text-accent: $accent;
+  --interactive-accent: $accent;
+  --link-color: $accent;
+  --link-external-color: $secondary;
+  --font-interface-theme: "JetBrainsMono Nerd Font";
+  --font-monospace-theme: "JetBrainsMono Nerd Font";
+  --font-ui-medium: 13pt;
+}

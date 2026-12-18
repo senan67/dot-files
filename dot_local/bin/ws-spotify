@@ -1,0 +1,92 @@
+#!/usr/bin/python3
+"""Launch the official Spotify desktop client."""
+
+from pathlib import Path
+import os, shutil, subprocess as sp, sys
+
+home = Path.home()
+sys.path.insert(0, str(home / ".config/workstation"))
+
+
+def client():
+    native = shutil.which("spotify")
+    if native:
+        return [native]
+    if Path("/snap/bin/spotify").exists():
+        return ["/snap/bin/spotify"]
+    if shutil.which("flatpak") and not sp.call(
+        ["flatpak", "info", "com.spotify.Client"], stdout=sp.DEVNULL, stderr=sp.DEVNULL
+    ):
+        return ["flatpak", "run", "com.spotify.Client"]
+
+
+def main(args):
+    from software import manage, notify, package_lock
+
+    if args == ["--switch"]:
+        args = []
+    command = client()
+    if not command:
+        try:
+            package_lock().close()
+        except BlockingIOError as error:
+            notify(str(error))
+            return 1
+        if sp.call(
+            [
+                "zenity",
+                "--question",
+                "--title=Spotify",
+                "--text=Install Spotify from the Snap Store?",
+            ]
+        ):
+            return 1
+        manage("Snap", "Install", "spotify")
+        command = client()
+        if not command:
+            return 1
+    sp.run([home / ".local/bin/ws-music", "radio-stop"])
+    sp.run([home / ".local/bin/ws-lofi", "stop-local"])
+    if args in (["--resume"], ["--lofi"]):
+        import time
+
+        uri = "spotify:playlist:0vvXsWCC9xrXsKd4FyS8kM"
+        player = ["playerctl", "-p", "spotify"]
+
+        def control():
+            if args == ["--lofi"] and sp.call(
+                player + ["open", uri], stderr=sp.DEVNULL
+            ):
+                return False
+            return sp.call(player + ["play"], stderr=sp.DEVNULL) == 0
+
+        def ready():
+            sp.Popen(
+                [home / ".local/bin/ws-lofi", "watch-ads"],
+                start_new_session=True,
+                stdout=sp.DEVNULL,
+                stderr=sp.DEVNULL,
+            )
+            return 0
+
+        if control():
+            return ready()
+        sp.Popen(
+            command + ["--minimized"],
+            stdout=sp.DEVNULL,
+            stderr=sp.DEVNULL,
+            start_new_session=True,
+        )
+        for _ in range(15):
+            time.sleep(1)
+            if control():
+                return ready()
+        notify(
+            "Spotify is not ready. Open Spotify once to check your sign-in and playback device."
+        )
+        return 1
+    os.execvp(command[0], command + args)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

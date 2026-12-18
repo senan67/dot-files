@@ -1,0 +1,32 @@
+#!/bin/bash
+set -eu
+# Keep session services tied to this compositor and out of GNOME.
+exec 9>"$XDG_RUNTIME_DIR/ws-session.lock"
+flock -n 9 || exit 0
+export CLIPHIST_DB_PATH="$XDG_RUNTIME_DIR/workstation-clipboard.db"
+umask 077
+pids=()
+start() {
+  "$@" 9>&- &
+  pids+=("$!")
+}
+trap 'kill "${pids[@]}" 2>/dev/null || true' EXIT
+agent=$(command -v polkit-gnome-authentication-agent-1 || true)
+if [[ -z $agent ]]; then
+  for candidate in \
+    /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 \
+    /usr/libexec/polkit-gnome-authentication-agent-1 \
+    /usr/lib/*/polkit-gnome-authentication-agent-1; do
+    if [[ -x $candidate ]]; then
+      agent=$candidate
+      break
+    fi
+  done
+fi
+if [[ -n $agent ]]; then
+  start "$agent"
+fi
+start env XDG_CACHE_HOME="$XDG_RUNTIME_DIR" wl-paste --type text --watch cliphist store -max-items 100
+start swayidle timeout 150 "pgrep -u $UID -x 'gtklock|swaylock' >/dev/null || $HOME/.local/bin/ws-saver" resume "pkill -u $UID -f '^/usr/bin/python3 $HOME/.local/bin/ws-saver$' || true"
+start swayidle -w timeout 300 "$HOME/.local/bin/ws lock" before-sleep "$HOME/.local/bin/ws lock" lock "$HOME/.local/bin/ws lock"
+swaymsg -mt subscribe '["shutdown"]' >/dev/null

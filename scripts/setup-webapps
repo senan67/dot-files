@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Ask once which web apps to add. Sign-ins happen in the browser later."""
+
+import json
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+apps = json.loads((root / "dot_config/workstation/apps.json").read_text())
+state = Path.home() / ".local/state/workstation/webapps.json"
+if state.exists():
+    raise SystemExit(0)
+
+groups = {
+    "Email and Google": ["gmail", "outlook", "protonmail", "calendar", "maps", "photos"],
+    "AI helpers": ["chatgpt", "claude", "gemini", "grok"],
+    "Work and learning": ["github", "udemy"],
+    "Other sites": ["youtube", "whatsapp", "x"],
+}
+print("\nChoose web apps to add. You can skip any group.")
+print("This only adds shortcuts. Sign in on each site when you open it.\n")
+selected = set()
+number = 1
+choices = []
+for group, keys in groups.items():
+    print(group)
+    for key in keys:
+        if key not in apps:
+            continue
+        name = apps[key][0]
+        print(f"  {number}. {name}")
+        choices.append(key)
+        number += 1
+    print()
+answer = input("Enter numbers separated by spaces, or press Enter to skip: ").split()
+for item in answer:
+    if not item.isdigit() or not 1 <= int(item) <= len(choices):
+        print(f"Ignoring unknown choice: {item}")
+        continue
+    selected.add(choices[int(item) - 1])
+state.parent.mkdir(parents=True, exist_ok=True)
+state.write_text(json.dumps(sorted(selected), indent=2) + "\n")
+state.chmod(0o600)
+print(f"Added {len(selected)} web app shortcut(s). No passwords were saved.")

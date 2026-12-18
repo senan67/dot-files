@@ -1,0 +1,45 @@
+:root {
+  --accent-color: #a7c080;
+  --accent-bg-color: #a7c080;
+  --accent-fg-color: #161616;
+
+  --window-bg-color: #2d353b;
+  --window-fg-color: #d3c6aa;
+
+  --view-bg-color: #2d353b;
+  --view-fg-color: #d3c6aa;
+
+  --headerbar-bg-color: #343f44;
+  --headerbar-fg-color: #d3c6aa;
+  --headerbar-backdrop-color: #343f44;
+
+  --sidebar-bg-color: #343f44;
+  --sidebar-fg-color: #d3c6aa;
+  --sidebar-backdrop-color: #343f44;
+
+  --secondary-sidebar-bg-color: #343f44;
+  --secondary-sidebar-fg-color: #d3c6aa;
+
+  --card-bg-color: #343f44;
+  --card-fg-color: #d3c6aa;
+
+  --popover-bg-color: #343f44;
+  --popover-fg-color: #d3c6aa;
+
+  --dialog-bg-color: #343f44;
+  --dialog-fg-color: #d3c6aa;
+}
+
+window,
+headerbar,
+button,
+entry,
+popover > contents,
+.navigation-sidebar row {
+  border-radius: 0;
+}
+
+.navigation-sidebar row:selected {
+  background-color: #525f50;
+  color: #d3c6aa;
+}

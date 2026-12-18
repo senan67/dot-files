@@ -1,0 +1,254 @@
+{
+  "reload_style_on_change": true,
+  "layer": "top",
+  "position": "top",
+  "height": 36,
+  "spacing": 0,
+  "exclusive": true,
+  "modules-left": [
+    "custom/launcher",
+    "sway/workspaces",
+    "sway/mode",
+    "sway/window"
+  ],
+  "modules-center": [],
+  "modules-right": [
+    "custom/recording",
+    "tray",
+    "custom/camera",
+    "pulseaudio",
+    "pulseaudio#mic",
+    "custom/network",
+    "bluetooth",
+    "cpu",
+    "memory",
+    "group/metrics",
+    "backlight",
+    "custom/battery",
+    "sway/language",
+    "clock",
+    "custom/bell",
+    "custom/power"
+  ],
+  "custom/launcher": {
+    "format": "",
+    "tooltip-format": "Workstation  •  Super + Space",
+    "on-click": "~/.local/bin/ws",
+    "on-click-right": "~/.local/bin/ws settings"
+  },
+  "custom/recording": {
+    "exec": "~/.local/bin/ws-capture record --bar",
+    "return-type": "json",
+    "interval": 1,
+    "format": "{}",
+    "hide-empty-text": true,
+    "on-click": "~/.local/bin/ws record --stop",
+    "on-click-right": "~/.local/bin/ws screenrecord"
+  },
+  "sway/workspaces": {
+    "format": "{value}{windows}",
+    "all-outputs": true,
+    "disable-scroll": false,
+    "format-window-separator": "",
+    "window-rewrite-default": "  ",
+    "window-rewrite": {
+      "class<chromium>": "  ",
+      "class<firefox>": "  ",
+      "class<org.gnome.Nautilus>": "  ",
+      "class<com.mitchellh.ghostty>": "  ",
+      "class<org.workstation.Project.*>": "  ",
+      "class<org.workstation.Neovim>": "  ",
+      "class<org.workstation.Btop>": "  ",
+      "class<org.workstation.Lazygit>": "  ",
+      "class<org.workstation.Lazydocker>": "  ",
+      "class<org.workstation.Superfile>": "  ",
+      "class<code>": " 󰨞 ",
+      "class<Code>": " 󰨞 ",
+      "class<com.microsoft.VSCode>": " 󰨞 ",
+      "class<obsidian>": " 󰠮 ",
+      "class<md.obsidian.Obsidian>": " 󰠮 ",
+      "class<mpv>": "  ",
+      "class<Spotify>": "  ",
+      "class<webapp-chatgpt>": " 󰚩 ",
+      "class<chrome-chatgpt.com_.*>": " 󰚩 ",
+      "class<webapp-grok>": " 󰊠 ",
+      "class<chrome-grok.com_.*>": " 󰊠 ",
+      "class<webapp-claude>": " 󰧑 ",
+      "class<chrome-claude.ai_.*>": " 󰧑 ",
+      "class<webapp-gemini>": " 󰫢 ",
+      "class<chrome-gemini.google.com_.*>": " 󰫢 ",
+      "class<webapp-youtube>": "  ",
+      "class<chrome-www.youtube.com_.*>": "  ",
+      "class<webapp-github>": "  ",
+      "class<chrome-github.com_.*>": "  ",
+      "class<webapp-gmail>": "  ",
+      "class<chrome-mail.google.com_.*>": "  ",
+      "class<webapp-maps>": "  ",
+      "class<chrome-www.google.com_.*>": "  ",
+      "class<webapp-photos>": "  ",
+      "class<chrome-photos.google.com_.*>": "  ",
+      "class<webapp-whatsapp>": "  ",
+      "class<chrome-web.whatsapp.com_.*>": "  ",
+      "class<webapp-udemy>": "  ",
+      "class<chrome-www.udemy.com_.*>": "  ",
+      "class<com.spotify.Client>": "  ",
+      "class<org.kde.ghostwriter>": "  "
+    }
+  },
+  "sway/mode": {
+    "format": "{}"
+  },
+  "sway/window": {
+    "format": "{title}",
+    "max-length": 19,
+    "tooltip": false,
+    "rewrite": {
+      "com.mitchellh.ghostty": "Ghostty",
+      "org.gnome.Nautilus": "Files",
+      "org.kde.ghostwriter": "Markdown",
+      "org.workstation.(.*)": "$1",
+      "webapp-(.*)": "$1",
+      "com.microsoft.VSCode": "VS Code",
+      "code": "VS Code",
+      "chromium": "Chromium"
+    }
+  },
+  "cpu": {
+    "interval": 5,
+    "format": "  {usage}%",
+    "tooltip": true,
+    "on-click": "~/.local/bin/ws-launch org.workstation.Btop ghostty --class=org.workstation.Btop --gtk-single-instance=false -e btop"
+  },
+  "memory": {
+    "interval": 5,
+    "format": "  {percentage}%",
+    "tooltip-format": "RAM: {used:0.1f} GiB / {total:0.1f} GiB",
+    "on-click": "~/.local/bin/ws-launch org.workstation.Btop ghostty --class=org.workstation.Btop --gtk-single-instance=false -e btop"
+  },
+  "disk": {
+    "interval": 60,
+    "path": "/",
+    "format": "󰋊 {percentage_used}%",
+    "tooltip-format": "{used} used / {total}",
+    "on-click": "nautilus /"
+  },
+  "custom/temperature": {
+    "exec": "$HOME/.config/waybar/cpu-temperature.sh",
+    "interval": 10,
+    "format": " {}",
+    "tooltip": false,
+    "on-click": "~/.local/bin/ws-launch org.workstation.Btop ghostty --class=org.workstation.Btop --gtk-single-instance=false -e btop"
+  },
+  "custom/network": {
+    "exec": "$HOME/.config/waybar/network-status.py",
+    "return-type": "json",
+    "interval": 5,
+    "on-click": "~/.local/bin/ws wifi",
+    "on-click-right": "nm-connection-editor"
+  },
+  "pulseaudio": {
+    "format": "  {volume}%",
+    "format-muted": "󰝟",
+    "scroll-step": 5,
+    "on-click": "~/.local/bin/ws sound",
+    "on-click-right": "pavucontrol",
+    "on-scroll-up": "~/.local/bin/ws audio 5%+",
+    "on-scroll-down": "~/.local/bin/ws audio 5%-",
+    "on-click-middle": "~/.local/bin/ws audio mute",
+    "tooltip-format": "{desc}  ·  {volume}%\nScroll to adjust  ·  Middle-click to mute"
+  },
+  "backlight": {
+    "format": "󰃠  {percent}%",
+    "on-scroll-up": "~/.local/bin/ws brightness 5%+",
+    "on-scroll-down": "~/.local/bin/ws brightness 5%-",
+    "on-click": "~/.local/bin/ws light",
+    "on-click-right": "wdisplays"
+  },
+  "tray": {
+    "icon-size": 16,
+    "spacing": 8
+  },
+  "clock": {
+    "format": "{:%H:%M}",
+    "format-alt": "{:%a %d %b  %H:%M}",
+    "tooltip-format": "<b>{:%A, %d %B %Y}</b>\n<tt>{calendar}</tt>"
+  },
+  "custom/gpu": {
+    "exec": "~/.local/bin/ws gpu",
+    "interval": 12,
+    "format": "󰢮 {}",
+    "tooltip": false,
+    "on-click": "~/.local/bin/ws-launch org.workstation.Btop ghostty --class=org.workstation.Btop --gtk-single-instance=false -e btop"
+  },
+  "bluetooth": {
+    "format": "",
+    "format-disabled": "󰂲",
+    "format-connected": " {num_connections}",
+    "on-click": "~/.local/bin/ws bluetooth",
+    "on-click-right": "blueman-manager"
+  },
+  "custom/bell": {
+    "format": "{}",
+    "on-click": "~/.local/bin/ws notifications",
+    "on-click-right": "swaync-client -d",
+    "exec": "swaync-client -s | jq --unbuffered -c '{text: ((if .dnd then \"\" else \"\" end) + (if .count > 0 then \" \" + (.count|tostring) else \"\" end)), tooltip: ((.count|tostring) + \" notifications • Right-click for Do Not Disturb\")}'",
+    "return-type": "json",
+    "restart-interval": 3,
+    "exec-on-event": false
+  },
+  "custom/power": {
+    "format": "",
+    "tooltip-format": "Power menu  ·  Right-click to lock",
+    "on-click": "~/.local/bin/ws power",
+    "on-click-right": "~/.local/bin/ws lock"
+  },
+  "custom/camera": {
+    "exec": "$HOME/.local/bin/ws-camera bar",
+    "format": "{}",
+    "return-type": "json",
+    "interval": 8,
+    "on-click": "~/.local/bin/ws camera"
+  },
+  "pulseaudio#mic": {
+    "format": "{format_source}",
+    "format-muted": "{format_source}",
+    "format-source": "  {volume}%",
+    "format-source-muted": "",
+    "on-click": "~/.local/bin/ws audio mic",
+    "on-click-middle": "~/.local/bin/ws dictate",
+    "on-click-right": "pavucontrol --tab=4",
+    "tooltip-format": "Microphone  ·  Click to mute or unmute\nMiddle-click for dictation",
+    "on-scroll-up": "wpctl set-volume -l 1 @DEFAULT_AUDIO_SOURCE@ 5%+",
+    "on-scroll-down": "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 5%-"
+  },
+  "margin-left": 0,
+  "margin-right": 0,
+  "margin-top": 0,
+  "fixed-center": false,
+  "group/metrics": {
+    "orientation": "horizontal",
+    "drawer": {
+      "transition-duration": 130,
+      "click-to-reveal": true
+    },
+    "modules": ["custom/expand", "custom/gpu", "custom/temperature", "disk"]
+  },
+  "custom/expand": {
+    "format": "",
+    "tooltip-format": "More metrics  ·  Click to expand"
+  },
+  "custom/battery": {
+    "on-click": "~/.local/bin/ws power",
+    "on-click-right": "~/.local/bin/ws status",
+    "exec": "~/.local/bin/ws-battery",
+    "return-type": "json",
+    "interval": 15
+  },
+  "sway/language": {
+    "format": "{short}",
+    "tooltip-format": "{long}\nClick to cycle layouts  ·  Right-click for shortcuts",
+    "hide-single-layout": false,
+    "on-click": "swaymsg input type:keyboard xkb_switch_layout next",
+    "on-click-right": "~/.local/bin/ws shortcuts"
+  }
+}

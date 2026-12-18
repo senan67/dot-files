@@ -1,0 +1,25 @@
+#!/bin/bash
+# Keep the test session separate from desktop accessibility and volume services.
+export NO_AT_BRIDGE=1 GIO_USE_VFS=local GTK_A11Y=none
+set -eu
+root=$PWD
+original=$HOME
+HOME=$(mktemp -d)
+export HOME XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" XDG_DATA_HOME="$HOME/.local/share"
+scripts/install --offline
+cp "$original/.config/workstation/active.json" ~/.config/workstation/
+mkdir -p ~/.local/state/workstation
+cp "$original/.local/state/workstation/current-theme" ~/.local/state/workstation/
+ln -s "$original/.local/share/fonts" ~/.local/share/fonts
+ln -s "$original/.config/workstation/backgrounds" ~/.config/workstation/backgrounds
+mkdir -p ~/.local/share/icons
+ln -s "$original/.local/share/icons/webapps" ~/.local/share/icons/webapps
+printf "[Desktop Entry]\nType=Application\nName=Visual Studio Code\nExec=true\nIcon=code\n" >"$HOME/.local/share/applications/test-code.desktop"
+for i in {1..32}; do sed "s/Visual Studio Code/Wheel test $i/" "$HOME/.local/share/applications/test-code.desktop" >"$HOME/.local/share/applications/test-wheel-$i.desktop"; done
+export PATH="$HOME/.local/bin:$PATH"
+cd "$root"
+export WORKSTATION_TEST_ROOT="$root"
+sed 's/menu theme wallpaper/menu shortcuts settings sound power apps theme wallpaper/; /export TMUX_TMPDIR/i "$WORKSTATION_TEST_ROOT/scripts/filter-test"' scripts/menu-test >"$HOME/check"
+sed -i '/WORKSTATION_TEST_ROOT.*filter-test/a "$WORKSTATION_TEST_ROOT/scripts/picker-test"' "$HOME/check"
+sed -i '/WORKSTATION_TEST_ROOT.*picker-test/a "$WORKSTATION_TEST_ROOT/scripts/grid-test"' "$HOME/check"
+dbus-run-session -- bash "$HOME/check"

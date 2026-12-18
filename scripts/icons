@@ -1,0 +1,51 @@
+#!/usr/bin/python3
+"""Cache missing vendor icons locally. Never redistribute personal icons."""
+
+import sys, subprocess, tempfile
+from pathlib import Path
+from PIL import Image
+import gi
+
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+
+urls = {
+    "claude": "https://claude.ai/favicon.ico",
+    "udemy": "https://www.udemy.com/staticx/udemy/images/v8/favicon-32x32.png",
+    "gemini": "https://www.gstatic.com/lamda/images/gemini_sparkle_aurora_33f86dc0c0257da337c63.svg",
+}
+icons = Path.home() / ".local/share/icons/webapps"
+icons.mkdir(parents=True, exist_ok=True)
+with tempfile.TemporaryDirectory() as temp:
+    for key, url in urls.items():
+        out = icons / (key + ".png")
+        if out.exists():
+            continue
+        src = Path(temp) / url.split("/")[-1]
+        if len(sys.argv) == 2:
+            src = Path(sys.argv[1]) / (
+                "claude.ai.ico" if key == "claude" else key + src.suffix
+            )
+        else:
+            subprocess.run(
+                [
+                    "curl",
+                    "--proto",
+                    "=https",
+                    "--max-time",
+                    "12",
+                    "--max-filesize",
+                    "1048576",
+                    "-fsSL",
+                    url,
+                    "-o",
+                    src,
+                ],
+                check=True,
+            )
+        if src.suffix == ".svg":
+            GdkPixbuf.Pixbuf.new_from_file_at_size(str(src), 128, 128).savev(
+                str(out), "png", [], []
+            )
+        else:
+            Image.open(src).save(out)

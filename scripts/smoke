@@ -1,0 +1,37 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+HOME=$(mktemp -d)
+export HOME
+trap 'rm -rf -- "$HOME"' EXIT
+export XDG_CONFIG_HOME="$HOME/.config"
+export XDG_CACHE_HOME="$HOME/.cache"
+export XDG_DATA_HOME="$HOME/.local/share"
+export XDG_STATE_HOME="$HOME/.local/state"
+export XDG_RUNTIME_DIR="$HOME/.run"
+export PATH="$HOME/.local/bin:$PATH"
+unset SWAYSOCK DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS
+mkdir -p "$HOME/.local/bin" "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR"
+printf 'original\n' >"$HOME/.zshrc"
+scripts/install --offline --keyring
+# Never send desktop requests or signals from the test environment.
+for tool in sway swaymsg pkill dconf gsettings makoctl tmux fuzzel; do
+  printf '#!/bin/sh\nexit 0\n' >"$HOME/.local/bin/$tool"
+  chmod +x "$HOME/.local/bin/$tool"
+done
+mkdir -p ~/.config/workstation/community
+echo '["101010","202020","bbccee","ffeebb","ffffff"]' >~/.config/workstation/community/Test.json
+while read -r theme; do
+  ws-theme "$theme" >/dev/null
+  [[ $(cat ~/.local/state/workstation/current-theme) == "$theme" ]]
+done < <(ws-theme --list)
+themes=$(ws-theme --list)
+grep -qx Test <<<"$themes"
+[[ $(wc -l <<<"$themes") -ge 35 ]]
+scripts/rollback-theme "$(ls -td "$HOME"/.local/state/workstation-backups/theme-* | head -1)"
+echo '["bad"]' >~/.config/workstation/community/Test.json
+if ws-theme Test 2>/dev/null; then exit 1; fi
+scripts/install rollback "$HOME"/.local/state/workstation-backups/deploy-* >/dev/null
+[[ $(cat ~/.zshrc) == original && ! -e ~/.local/bin/ws ]]
+echo 'Isolated theme and deployment checks passed'

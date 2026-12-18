@@ -1,0 +1,31 @@
+#!/usr/bin/python3
+"""Exercise real GTK row changes in the private test session."""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path.home() / ".config/workstation"))
+from panel import Gtk, GLib, pick
+from controls import shortcuts
+
+heights = []
+
+
+def measure():
+    window = next(w for w in Gtk.Window.list_toplevels() if w.get_name() == "overlay")
+    box = window.get_child().get_child()
+    heights.append(box.get_allocated_height())
+    if len(heights) == 1:
+        box.get_children()[1].set_text("toggle floating")
+        return True
+    Gtk.main_quit()
+    return False
+
+
+GLib.timeout_add(350, measure)
+try:
+    pick("Shortcuts", list(shortcuts(Path.home() / ".config")))
+except SystemExit:
+    pass
+print("Filtered heights", heights)
+assert len(heights) == 2 and heights[0] > heights[1] > 50

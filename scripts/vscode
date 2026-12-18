@@ -1,0 +1,34 @@
+#!/usr/bin/python3
+import json, subprocess, tempfile, zipfile
+from pathlib import Path
+
+subprocess.run([Path(__file__).resolve().with_name("palettes")], check=True)
+src = Path(__file__).resolve().parents[1] / "extensions/vscode/workstation-palette-sync"
+pkg = json.loads((src / "package.json").read_text())
+subprocess.run(["node", "--check", src / "extension.js"], check=True)
+with tempfile.TemporaryDirectory() as d:
+    out = Path(d) / "palette-sync.vsix"
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr(
+            "[Content_Types].xml",
+            """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="json" ContentType="application/json"/>
+<Default Extension="js" ContentType="application/javascript"/>
+<Default Extension="vsixmanifest" ContentType="text/xml"/></Types>""",
+        )
+        z.writestr(
+            "extension.vsixmanifest",
+            f'''<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
+<Metadata><Identity Language="en-US" Id="{pkg["name"]}" Version="{pkg["version"]}" Publisher="{pkg["publisher"]}"/>
+<DisplayName>{pkg["displayName"]}</DisplayName><Description>Follow the local workstation palette.</Description>
+<Categories>Themes</Categories><Properties><Property Id="Microsoft.VisualStudio.Code.Engine" Value="^1.85.0"/></Properties></Metadata>
+<Installation><InstallationTarget Id="Microsoft.VisualStudio.Code"/></Installation><Dependencies/>
+<Assets><Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/></Assets></PackageManifest>''',
+        )
+        for f in [
+            src / "package.json",
+            src / "extension.js",
+            *src.glob("theme-*.json"),
+        ]:
+            z.write(f, "extension/" + f.name)
+    subprocess.run(["code", "--install-extension", out], check=True)

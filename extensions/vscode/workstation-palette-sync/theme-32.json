@@ -1,0 +1,122 @@
+{
+  "name": "Workstation: GitHub Light",
+  "type": "light",
+  "colors": {
+    "foreground": "#1f2328",
+    "icon.foreground": "#0969da",
+    "banner.background": "#f6f8fa",
+    "banner.foreground": "#1f2328",
+    "banner.iconForeground": "#0969da",
+    "statusBar.noFolderBackground": "#f6f8fa",
+    "statusBarItem.remoteBackground": "#f6f8fa",
+    "statusBarItem.remoteForeground": "#1f2328",
+    "titleBar.inactiveBackground": "#ffffff",
+    "titleBar.inactiveForeground": "#616469",
+    "button.background": "#0969da",
+    "button.foreground": "#ffffff",
+    "badge.background": "#0969da",
+    "badge.foreground": "#ffffff",
+    "focusBorder": "#0969da",
+    "editor.background": "#ffffff",
+    "editor.foreground": "#1f2328",
+    "editorCursor.foreground": "#0969da",
+    "editorLineNumber.foreground": "#616469",
+    "editorLineNumber.activeForeground": "#0969da",
+    "editor.lineHighlightBackground": "#f6f8fa",
+    "sideBar.background": "#f6f8fa",
+    "sideBar.foreground": "#1f2328",
+    "activityBar.background": "#ffffff",
+    "activityBar.foreground": "#0969da",
+    "statusBar.background": "#f6f8fa",
+    "statusBar.foreground": "#1f2328",
+    "titleBar.activeBackground": "#f6f8fa",
+    "titleBar.activeForeground": "#1f2328",
+    "panel.background": "#ffffff",
+    "terminal.background": "#ffffff",
+    "terminal.foreground": "#1f2328",
+    "input.background": "#f6f8fa",
+    "input.foreground": "#1f2328",
+    "list.activeSelectionBackground": "#f6f8fa",
+    "list.activeSelectionForeground": "#1f2328",
+    "tab.activeBackground": "#ffffff",
+    "tab.inactiveBackground": "#f6f8fa",
+    "editorGroupHeader.tabsBackground": "#ffffff",
+    "panelTitle.activeBackground": "#ffffff",
+    "editorGroup.emptyBackground": "#ffffff",
+    "tab.border": "#f6f8fa",
+    "editorGroupHeader.tabsBorder": "#f6f8fa",
+    "panel.border": "#f6f8fa",
+    "sideBar.border": "#f6f8fa",
+    "statusBar.border": "#f6f8fa",
+    "titleBar.border": "#f6f8fa",
+    "dropdown.background": "#f6f8fa",
+    "menu.background": "#f6f8fa",
+    "tab.activeForeground": "#1f2328",
+    "panelTitle.activeForeground": "#1f2328",
+    "menu.foreground": "#1f2328",
+    "tab.inactiveForeground": "#616469",
+    "panelTitle.inactiveForeground": "#616469",
+    "tab.activeBorderTop": "#0969da",
+    "panelTitle.activeBorder": "#0969da",
+    "notifications.background": "#f6f8fa",
+    "notificationCenterHeader.background": "#f6f8fa",
+    "editorWidget.background": "#f6f8fa",
+    "notifications.foreground": "#1f2328",
+    "notificationCenterHeader.foreground": "#1f2328",
+    "editorWidget.foreground": "#1f2328",
+    "dropdown.foreground": "#1f2328",
+    "notifications.border": "#0969da",
+    "textLink.foreground": "#0969da",
+    "statusBarItem.prominentForeground": "#0969da"
+  },
+  "tokenColors": [
+    {
+      "scope": "comment",
+      "settings": {
+        "foreground": "#616469"
+      }
+    },
+    {
+      "scope": "string",
+      "settings": {
+        "foreground": "#39752b"
+      }
+    },
+    {
+      "scope": "keyword",
+      "settings": {
+        "foreground": "#8250df"
+      }
+    },
+    {
+      "scope": "constant.numeric",
+      "settings": {
+        "foreground": "#916900"
+      }
+    },
+    {
+      "scope": "entity.name.function",
+      "settings": {
+        "foreground": "#0969da"
+      }
+    },
+    {
+      "scope": "entity.name.type",
+      "settings": {
+        "foreground": "#0969da"
+      }
+    },
+    {
+      "scope": "variable",
+      "settings": {
+        "foreground": "#1f2328"
+      }
+    },
+    {
+      "scope": "storage",
+      "settings": {
+        "foreground": "#8250df"
+      }
+    }
+  ]
+}

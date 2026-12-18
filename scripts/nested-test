@@ -1,0 +1,46 @@
+#!/bin/bash
+set -euo pipefail
+XDG_RUNTIME_DIR=$(mktemp -d)
+export XDG_RUNTIME_DIR
+export WLR_BACKENDS=headless WLR_RENDERER=pixman
+unset SWAYSOCK WAYLAND_DISPLAY DISPLAY
+echo 'output * resolution 1280x720' >"$XDG_RUNTIME_DIR/config"
+sway -c "$XDG_RUNTIME_DIR/config" >"$XDG_RUNTIME_DIR/log" 2>&1 &
+server=$!
+trap 'kill "$server" 2>/dev/null || true' EXIT
+sleep 1
+export SWAYSOCK="$XDG_RUNTIME_DIR/sway-ipc.$UID.$server.sock"
+export WAYLAND_DISPLAY=wayland-1
+[[ -S $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY ]] || export WAYLAND_DISPLAY=wayland-0
+[[ -S $SWAYSOCK && -S $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY ]] || {
+  cat "$XDG_RUNTIME_DIR/log"
+  exit 1
+}
+swaymsg -t get_outputs | jq -e '.[0].name | startswith("HEADLESS")'
+HOME=$(mktemp -d)
+export HOME
+mkdir -p ~/.config/workstation
+echo '{"test":["Test","about:blank"]}' >~/.config/workstation/apps.json
+dot_local/bin/ws-launch --focus --web test &
+one=$!
+dot_local/bin/ws-launch --focus --web test &
+two=$!
+wait "$one" "$two"
+dot_local/bin/ws-launch --focus --web test
+swaymsg -t get_tree | jq -e '[..|objects|select(.app_id?=="webapp-test")]|length==1'
+swaymsg 'move container to workspace number 2; workspace number 2; floating enable; fullscreen enable'
+swaymsg -t get_tree | jq -e '..|objects|select(.app_id?=="webapp-test")|.fullscreen_mode==1'
+swaymsg 'fullscreen disable; floating disable; workspace number 1; workspace next_on_output'
+swaymsg -t get_workspaces | jq -e '.[]|select(.focused)|.num==2'
+swaymsg '[app_id="webapp-test"] kill'
+grim -g '0,0 1x1' -t ppm - | convert ppm:- -resize '1x1!' -format '#%[hex:p{0,0}]' info:
+wf-recorder -D -r 30 -f "$HOME/test.mp4" >"$HOME/record.log" 2>&1 &
+record=$!
+sleep 1
+swaymsg 'output * bg #a7c080 solid_color'
+sleep 1
+kill -INT "$record"
+wait "$record"
+ffprobe -v error -show_entries stream=width,height "$HOME/test.mp4"
+timeout 5 swaylock -f -C "$1"
+echo 'Nested Sway checks passed'

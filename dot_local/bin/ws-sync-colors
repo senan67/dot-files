@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+/usr/bin/python3 "$HOME/.config/workstation/app_theme.py"
+notify-send 'Workstation' 'App colors synced. Reopen Craft apps to load the new settings.'

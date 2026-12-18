@@ -1,0 +1,84 @@
+#!/usr/bin/python3
+"""Check capture geometry and side effects without a live display."""
+
+from pathlib import Path
+from unittest.mock import patch
+import io, json, runpy, subprocess as sp, os, tempfile
+from PIL import Image
+
+ns = runpy.run_path(str(Path(__file__).resolve().parents[1] / "dot_local/bin/ws-shot"))
+main = ns["main"]
+def rect(x, y, w, h):
+    return dict(x=x, y=y, width=w, height=h)
+
+
+outputs = [
+    dict(active=True, rect=rect(-100, 0, 100, 80)),
+    dict(active=True, rect=rect(0, 0, 100, 80)),
+]
+tree = {
+    "nodes": [
+        dict(app_id="hidden", visible=False, rect=rect(-100, 0, 50, 50)),
+        dict(app_id="visible", visible=True, rect=rect(-90, 5, 60, 40)),
+    ]
+}
+im = Image.new("RGB", (400, 160), "navy")
+im.putpixel((40, 30), (50, 80, 75))
+
+
+def capture(args):
+    if args[0] == "swaymsg":
+        return json.dumps(outputs if args[-1] == "get_outputs" else tree).encode()
+    data = io.BytesIO()
+    im.save(data, "PPM" if "ppm" in args else "PNG")
+    return data.getvalue()
+
+
+copied = []
+
+
+def run(args, **kw):
+    if args[0] == "slurp":
+        assert kw["input"].splitlines()[0] == "-90,5 60x40"
+        return sp.CompletedProcess(args, int(not selection), selection)
+    if args[0] == "wl-copy":
+        copied.append(Image.open(io.BytesIO(kw["input"])))
+    return sp.CompletedProcess(args, 0, "")
+
+
+with tempfile.TemporaryDirectory() as d:
+    home = Path(d)
+    config = home / ".config/workstation"
+    config.mkdir(parents=True)
+    (config / "active.json").write_text('{"accent":"#ededed"}')
+    out = home / "shots"
+    with (
+        patch.dict(main.__globals__, home=home, directory=out),
+        patch.dict(os.environ, XDG_RUNTIME_DIR=d),
+        patch.object(sp, "check_output", capture),
+        patch.object(sp, "run", run),
+    ):
+        selection = ""
+        main("smart")
+        assert not copied and not out.exists()
+        selection = "-80,15 10x25"
+        main("copy")
+        assert (
+            copied[-1].size == (20, 50)
+            and copied[-1].getpixel((0, 0)) == (50, 80, 75)
+            and not out.exists()
+        )
+        selection = "-70,10 1x1"
+        main("smart")
+        assert copied[-1].size == (120, 80)
+        assert Image.open(next(out.glob("*.png"))).size == (120, 80)
+        selection = "-15,10 40x20"
+        main("save")
+        assert len(copied) == 2 and len(list(out.glob("*.png"))) == 2
+        main("full-copy")
+        assert copied[-1].size == im.size
+        main("full-save")
+        assert len(copied) == 3 and len(list(out.glob("*.png"))) == 3
+print(
+    "Passed cancellation, drag, click, negative offsets, scaling, cross-monitor and full screen"
+)

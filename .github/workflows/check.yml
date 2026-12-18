@@ -1,0 +1,13 @@
+name: Workstation checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y zsh desktop-file-utils shellcheck python3-pil python3-gi
+      - run: scripts/smoke
+      - run: shellcheck -S warning scripts/{check,bootstrap,doctor,provision,smoke,nested-test} dot_local/bin/ws{,-session,-cycle,-windows} dot_config/waybar/*.sh
+      - run: node --check extensions/vscode/workstation-palette-sync/extension.js

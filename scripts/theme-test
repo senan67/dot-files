@@ -1,0 +1,57 @@
+#!/bin/bash
+set -eu
+unset SWAYSOCK WAYLAND_DISPLAY DISPLAY
+export HOME=$(mktemp -d)
+echo "$HOME"
+export XDG_RUNTIME_DIR="$HOME" XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
+scripts/install --offline
+mkdir -p "$HOME"/{.pi/agent,.claude,.config/herdr,.config/opencode}
+printf 'onboarding = false\n' >"$HOME/.config/herdr/config.toml"
+printf '{"unrelated":123}\n' >"$HOME/.pi/agent/settings.json"
+trap 'rm -rf -- "$HOME"' EXIT
+mkdir -p "$HOME/mock" "$XDG_CONFIG_HOME/workstation/community"
+if [[ -n ${1:-} ]]; then cp "$1" "$XDG_CONFIG_HOME/workstation/community/"; fi
+for cmd in sway dconf; do ln -s /bin/true "$HOME/mock/$cmd"; done
+ln -s /bin/false "$HOME/mock/tmux"
+cat >"$HOME/mock/gsettings" <<'MOCK'
+#!/bin/bash
+set -eu
+case $1 in
+get) if [[ -f $HOME/$3 ]]; then cat "$HOME/$3"; fi ;;
+set) echo "$*" >> "$HOME/events"; echo "'$4'" > "$HOME/$3" ;;
+esac
+MOCK
+cat >"$HOME/mock/swaymsg" <<'MOCK'
+#!/bin/bash
+if [[ $1 != -t ]]; then echo "$0 $*" >> "$HOME/events"; fi
+MOCK
+chmod +x "$HOME/mock/"{swaymsg,gsettings}
+ln -s swaymsg "$HOME/mock/pkill"
+export PATH="$HOME/mock:$HOME/.local/bin:$PATH"
+ws-theme --list >"$HOME/themes"
+while IFS= read -r n; do
+  ws-theme "$n" </dev/null
+  for version in 3 4; do
+    grep -Fxq 'gtk-font-name = JetBrainsMono Nerd Font 13' "$XDG_CONFIG_HOME/gtk-$version.0/settings.ini"
+  done
+  grep -q 'font-size: 13pt' "$XDG_CONFIG_HOME/waybar/style.css"
+  jq -e '.theme=="workstation" and .unrelated==123' "$HOME/.pi/agent/settings.json" >/dev/null
+  jq -e '.theme=="custom:workstation"' "$HOME/.claude/settings.json" >/dev/null
+  jq -e '.theme=="workstation"' "$HOME/.config/opencode/tui.json" >/dev/null
+  zsh -n "$HOME/.config/workstation/prompt.zsh"
+  grep -Fxq "$n" "$HOME/.local/state/workstation/current-theme"
+done <"$HOME/themes"
+if grep -E 'font-name|swaymsg reload' "$HOME/events"; then exit 1; fi
+test "$(grep -c /pkill "$HOME/events")" = 1
+: >"$HOME/events"
+last=$(tail -1 "$HOME/themes")
+touch "$HOME/marker"
+ws-theme "$last"
+test ! -s "$HOME/events"
+test -z "$(find "$XDG_CONFIG_HOME" -type f -newer "$HOME/marker" -print -quit)"
+printf '{"%s":"solid"}\n' "$last" >"$HOME/.local/state/workstation/backgrounds.json"
+ws-theme "$last"
+grep -Fq "output * bg " "$HOME/events"
+test "$(wc -l <"$HOME/events")" = 1
+test ! -n "$(find "$XDG_CONFIG_HOME/ghostty" -type f -newer "$HOME/marker" -print -quit)"
+echo "Verified $(wc -l <"$HOME/themes") themes and repeat selection"

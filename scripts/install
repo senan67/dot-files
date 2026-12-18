@@ -1,0 +1,237 @@
+#!/usr/bin/python3
+"""Deploy a finite file list and keep private, reversible snapshots."""
+
+from pathlib import Path
+import json, os, re, shutil, subprocess as sp, sys, tempfile, hashlib
+
+home = Path.home()
+os.umask(0o077)
+root = Path(__file__).resolve().parents[1]
+os.chdir(root)
+state = home / ".local/state/workstation-backups"
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def put(path, data, mode):
+    path.parent.mkdir(exist_ok=True, parents=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        f.write(data)
+    os.chmod(f.name, mode)
+    os.replace(f.name, path)
+
+
+def restore(b):
+    manifest = json.loads((b / "manifest.json").read_text())
+    for rel, sha in manifest.items():
+        target = home / rel
+        old = b / "files" / rel
+        if target.is_symlink() or (target.exists() and digest(target) != sha):
+            print("Kept modified file", rel)
+        elif old.exists():
+            put(target, old.read_bytes(), old.stat().st_mode & 0o777)
+        else:
+            target.unlink(missing_ok=True)
+
+
+if sys.argv[1:2] == ["rollback"]:
+    b = Path(sys.argv[2]).resolve()
+    if b.parent != state or not b.name.startswith("deploy-"):
+        sys.exit("Expected a deploy snapshot")
+    restore(b)
+    sys.exit()
+offline = "--offline" in sys.argv
+sp.run(["scripts/check"] + (["--offline"] if offline else []), check=True)
+state.mkdir(parents=True, exist_ok=True)
+b = Path(tempfile.mkdtemp(dir=state, prefix="deploy-"))
+print("Snapshot", b, flush=True)
+files = {Path(".config/workstation/source"): ((str(root) + "\n").encode(), 0o600)}
+stage = tempfile.TemporaryDirectory()
+if not offline and shutil.which("chezmoi"):
+    sp.run(
+        [
+            "chezmoi",
+            "--source",
+            root,
+            "--destination",
+            stage.name,
+            "--persistent-state",
+            stage.name + "/state.boltdb",
+            "apply",
+        ],
+        check=True,
+    )
+for folder, dest in [("dot_config", ".config"), ("dot_local/bin", ".local/bin")]:
+    for path in Path(folder).rglob("*"):
+        if path.is_file() and "__pycache__" not in path.parts and not path.is_symlink():
+            relative = Path(dest) / path.relative_to(folder)
+            source = (
+                Path(stage.name) / relative
+                if not offline and shutil.which("chezmoi")
+                else path
+            )
+            files[relative] = (
+                source.read_bytes(),
+                0o700 if os.access(path, os.X_OK) else 0o600,
+            )
+for rel, extra in [
+    (
+        ".zshrc",
+        "\n[[ ! -r ~/.config/workstation/aliases.zsh ]] || source ~/.config/workstation/aliases.zsh\n[[ ! -r ~/.config/workstation/prompt.zsh ]] || source ~/.config/workstation/prompt.zsh\n",
+    ),
+    (
+        ".tmux.conf",
+        '\nif-shell "test -r ~/.config/workstation/tmux.conf" "source-file ~/.config/workstation/tmux.conf"\n',
+    ),
+]:
+    path = home / rel
+    data = path.read_text(errors="surrogateescape") if path.exists() else ""
+    if extra not in data:
+        if rel == ".zshrc":
+            sp.run(["zsh", "-n"], input=data + extra, text=True, check=True)
+        files[Path(rel)] = ((data + extra).encode(errors="surrogateescape"), 0o600)
+code = Path(".config/Code/User/settings.json")
+data = (home / code).read_text() if (home / code).exists() else "{}\n"
+for k, v in [
+    ("editor.fontSize", 13),
+    ("terminal.integrated.fontSize", 13),
+    ("editor.lineHeight", 18),
+    ("terminal.integrated.fontFamily", "'JetBrainsMono Nerd Font', monospace"),
+]:
+    data = re.sub(
+        r'(?m)^(\s*"'
+        + re.escape(k)
+        + r'"\s*:\s*)(?:"[^"\n]*"|-?[0-9]+(?:\.[0-9]+)?)',
+        lambda m: m[1] + json.dumps(v),
+        data,
+    )
+if '"errorLens.excludeBySource"' not in data:
+    data = data.replace(
+        "{", '{\n  "errorLens.excludeBySource": ["markdownlint"],', 1
+    )
+    data = re.sub(r",\s*}$", "\n}", data)
+if shutil.which("json5"):
+    sp.run(["json5"], input=data, text=True, stdout=sp.DEVNULL, check=True)
+sys.path.insert(0, str(root / "dot_config/workstation"))
+import fonts
+
+data = fonts.style("Code/User/settings.json", data, fonts.current())
+files[code] = (data.encode(), 0o600)
+if "--keyring" in sys.argv:
+    argv = Path(".vscode/argv.json")
+    data = (home / argv).read_text() if (home / argv).exists() else "{}"
+    if "password-store" not in data:
+        data = data.replace("{", '{\n  "password-store": "gnome-libsecret",', 1)
+        data = re.sub(r",\s*}", "\n}", data)
+    json.loads(re.sub(r"(?m)^\s*//.*", "", data))
+    files[argv] = (data.encode(), 0o600)
+apps = json.loads(Path("dot_config/workstation/apps.json").read_text())
+selection = home / ".local/state/workstation/webapps.json"
+if selection.exists():
+    chosen = set(json.loads(selection.read_text()))
+    apps = {key: value for key, value in apps.items() if key in chosen}
+files[Path(".config/workstation/apps.json")] = (
+    (json.dumps(apps, indent=2) + "\n").encode(), 0o600
+)
+for key, (name, url) in apps.items():
+    icon = "ws-web-" + key
+    # Keep a fallback for desktops using another icon theme.
+    fallback = home / ".local/share/icons/webapps" / (key + ".png")
+    if fallback.exists():
+        files[Path(".local/share/icons/hicolor/128x128/apps") / (icon + ".png")] = (
+            fallback.read_bytes(),
+            0o600,
+        )
+    else:
+        base = {"maps": "google-maps", "photos": "google-photos"}.get(key, key)
+        source = Path("/usr/share/icons/Papirus/64x64/apps") / (base + ".svg")
+        if source.exists():
+            files[
+                Path(".local/share/icons/hicolor/scalable/apps") / (icon + ".svg")
+            ] = (source.read_bytes(), 0o600)
+    rel = Path(".local/share/applications/webapp-" + key + ".desktop")
+    data = f"""[Desktop Entry]
+Type=Application
+Name={name}
+Icon={icon}
+Exec="{home}/.local/bin/ws-launch" --new --web {key}
+StartupWMClass=webapp-{key}
+Categories=Network;
+"""
+    tmp = b / rel.name
+    tmp.write_text(data)
+    sp.run(["desktop-file-validate", tmp], check=True)
+    files[rel] = (data.encode(), 0o600)
+    # Match Chromium's native Wayland identity without adding extra launchers.
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(url)
+    for slug in {parts.path.replace("/", "_"), "_"}:
+        appid = f"chrome-{parts.hostname}_{slug}-Default"
+        alias = rel.with_name(appid + ".desktop")
+        dest = home / alias
+        if not dest.exists() or "X-Workstation=true" in dest.read_text():
+            hidden = data.replace(
+                "Type=Application",
+                "Type=Application\nNoDisplay=true\nX-Workstation=true",
+            ).replace("StartupWMClass=webapp-" + key, "StartupWMClass=" + appid)
+            files[alias] = (hidden.encode(), 0o600)
+for name, icon in {
+    "Superfile": "system-file-manager",
+    "Neovim": "nvim",
+    "Btop": "utilities-system-monitor",
+    "Lazydocker": "docker",
+    "Lazygit": "git",
+    "codex": "utilities-terminal",
+    "claude": "utilities-terminal",
+}.items():
+    alias = Path(".local/share/applications/org.workstation." + name + ".desktop")
+    if not (home / alias).exists():
+        files[alias] = (
+            f"[Desktop Entry]\nType=Application\nName={name}\nIcon={icon}\nNoDisplay=true\nExec=ghostty\n".encode(),
+            0o600,
+        )
+files[Path(".local/share/applications/org.workstation.Camera.desktop")] = (
+    f"""[Desktop Entry]
+Type=Application
+Name=Camera
+Comment=Preview your webcam and take photos
+Exec="{home}/.local/bin/ws-camera"
+Icon=accessories-camera
+Categories=AudioVideo;Video;
+Keywords=webcam;camera;photo;
+""".encode(),
+    0o600,
+)
+# Deployment must preserve the user's font and size selection.
+sys.path.insert(0, str(root / "dot_config/workstation"))
+import fonts
+
+for rel, (data, mode) in list(files.items()):
+    if str(rel).startswith(".config/"):
+        setting = str(rel).removeprefix(".config/")
+        if setting in fonts.FILES:
+            files[rel] = (
+                fonts.style(setting, data.decode(), fonts.current()).encode(),
+                mode,
+            )
+manifest = {}
+for rel, (data, mode) in files.items():
+    path = home / rel
+    if path.is_symlink():
+        sys.exit(f"Refusing symlink {path}")
+    if path.exists():
+        old = b / "files" / rel
+        old.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, old)
+    manifest[str(rel)] = hashlib.sha256(data).hexdigest()
+(b / "manifest.json").write_text(json.dumps(manifest))
+try:
+    for rel, (data, mode) in files.items():
+        put(home / rel, data, mode)
+except BaseException:
+    restore(b)
+    raise
+fonts.browser_profiles(fonts.current_size(), seed=True)

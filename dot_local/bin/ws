@@ -1,0 +1,182 @@
+#!/bin/bash
+set -euo pipefail
+export PATH="$HOME/.local/bin:$PATH"
+config=${XDG_CONFIG_HOME:-$HOME/.config}/workstation
+if [[ -n ${XDG_RUNTIME_DIR:-} ]]; then
+  run=$XDG_RUNTIME_DIR
+else
+  run=$HOME/.cache/workstation/runtime
+  mkdir -p -m 700 "$run"
+fi
+export CLIPHIST_DB_PATH="$run/workstation-clipboard.db"
+action_failed() {
+  local ws_exit_code=$?
+  notify-send --app-name=Workstation 'Action failed' "Could not complete $1 (exit $ws_exit_code). Open System & help → Diagnostics for details." >&2 || true
+  exit "$ws_exit_code"
+}
+trap 'action_failed "${1:-menu}"' ERR
+osd() { swayosd-client --custom-progress "$(awk -v n="$2" 'BEGIN {print n/100}')" --custom-progress-text "$1" 2>/dev/null || { ws-osd "$1" "$2" & } }
+# Adopt dock updates from the live desktop without restarting the bar.
+case ${1:-menu} in
+  menu | apps | settings | music)
+    if [[ -x $HOME/.local/bin/ws-dock-refresh ]]; then
+      "$HOME/.local/bin/ws-dock-refresh" >/dev/null 2>&1 || true
+    fi
+    ;;
+esac
+case ${1:-menu} in
+  plugin)
+    shift
+    exec ws-plugin "$@"
+    ;;
+  clipboard | picker | record | dictate | camera) exec ws-capture "$@" ;;
+  screenrecord) exec ws-capture record --menu ;;
+  capture) exec ws-center capture ;;
+  menu | apps | links | profiles | profile-tools | projects | functionhelp | toolhelp | status | benchmark | doctor | update | preview-updates | refresh-rates | security | validate | apply | ai | docker | devops | kubernetes | backup | rollback | restore) exec ws-center "${1:-menu}" ;;
+  theme)
+    shift
+    exec ws-theme "$@"
+    ;;
+  keyhelp) exec ws shortcuts ;;
+  aliashelp) exec ws commands ;;
+  webapps) exec ws applications ;;
+  windows) exec ws-windows ;;
+  screenshot) exec ws-shot smart ;;
+  tunnel) exec ghostty --gtk-single-instance=false -e ws tunnel-connect ;;
+  tunnel-connect)
+    echo 'Only apps configured for SOCKS5 at 127.0.0.1:1080 use this tunnel.'
+    echo 'Verify the server fingerprint before accepting. Press Ctrl+C to disconnect.'
+    read -rp 'SSH server (hostname or IPv4): ' host
+    read -rp 'Username: ' user
+    read -rp 'SSH port [22]: ' port
+    port=${port:-22}
+    if [[ ! $host =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ || ! $user =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ||
+      ! $port =~ ^[1-9][0-9]{0,4}$ ]] || ((port > 65535)); then
+      read -rp 'Invalid connection details. Press Enter to close.'
+      exit 1
+    fi
+    ssh -N -D 127.0.0.1:1080 -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=ask \
+      -o ForwardAgent=no -p "$port" -l "$user" "$host" || {
+      read -rp 'Tunnel closed. Press Enter to close.'
+      exit 1
+    }
+    ;;
+  night)
+    if systemctl --user is-active --quiet ws-night; then
+      systemctl --user stop ws-night
+    else systemd-run --user --collect --unit=ws-night wlsunset -t 4000 -T 6500 -S 06:00 -s 18:00; fi
+    ;;
+  drives) systemd-run --user --collect --unit=ws-drives udiskie --no-automount --tray ;;
+
+  settings | display | emoji | wifi | bluetooth | sound | light | shortcuts | power | fonts | music | remove | install | software) exec ws-center "$1" ;;
+  applications) exec ws-center webapps ;;
+  commands) exec ws-center commands ;;
+  superfile) exec ws-launch org.workstation.Superfile ghostty --class=org.workstation.Superfile --gtk-single-instance=false -e spf ;;
+  lazydocker) exec ws-launch org.workstation.Lazydocker ghostty --class=org.workstation.Lazydocker --gtk-single-instance=false -e lazydocker ;;
+  tmux) exec ghostty -e tmux new-session -A -s main ;;
+  terminal) exec ghostty ;;
+  herdr) exec ws-launch org.workstation.Herdr ghostty --class=org.workstation.Herdr --gtk-single-instance=false -e mise exec -- herdr ;;
+  rex) exec ws-launch org.workstation.Rex ghostty --class=org.workstation.Rex --gtk-single-instance=false --title=Rex -e bash -c 'rex --help; exec "$SHELL" -i' ;;
+  pi) exec ws-center tool pi ;;
+  guide) exec code "$(cat "$config/source")/README.md" ;;
+  about) exec ws-brand about ;;
+  match-wall) exec /usr/bin/python3 "$config/wallpaper.py" --match ;;
+  next-wall) exec /usr/bin/python3 "$config/wallpaper.py" --next ;;
+  keep-wall) exec python3 "$config/wallpaper.py" --keep ;;
+  key)
+    shift
+    exec /usr/bin/python3 "$config/desktop_keys.py" "$@"
+    ;;
+  time) notify-send 'Time' "$(date '+%A %d %B · %H:%M')" ;;
+  battery) python3 "$config/desktop_keys.py" battery ;;
+  bar) pkill -USR1 -u "$UID" -x waybar || true ;;
+  gaps | desktop-mode) exec python3 "$config/desktop_keys.py" "$1" ;;
+  share) exec ws-launch --focus org.localsend.localsend_app,localsend_app localsend_app ;;
+  passwords) exec ws-launch --focus org.gnome.seahorse.Application,seahorse seahorse ;;
+  edit) exec code "$(cat "$config/source")" ;;
+  music-toggle) exec playerctl --player=spotify play-pause ;;
+  music-next | music-previous | music-pause) exec playerctl --player=spotify "${1#music-}" ;;
+  lofi)
+    if command -v ws-music >/dev/null; then ws-music stop; fi
+    exec ws-launch --focus ws-tunes ws-lofi-view --local
+    ;;
+  lofi-radio | lofi-terminal | lofi-live | lofi-stop)
+    if systemctl --user is-active --quiet ws-lofi.service; then
+      exec systemctl --user stop ws-lofi.service
+    fi
+    [[ $1 == lofi-stop ]] && exit 0
+    exec systemd-run --user --quiet --collect --unit=ws-lofi "$HOME/.local/bin/ws-lofi" play
+    ;;
+  notifications)
+    stamp="$run/ws-notifications-loaded"
+    if [[ ${XDG_CONFIG_HOME:-$HOME/.config}/swaync/config.json -nt $stamp || ${XDG_CONFIG_HOME:-$HOME/.config}/swaync/style.css -nt $stamp ]]; then
+      swaync-client -R && swaync-client -rs && touch "$stamp"
+    fi
+    swaync-client -t
+    ;;
+  desktop)
+    if swaymsg -t get_workspaces | jq -e 'any(.[]; .focused and .name=="Desktop")' >/dev/null; then
+      swaymsg workspace back_and_forth
+    else swaymsg workspace Desktop; fi
+    ;;
+  plugins) exec ws-center plugins ;;
+  markdown) exec ws-launch org.kde.ghostwriter,ghostwriter ghostwriter ;;
+  scale) exec ws-center scale ;;
+  mic) exec ws audio mic ;;
+  saver) exec "$HOME/.local/bin/ws-saver" ;;
+  lock) exec ws-lock ;;
+  suspend) ws lock && systemctl suspend ;;
+  confirm)
+    action=$2
+    [[ $(printf 'Cancel\nConfirm\n' | fuzzel --dmenu --lines=2 --prompt="$action › ") == Confirm ]] || exit 0
+    case $action in
+      Logout) swaymsg exit ;;
+      Reboot) systemctl reboot ;;
+      Shutdown) systemctl poweroff ;;
+    esac
+    ;;
+
+  audio)
+    device=@DEFAULT_AUDIO_SINK@
+    [[ $2 != mic ]] || device=@DEFAULT_AUDIO_SOURCE@
+    case $2 in
+      mute | mic) wpctl set-mute "$device" toggle ;;
+      *) wpctl set-volume -l 1 "$device" "$2" ;;
+    esac
+    result=$(wpctl get-volume "$device")
+    level=$(awk '{print int($2*100+.5)}' <<<"$result")
+    label=
+    [[ $2 != mic ]] || label=
+    [[ $result != *MUTED* ]] || {
+      label=󰝟
+      [[ $2 != mic ]] || label=
+      level=0
+    }
+    osd "$label  $level%" "$level"
+    ;;
+  brightness)
+    brightnessctl -q -c backlight set "$2"
+    level=$(brightnessctl -mc backlight | cut -d, -f4)
+    osd "󰃠  $level" "${level%?}"
+    ;;
+  num)
+    sleep .1
+    if grep -qs '^1' /sys/class/leds/*numlock/brightness; then osd 'Num Lock on' 100; else osd 'Num Lock off' 0; fi
+    ;;
+  caps)
+    sleep .1
+    if grep -qs '^1' /sys/class/leds/*capslock/brightness; then osd 'Caps Lock on' 100; else osd 'Caps Lock off' 0; fi
+    ;;
+  gpu)
+    for file in /sys/class/drm/card*/gt_act_freq_mhz; do
+      if [[ -r $file ]]; then
+        read -r mhz <"$file"
+        if ((mhz)); then echo "${mhz}MHz"; else echo idle; fi
+        exit
+      fi
+    done
+    echo N/A
+    ;;
+  wallpaper) exec ws-center wallpapers ;;
+  *) exit 2 ;;
+esac

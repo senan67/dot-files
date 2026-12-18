@@ -1,0 +1,38 @@
+#!/usr/bin/python3
+"""Find nested wallpaper collections without hiding duplicate filenames."""
+
+from pathlib import Path
+import sys
+import tempfile
+from unittest.mock import patch
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dot_config/workstation"))
+import wallpaper
+
+with tempfile.TemporaryDirectory() as directory:
+    home = Path(directory)
+    state = home / ".local/state/workstation"
+    state.mkdir(parents=True)
+    (state / "current-theme").write_text("Everforest")
+    images = [
+        home / "Pictures/Wallpapers/Themes/Everforest/first.png",
+        home / "Pictures/Wallpapers/Themes/Nord/first.png",
+        home / "Pictures/Wallpapers/nested/photo.png",
+        home / ".config/workstation/backgrounds/Everforest/bundled.png",
+    ]
+    for file in images:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (20, 12), "green").save(file)
+    (home / "Pictures/Wallpapers/alias.png").symlink_to(images[0])
+    with (
+        patch.object(wallpaper, "home", home),
+        patch.object(wallpaper, "state", state),
+        patch.object(wallpaper, "Path", return_value=home / "empty-system-images"),
+    ):
+        wallpaper.refresh()
+    expected = {images[0], images[3]}
+    assert len(wallpaper.paths) == len(expected) + 2
+    assert {Path(p).resolve() for p in wallpaper.paths[2:]} == expected
+    assert sum("first" in name for name, _ in wallpaper.items) == 1
+print("Theme-only wallpaper folders and duplicate-image aliases passed")

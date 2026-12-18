@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Exercise the real launcher with fake applications and compositor IPC."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+launcher = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "dot_local/bin/ws-launch"
+
+with tempfile.TemporaryDirectory(prefix="ws-launch-process-") as folder:
+    temp = Path(folder)
+    binary = temp / "bin"
+    binary.mkdir()
+    runtime = temp / "runtime"
+    runtime.mkdir()
+    state = temp / "tree.json"
+    actions = temp / "actions.jsonl"
+    arguments = temp / "arguments.json"
+
+    def executable(name, code):
+        path = binary / name
+        path.write_text("#!/usr/bin/python3\n" + code)
+        path.chmod(0o700)
+        return path
+
+    executable(
+        "swaymsg",
+        """import json,os,sys
+from pathlib import Path
+if "get_tree" in sys.argv:
+    if os.getenv("WS_TEST_NO_IPC"):
+        sys.exit(1)
+    print(Path(os.environ["WS_TEST_TREE"]).read_text())
+else:
+    with open(os.environ["WS_TEST_ACTIONS"],"a") as f:
+        f.write(json.dumps(sys.argv[1:])+"\\n")
+    print('[{"success":true}]')
+""",
+    )
+
+    for name in ("code", "chromium", "nautilus"):
+        app = executable(
+            name,
+            """import json,os,sys
+from pathlib import Path
+Path(os.environ["WS_TEST_ARGUMENTS"]).write_text(json.dumps(sys.argv[1:]))
+path=Path(os.environ["WS_TEST_TREE"])
+tree=json.loads(path.read_text())
+tree["nodes"][0]["nodes"].append({"id":28,"app_id":os.environ["WS_TEST_APP"]})
+path.write_text(json.dumps(tree))
+""",
+        )
+        cases = [(False, False), (True, False)]
+        if name == "code":
+            cases.append((False, True))
+        for no_ipc, legacy in cases:
+            actions.unlink(missing_ok=True)
+            state.write_text(
+                json.dumps(
+                    {
+                        "nodes": [
+                            {
+                                "type": "workspace",
+                                "name": "1",
+                                "nodes": [{"id": 17, "app_id": name}],
+                            },
+                            {
+                                "type": "workspace",
+                                "name": "5",
+                                "focused": True,
+                                "nodes": [],
+                            },
+                        ]
+                    }
+                )
+            )
+            env = dict(
+                os.environ,
+                PATH=str(binary) + ":" + os.environ["PATH"],
+                XDG_RUNTIME_DIR=str(runtime),
+                WS_TEST_TREE=str(state),
+                WS_TEST_ACTIONS=str(actions),
+                WS_TEST_ARGUMENTS=str(arguments),
+                WS_TEST_APP=name,
+            )
+            env.pop("WS_TEST_NO_IPC", None)
+            if no_ipc:
+                env["WS_TEST_NO_IPC"] = "1"
+            request = ["--new", "code"] if legacy else ["--new", name, str(app)]
+            result = subprocess.run(
+                [sys.executable, str(launcher), *request],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            assert result.returncode == 0, (name, result.stderr)
+            assert json.loads(arguments.read_text()) == ["--new-window"], name
+            if not no_ipc:
+                issued = [json.loads(line) for line in actions.read_text().splitlines()]
+                assert issued == [
+                    ['[con_id=28] move container to workspace "5"; [con_id=28] focus']
+                ], issued
+            else:
+                assert not actions.exists()
+print(
+    "Real-process launches: VS Code, Chromium and Files request new windows on workspace 5; missing IPC does not block launch"
+)

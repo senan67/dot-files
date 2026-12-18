@@ -1,0 +1,54 @@
+#!/usr/bin/python3
+import sys, os, tempfile, time, runpy
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / "dot_config/workstation"))
+import local_tunes as lt
+import cairo
+
+view = runpy.run_path(str(root / "dot_local/bin/ws-lofi-view"))["View"]()
+with (
+    tempfile.TemporaryDirectory() as folder,
+    patch.dict(os.environ, XDG_RUNTIME_DIR=folder),
+    patch.object(lt.socket, "socket") as sock,
+):
+    sock.return_value.recv.side_effect = BlockingIOError
+    player = lt.Player(view, Mock())
+    try:
+        g = player.g
+        sink = g.ElementFactory.make("fakesink")
+        sink.set_property("sync", True)
+        player.audio.set_property("audio-sink", sink)
+
+        def ready():
+            player.queue[0].result(timeout=5)
+            player.poll()
+            player.audio.get_state(g.SECOND * 3)
+            time.sleep(0.1)
+            player.poll()
+            assert view.track[2] > 0 and len(view.bars) == 95, view.track
+            assert player.queue[-1].result(timeout=5)
+
+        ready()
+        frame = cairo.ImageSurface(cairo.FORMAT_RGB24, 960, 680)
+        view.draw(cairo.Context(frame), 960, 680)
+        if len(sys.argv) > 1:
+            frame.write_to_png(sys.argv[1])
+        player.send("toggle")
+        assert not player.playing
+        player.send("toggle")
+        player.send("next")
+        ready()
+        assert "Tune 2 " in view.track[0]
+        player.send("previous")
+        ready()
+        assert "Tune 1 " in view.track[0]
+        for style in ("Ambient", "Synthwave"):
+            player.send("genre")
+            ready()
+            assert view.style == style
+        print("Playback, lookahead, waveform, controls and genres passed")
+    finally:
+        player.close()

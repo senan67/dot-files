@@ -1,0 +1,122 @@
+{
+  "name": "Workstation: Tokyo Night Day",
+  "type": "light",
+  "colors": {
+    "foreground": "#343b58",
+    "icon.foreground": "#2e7de9",
+    "banner.background": "#d0d5e3",
+    "banner.foreground": "#343b58",
+    "banner.iconForeground": "#2e7de9",
+    "statusBar.noFolderBackground": "#d0d5e3",
+    "statusBarItem.remoteBackground": "#d0d5e3",
+    "statusBarItem.remoteForeground": "#343b58",
+    "titleBar.inactiveBackground": "#e1e2e7",
+    "titleBar.inactiveForeground": "#616469",
+    "button.background": "#2e7de9",
+    "button.foreground": "#e1e2e7",
+    "badge.background": "#2e7de9",
+    "badge.foreground": "#e1e2e7",
+    "focusBorder": "#2e7de9",
+    "editor.background": "#e1e2e7",
+    "editor.foreground": "#343b58",
+    "editorCursor.foreground": "#2e7de9",
+    "editorLineNumber.foreground": "#616469",
+    "editorLineNumber.activeForeground": "#2e7de9",
+    "editor.lineHighlightBackground": "#d0d5e3",
+    "sideBar.background": "#d0d5e3",
+    "sideBar.foreground": "#343b58",
+    "activityBar.background": "#e1e2e7",
+    "activityBar.foreground": "#2e7de9",
+    "statusBar.background": "#d0d5e3",
+    "statusBar.foreground": "#343b58",
+    "titleBar.activeBackground": "#d0d5e3",
+    "titleBar.activeForeground": "#343b58",
+    "panel.background": "#e1e2e7",
+    "terminal.background": "#e1e2e7",
+    "terminal.foreground": "#343b58",
+    "input.background": "#d0d5e3",
+    "input.foreground": "#343b58",
+    "list.activeSelectionBackground": "#d0d5e3",
+    "list.activeSelectionForeground": "#343b58",
+    "tab.activeBackground": "#e1e2e7",
+    "tab.inactiveBackground": "#d0d5e3",
+    "editorGroupHeader.tabsBackground": "#e1e2e7",
+    "panelTitle.activeBackground": "#e1e2e7",
+    "editorGroup.emptyBackground": "#e1e2e7",
+    "tab.border": "#d0d5e3",
+    "editorGroupHeader.tabsBorder": "#d0d5e3",
+    "panel.border": "#d0d5e3",
+    "sideBar.border": "#d0d5e3",
+    "statusBar.border": "#d0d5e3",
+    "titleBar.border": "#d0d5e3",
+    "dropdown.background": "#d0d5e3",
+    "menu.background": "#d0d5e3",
+    "tab.activeForeground": "#343b58",
+    "panelTitle.activeForeground": "#343b58",
+    "menu.foreground": "#343b58",
+    "tab.inactiveForeground": "#616469",
+    "panelTitle.inactiveForeground": "#616469",
+    "tab.activeBorderTop": "#2e7de9",
+    "panelTitle.activeBorder": "#2e7de9",
+    "notifications.background": "#d0d5e3",
+    "notificationCenterHeader.background": "#d0d5e3",
+    "editorWidget.background": "#d0d5e3",
+    "notifications.foreground": "#343b58",
+    "notificationCenterHeader.foreground": "#343b58",
+    "editorWidget.foreground": "#343b58",
+    "dropdown.foreground": "#343b58",
+    "notifications.border": "#2e7de9",
+    "textLink.foreground": "#2e7de9",
+    "statusBarItem.prominentForeground": "#2e7de9"
+  },
+  "tokenColors": [
+    {
+      "scope": "comment",
+      "settings": {
+        "foreground": "#616469"
+      }
+    },
+    {
+      "scope": "string",
+      "settings": {
+        "foreground": "#39752b"
+      }
+    },
+    {
+      "scope": "keyword",
+      "settings": {
+        "foreground": "#7847bd"
+      }
+    },
+    {
+      "scope": "constant.numeric",
+      "settings": {
+        "foreground": "#916900"
+      }
+    },
+    {
+      "scope": "entity.name.function",
+      "settings": {
+        "foreground": "#2e7de9"
+      }
+    },
+    {
+      "scope": "entity.name.type",
+      "settings": {
+        "foreground": "#2e7de9"
+      }
+    },
+    {
+      "scope": "variable",
+      "settings": {
+        "foreground": "#343b58"
+      }
+    },
+    {
+      "scope": "storage",
+      "settings": {
+        "foreground": "#7847bd"
+      }
+    }
+  ]
+}

@@ -1,0 +1,122 @@
+{
+  "name": "Workstation: Rose Pine Dawn",
+  "type": "light",
+  "colors": {
+    "foreground": "#575279",
+    "icon.foreground": "#907aa9",
+    "banner.background": "#f2e9e1",
+    "banner.foreground": "#575279",
+    "banner.iconForeground": "#907aa9",
+    "statusBar.noFolderBackground": "#f2e9e1",
+    "statusBarItem.remoteBackground": "#f2e9e1",
+    "statusBarItem.remoteForeground": "#575279",
+    "titleBar.inactiveBackground": "#faf4ed",
+    "titleBar.inactiveForeground": "#616469",
+    "button.background": "#907aa9",
+    "button.foreground": "#faf4ed",
+    "badge.background": "#907aa9",
+    "badge.foreground": "#faf4ed",
+    "focusBorder": "#907aa9",
+    "editor.background": "#faf4ed",
+    "editor.foreground": "#575279",
+    "editorCursor.foreground": "#907aa9",
+    "editorLineNumber.foreground": "#616469",
+    "editorLineNumber.activeForeground": "#907aa9",
+    "editor.lineHighlightBackground": "#f2e9e1",
+    "sideBar.background": "#f2e9e1",
+    "sideBar.foreground": "#575279",
+    "activityBar.background": "#faf4ed",
+    "activityBar.foreground": "#907aa9",
+    "statusBar.background": "#f2e9e1",
+    "statusBar.foreground": "#575279",
+    "titleBar.activeBackground": "#f2e9e1",
+    "titleBar.activeForeground": "#575279",
+    "panel.background": "#faf4ed",
+    "terminal.background": "#faf4ed",
+    "terminal.foreground": "#575279",
+    "input.background": "#f2e9e1",
+    "input.foreground": "#575279",
+    "list.activeSelectionBackground": "#f2e9e1",
+    "list.activeSelectionForeground": "#575279",
+    "tab.activeBackground": "#faf4ed",
+    "tab.inactiveBackground": "#f2e9e1",
+    "editorGroupHeader.tabsBackground": "#faf4ed",
+    "panelTitle.activeBackground": "#faf4ed",
+    "editorGroup.emptyBackground": "#faf4ed",
+    "tab.border": "#f2e9e1",
+    "editorGroupHeader.tabsBorder": "#f2e9e1",
+    "panel.border": "#f2e9e1",
+    "sideBar.border": "#f2e9e1",
+    "statusBar.border": "#f2e9e1",
+    "titleBar.border": "#f2e9e1",
+    "dropdown.background": "#f2e9e1",
+    "menu.background": "#f2e9e1",
+    "tab.activeForeground": "#575279",
+    "panelTitle.activeForeground": "#575279",
+    "menu.foreground": "#575279",
+    "tab.inactiveForeground": "#616469",
+    "panelTitle.inactiveForeground": "#616469",
+    "tab.activeBorderTop": "#907aa9",
+    "panelTitle.activeBorder": "#907aa9",
+    "notifications.background": "#f2e9e1",
+    "notificationCenterHeader.background": "#f2e9e1",
+    "editorWidget.background": "#f2e9e1",
+    "notifications.foreground": "#575279",
+    "notificationCenterHeader.foreground": "#575279",
+    "editorWidget.foreground": "#575279",
+    "dropdown.foreground": "#575279",
+    "notifications.border": "#907aa9",
+    "textLink.foreground": "#907aa9",
+    "statusBarItem.prominentForeground": "#907aa9"
+  },
+  "tokenColors": [
+    {
+      "scope": "comment",
+      "settings": {
+        "foreground": "#616469"
+      }
+    },
+    {
+      "scope": "string",
+      "settings": {
+        "foreground": "#39752b"
+      }
+    },
+    {
+      "scope": "keyword",
+      "settings": {
+        "foreground": "#286983"
+      }
+    },
+    {
+      "scope": "constant.numeric",
+      "settings": {
+        "foreground": "#916900"
+      }
+    },
+    {
+      "scope": "entity.name.function",
+      "settings": {
+        "foreground": "#907aa9"
+      }
+    },
+    {
+      "scope": "entity.name.type",
+      "settings": {
+        "foreground": "#907aa9"
+      }
+    },
+    {
+      "scope": "variable",
+      "settings": {
+        "foreground": "#575279"
+      }
+    },
+    {
+      "scope": "storage",
+      "settings": {
+        "foreground": "#286983"
+      }
+    }
+  ]
+}

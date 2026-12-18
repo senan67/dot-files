@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+case ${1:-upgrade} in
+  preview) exec apt-get -s --no-remove upgrade ;;
+  upgrade)
+    echo "Refreshing Ubuntu package lists…"
+    sudo apt-get --error-on=any update
+    echo "Review the packages before confirming installation."
+    sudo apt-get --no-remove upgrade
+    if [[ -f /run/reboot-required ]]; then echo "Restart required to finish updates."; fi
+    ;;
+  rates) ws-rates --force && echo "Currency rates refreshed." ;;
+  *) exit 2 ;;
+esac

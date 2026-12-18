@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+original=$HOME
+HOME=$(mktemp -d)
+export HOME
+export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" XDG_DATA_HOME="$HOME/.local/share"
+unset SWAYSOCK DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS
+scripts/install --offline
+mkdir -p ~/.config/ghostty ~/mock
+cp "$original/.config/ghostty/config" ~/.config/ghostty/config
+ln -s "$original/.config/workstation/backgrounds" ~/.config/workstation/backgrounds
+for tool in sway swaymsg pkill dconf gsettings tmux; do
+  printf '#!/bin/sh\nexit 0\n' >"$HOME/mock/$tool"
+  chmod +x "$HOME/mock/$tool"
+done
+PATH="$HOME/mock:$PATH" ~/.local/bin/ws-theme Everforest
+ghostty +validate-config
+ghostty +show-config | grep -E '^(background |theme |async-backend |font-size )'
+grep '^output' ~/.config/sway/config
+grep -q '#a7c080' ~/.local/share/icons/Palette-a7c080-dark/scalable/places/user-desktop.svg
+zsh -n ~/.config/workstation/prompt.zsh
+ls -l ~/.cache/workstation/walls

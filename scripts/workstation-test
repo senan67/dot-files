@@ -1,0 +1,300 @@
+#!/usr/bin/python3
+"""Offline regression checks for the menu, window actions and radio paths."""
+
+import json, runpy, subprocess as sp, sys, tempfile, os
+from pathlib import Path
+from unittest.mock import patch
+
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / "dot_config/workstation"))
+from pages import pages
+from controls import shortcuts
+from window_actions import hidden, focus_command
+
+keys = [label.split("\t")[-1] for label, _ in shortcuts(root / "dot_config")]
+for key in ["Super + M", "Super + Alt + M", "Super + Alt + L"]:
+    assert key in keys
+assert len(pages["Workstation"]) == 9
+assert not any(
+    "omakub" in str(mod)
+    for mod in json.loads((root / "dot_config/fastfetch/config.jsonc").read_text())[
+        "modules"
+    ]
+)
+src = root / "dot_local/bin"
+minimize = runpy.run_path(str(src / "ws-minimize"))
+assert (
+    "bindsym --no-repeat $mod+f fullscreen toggle"
+    in (root / "dot_config/sway/config").read_text()
+)
+maximize = runpy.run_path(str(src / "ws-maximize"))["command"]
+ws = dict(rect=dict(x=0, y=36, width=1920, height=960), nodes=[dict(id=5)])
+tile = dict(id=5, rect=dict(x=481, y=155, width=958, height=718))
+assert maximize(tile, ws, False) is None
+fullscreen = runpy.run_path(str(src / "ws-maximize"))["main"]
+commands = []
+with (
+    patch.object(sys, "argv", ["ws-maximize"]),
+    patch.dict(fullscreen.__globals__, ask=commands.append),
+):
+    fullscreen()
+assert commands == ["fullscreen toggle"]
+assert (
+    "$mod+Alt+f exec ~/.local/bin/ws-maximize --bars"
+    in (root / "dot_config/sway/config").read_text()
+)
+assert maximize(dict(tile, fullscreen_mode=1), ws, False).endswith("fullscreen disable")
+assert maximize(dict(tile, scratchpad_state="changed"), ws, True).endswith(
+    "floating disable"
+)
+for floating in (False, True):
+    action = maximize(tile, dict(ws, nodes=[tile, dict(id=7)]), floating)
+    assert (
+        "height 960 px, move absolute position 0 px 36 px" in action
+        and "workspace" not in action
+    )
+    mark = action.split("--add ")[1].split(",")[0]
+    undo = maximize(dict(tile, marks=[mark]), ws, True)
+    assert ("width 958 px" if floating else "floating disable") in undo
+legacy = dict(id=5, app_id="ghostty", focused=True, marks=["_ws_max_31"])
+repair = minimize["legacy_command"](
+    dict(type="workspace", name="Max-5", floating_nodes=[legacy])
+)
+assert (
+    "floating disable" in repair
+    and "workspace number 1" in repair
+    and repair.endswith("[con_id=5] focus")
+)
+assert not minimize["legacy_command"](
+    dict(type="workspace", name="1", nodes=[dict(legacy, marks=[])])
+)
+old = dict(legacy, marks=[], scratchpad_state="changed")
+assert (
+    minimize["legacy_command"](dict(type="workspace", name="1", floating_nodes=[old]))
+    == "[con_id=5] floating disable"
+)
+assert not minimize["legacy_command"](
+    dict(
+        type="workspace", name="1", floating_nodes=[dict(old, scratchpad_state="none")]
+    )
+)
+band = minimize["band"]
+assert band(0, 1, 30, 900, 900) == (30, 900)
+assert band(0.5, 1, 30, 900, 900)[1] < band(0.5, 0, 30, 900, 900)[1]
+assert band(1, 0, 30, 900, 900) == (891, 18)
+for mode, shown in [(0, False), (1, False), (2, False), (1, True), (2, True)]:
+    rect = dict(x=20, y=30, width=500, height=400)
+    output = dict(x=0, y=0, width=1920, height=1080)
+    window = dict(id=77, app_id="test", focused=True, fullscreen_mode=mode, rect=rect)
+    if shown:
+        window.update(scratchpad_state="changed", marks=["_ws_min_77_0_0_0_0_500_400"])
+    tree = dict(type="output", rect=output, nodes=[window])
+    calls = []
+    captures = []
+
+    def capture(box, monitor, hide, wid, duration):
+        assert duration == (0.24 if sys.argv[-1] == "instant" else 0.52)
+        captures.append(box)
+        hide()
+
+    def ipc(*args):
+        if args == ("-t", "get_tree"):
+            return tree
+        calls.append(args[0])
+
+    with (
+        tempfile.TemporaryDirectory() as runtime,
+        patch.dict(os.environ, XDG_RUNTIME_DIR=runtime),
+        patch.object(sys, "argv", ["ws-minimize"]),
+        patch.dict(minimize["main"].__globals__, sway=ipc, animate=capture),
+    ):
+        minimize["main"]()
+        sys.argv.append("instant")
+        minimize["main"]()
+        assert len(calls) == 2 and calls[0] == calls.pop()
+        assert len(captures) == 2 and captures[0] == captures.pop()
+    assert captures == [output if mode else rect]
+    assert len(calls) == 1 and calls[0].endswith(
+        "scratchpad show" if shown else "move scratchpad"
+    )
+    assert ("fullscreen disable" in calls[0]) == bool(mode)
+    assert f"_ws_min_77_0_{mode}_" in calls[0]
+import cairo
+
+surface = minimize["snapshot"](b"P6\n320 180\n255\n" + bytes([120, 80, 20]) * 320 * 180)
+for progress in (0, 0.4, 0.7, 1):
+    target = cairo.ImageSurface(cairo.FORMAT_ARGB32, 320, 180)
+    minimize["render"](
+        cairo.Context(target), surface, progress, 0, 0, 320, 180, 160, 165
+    )
+    pixels = bytes(target.get_data())
+    if progress == 0:
+        assert pixels == (0xFF785014).to_bytes(4, sys.byteorder) * 320 * 180
+    elif progress == 1:
+        assert not any(pixels)
+    else:
+        assert any(pixels) and not any(pixels[-1280:])
+# Empty-workspace Super+M and explicit restore both expand before showing.
+for args in ([], ["restore"], ["focus", "77"]):
+    box = dict(x=0, y=0, width=1920, height=1080)
+    monitor = dict(type="output", id=4, name="eDP-1", rect=box)
+    hidden_window = dict(id=77, app_id="test", rect=box)
+    scratch = dict(
+        type="workspace", name="__i3_scratch", floating_nodes=[hidden_window]
+    )
+    tree = dict(
+        focus=[4], nodes=[monitor, dict(type="output", name="__i3", nodes=[scratch])]
+    )
+    calls = []
+
+    def expand(rect, output, show, wid, reverse):
+        calls.append((rect, output, wid, reverse))
+        show()
+
+    with (
+        tempfile.TemporaryDirectory() as runtime,
+        patch.dict(os.environ, XDG_RUNTIME_DIR=runtime),
+        patch.object(sys, "argv", ["ws-minimize", *args]),
+        patch.dict(minimize["main"].__globals__, sway=ipc, animate=expand),
+    ):
+        minimize["remember"](77, box, b"preview")
+        path = minimize["previews"]() / "77"
+        assert path.stat().st_mode & 0o777 == 0o600
+        minimize["main"]()
+        assert calls == [(box, monitor, 77, b"preview"), "[con_id=77] scratchpad show"]
+        assert not path.exists()
+# Explicit fullscreen restores should not expose an intermediate floating tile.
+hidden_window["marks"] = ["_ws_min_77_0_1_0_0_1920_1080"]
+calls.clear()
+with (
+    tempfile.TemporaryDirectory() as runtime,
+    patch.dict(os.environ, XDG_RUNTIME_DIR=runtime),
+    patch.dict(minimize["restore"].__globals__, sway=ipc),
+):
+    minimize["restore"](tree, 77)
+assert (
+    len(calls) == 1
+    and "scratchpad show, floating disable, fullscreen enable, unmark" in calls[0]
+)
+tree = {
+    "type": "output",
+    "nodes": [
+        {
+            "type": "workspace",
+            "name": "__i3_scratch",
+            "floating_nodes": [{"id": 77, "app_id": "one"}, {"id": 88, "window": 123}],
+        },
+        {"id": 99, "app_id": "shown"},
+    ],
+}
+assert [node["id"] for node in hidden(tree)] == [77, 88]
+assert focus_command(tree, 77) == "[con_id=77] scratchpad show"
+assert focus_command(tree, 99) == "[con_id=99] focus"
+assert (
+    "$mod+m exec ~/.local/bin/ws-minimize"
+    in (root / "dot_config/sway/config").read_text()
+)
+assert (
+    "$mod+Alt+m exec ~/.local/bin/ws-minimize restore"
+    in (root / "dot_config/sway/config").read_text()
+)
+assert (
+    "exec_always ~/.local/bin/ws-minimize watch"
+    in (root / "dot_config/sway/config").read_text()
+)
+for floating, fullscreen in [(False, 0), (True, 0), (False, 1), (False, 2)]:
+    node = dict(
+        id=77,
+        app_id="test",
+        focused=True,
+        fullscreen_mode=fullscreen,
+        rect=dict(x=-512, y=30, width=480, height=640),
+    )
+    node["marks"] = ["_ws_max_31", minimize["marker"](node, floating)]
+    restored = minimize["restore_command"](node)
+    assert "floating disable" in restored
+    assert (
+        "resize set width 480 px height 640 px, move absolute position -512 px 30 px"
+        in restored
+    ) == floating
+    assert ("fullscreen enable" in restored) == bool(fullscreen)
+    assert ("enable global" in restored) == (fullscreen == 2)
+    calls = []
+    with patch.dict(minimize["normalize"].__globals__, sway=calls.append):
+        minimize["normalize"](
+            dict(type="workspace", name="__i3_scratch", floating_nodes=[node])
+        )
+        assert not calls
+        minimize["normalize"](dict(type="workspace", name="1", floating_nodes=[node]))
+        assert calls == [restored]
+assert minimize["restore_command"]({"id": 99, "marks": node["marks"]}) is None
+with tempfile.TemporaryDirectory() as folder:
+    temp = Path(folder)
+    for cmd, body in {
+        "systemctl": "exit 3",
+        "systemd-run": 'echo "$@"',
+        "chromium": "exit 0",
+        "pkill": "exit 1",
+    }.items():
+        f = temp / cmd
+        f.write_text("#!/bin/sh\n" + body + "\n")
+        f.chmod(0o700)
+    env = dict(
+        os.environ, HOME=folder, XDG_RUNTIME_DIR=folder, PATH=folder + ":/usr/bin:/bin"
+    )
+    launcher = temp / "ws-launch"
+    launcher.write_text('#!/bin/sh\necho "$@"\n')
+    launcher.chmod(0o700)
+    assert "ws-lofi-view --local" in sp.check_output(
+        [src / "ws", "lofi"], env=env, text=True
+    )
+    radio = sp.check_output([src / "ws", "lofi-radio"], env=env, text=True)
+    assert "ws-lofi" in radio and "ghostty" not in radio and "chromium" not in radio
+    capture = temp / "ws-capture"
+    capture.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+    capture.chmod(0o700)
+    assert sp.check_output(
+        [src / "ws", "record", "--fullscreen", "--audio", "desktop"], env=env, text=True
+    ).splitlines() == ["record", "--fullscreen", "--audio", "desktop"]
+    from PIL import Image
+
+    gallery = runpy.run_path(str(src / "ws-wall-gallery"))
+    fetch = gallery["fetch"]
+
+    def download(args):
+        Image.new("RGB", (50, 30)).save(args[-2], "PNG")
+        return sp.CompletedProcess(args, 0)
+
+    with (
+        patch.dict(fetch.__globals__, gallery=temp),
+        patch.object(sp, "run", side_effect=download) as get,
+    ):
+        assert fetch("one.png") and fetch("one.png") and get.call_count == 1
+print("Menu, Fastfetch, minimize, radio dispatch and wallpaper cache passed")
+
+# Surface startup errors instead of discarding a failed application's stderr.
+launcher = runpy.run_path(str(src / "ws-launch"))
+with (
+    tempfile.TemporaryDirectory() as runtime,
+    patch.dict(os.environ, XDG_RUNTIME_DIR=runtime),
+    patch.object(sp, "check_output", return_value=b'{"nodes":[]}'),
+    patch.object(sp, "Popen") as child,
+):
+
+    def launch(*args, **kw):
+        kw["stderr"].write("Runtime is missing\n")
+        kw["stderr"].flush()
+        return Mock(poll=lambda: 7, returncode=7)
+
+    from unittest.mock import Mock
+
+    child.side_effect = launch
+    try:
+        launcher["main"]("org.example.Broken", "broken-app")
+    except RuntimeError as error:
+        assert "Runtime is missing" in str(error) and "status 7" in str(error)
+    else:
+        raise AssertionError("Failed application was not reported")
+    log = next((Path(runtime) / "workstation-launch-logs").glob("*.log"))
+    assert log.stat().st_mode & 0o777 == 0o600
+print("Application startup errors and private logs passed")

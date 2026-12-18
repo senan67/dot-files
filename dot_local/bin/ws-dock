@@ -1,0 +1,756 @@
+#!/usr/bin/python3
+"""Sway task dock with stable geometry and focus-preserving clicks."""
+
+import fcntl, json, os, subprocess as sp, sys, threading, tempfile, time, math
+from pathlib import Path
+
+
+def app_key(node):
+    app = node.get("app_id") or (node.get("window_properties") or {}).get("class")
+    if not app:
+        return None
+    terminal_ids = {
+        "ghostty",
+        "com.mitchellh.ghostty",
+        "org.workstation.About",
+        "org.workstation.Cliamp",
+        "org.workstation.Neovim",
+        "org.workstation.Btop",
+        "org.workstation.Lazygit",
+        "org.workstation.Lazydocker",
+        "org.workstation.Superfile",
+        "org.workstation.AIUsage",
+    }
+    if app in terminal_ids or app.startswith("org.workstation.Project"):
+        return "ghostty"
+    pid = node.get("pid")
+    if pid:
+        try:
+            if (Path("/proc") / str(pid) / "exe").readlink().name == "ghostty":
+                return "ghostty"
+        except OSError:
+            pass
+    return app
+
+
+def groups(tree):
+    result = {}
+
+    def walk(node, hidden=False, workspace=None):
+        if node.get("type") == "workspace":
+            workspace = node.get("name")
+        hidden = hidden or node.get("name") == "__i3_scratch"
+        app = app_key(node)
+        if app:
+            result.setdefault(app, []).append(
+                dict(
+                    id=node["id"],
+                    title=node.get("name") or app,
+                    hidden=hidden,
+                    focused=node.get("focused", False),
+                    rect=node.get("rect"),
+                    workspace=workspace,
+                )
+            )
+        for key in ("nodes", "floating_nodes"):
+            for child in node.get(key, []):
+                walk(child, hidden, workspace)
+
+    walk(tree)
+    return result
+
+
+def target(windows, recent):
+    return (
+        next((w for w in windows if w["focused"]), None)
+        or next((w for w in windows if w["id"] == recent), None)
+        or next((w for w in windows if not w["hidden"]), windows[0])
+    )
+
+
+def click_action(windows, workspace):
+    """Other workspaces' open windows do not intercept a local launch request."""
+    local = [w for w in windows if w.get("workspace") == workspace and not w["hidden"]]
+    if workspace is None:
+        local = windows
+    if not local:
+        local = [w for w in windows if w["hidden"]]
+    if not local:
+        return "new", []
+    return ("choose" if len(local) > 1 else "toggle"), local
+
+
+def main():
+    import gi
+
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("GtkLayerShell", "0.1")
+    from gi.repository import Gtk, Gdk, Gio, GioUnix, GLib, GtkLayerShell as Layer
+
+    sys.path.insert(0, str(Path.home() / ".config/workstation"))
+    from appicons import launcher_icon
+    from window_actions import focused_workspace
+
+    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+    guard = (runtime / "ws-dock.lock").open("a")
+    try:
+        fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return
+    GLib.set_prgname("ws-dock")
+    if not Layer.is_supported():
+        raise RuntimeError("Sway layer shell is unavailable")
+    palette_file = Path.home() / ".config/workstation/active.json"
+    palette = json.loads(palette_file.read_text())
+    win = Gtk.Window()
+    win.set_name("ws-dock")
+    win.set_accept_focus(False)
+    win.set_visual(win.get_screen().get_rgba_visual())
+    Layer.init_for_window(win)
+    Layer.set_namespace(win, "workstation-dock")
+    monitor = (
+        Gdk.Display.get_default().get_primary_monitor()
+        or Gdk.Display.get_default().get_monitor(0)
+    )
+    Layer.set_monitor(win, monitor)
+    Layer.set_layer(win, Layer.Layer.TOP)
+    Layer.set_keyboard_mode(win, Layer.KeyboardMode.NONE)
+    Layer.set_anchor(win, Layer.Edge.BOTTOM, True)
+    Layer.set_margin(win, Layer.Edge.BOTTOM, 8)
+    # This fixed reservation does not change as tasks open or close.
+    Layer.set_exclusive_zone(win, 80)
+    win.set_size_request(-1, 70)
+    box = Gtk.Box(spacing=3)
+    box.set_name("box")
+    win.add(box)
+    provider = Gtk.CssProvider()
+
+    def colors():
+        nonlocal palette
+        palette = json.loads(palette_file.read_text())
+        provider.load_from_data(
+            f"""window#ws-dock {{background:transparent;}}
+        #box {{background:{palette["surface"]};border:1px solid {palette["accent"]};padding:4px;}}
+        button {{background:transparent;border:0;box-shadow:none;padding:5px;min-width:42px;min-height:42px;}}
+        button:hover {{background:{palette["bg"]};}}
+        button.active {{background:{palette["bg"]};}}
+        button.minimized {{opacity:0.6;}}
+        tooltip {{background:{palette["bg"]};color:{palette["fg"]};}}
+        #ws-window-picker {{background:{palette["bg"]};border:1px solid {palette["accent"]};border-radius:10px;color:{palette["fg"]};}}
+        #ws-window-picker label {{color:{palette["fg"]};}}
+        #ws-window-picker #picker-heading {{font-weight:bold;color:{palette["accent"]};}}
+        #ws-window-picker #picker-status {{font-size:10pt;color:{palette["muted"]};}}
+        #ws-window-card {{background:{palette["surface"]};border:1px solid transparent;border-radius:7px;padding:0;transition:background-color 100ms ease;}}
+        #ws-window-card:hover, #ws-window-card.selected-window {{border-color:{palette["accent"]};background:{palette["bg"]};}}
+        #ws-window-picker button {{color:{palette["fg"]};}}
+        #ws-preview-close {{background:{palette["bg"]};min-width:18px;min-height:18px;padding:3px;border-radius:4px;}}
+        #ws-preview-close:hover {{background:{palette["secondary"]};color:{palette["bg"]};}}
+
+        """.encode()
+        )
+
+    Gtk.StyleContext.add_provider_for_screen(
+        Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+    )
+    colors()
+    cache = {}
+    desktop_entries = {}
+    for app in sorted(Gio.AppInfo.get_all(), key=lambda app: app.should_show()):
+        if not app.get_id():
+            continue
+        executable = (app.get_executable() or "").strip('"')
+        keys = [
+            app.get_id().removesuffix(".desktop"),
+            executable,
+            Path(executable).name,
+        ]
+        if isinstance(app, GioUnix.DesktopAppInfo) and app.get_startup_wm_class():
+            keys.append(app.get_startup_wm_class())
+        for key in keys:
+            if key:
+                cache[key.lower()] = (app.get_icon(), app.get_display_name())
+                desktop_entries[key.lower()] = app.get_id()
+    state = {}
+    workspace = None
+    recent = {}
+    buttons = {}
+    indicators = {}
+    artwork = []
+
+    def launch(args):
+        sp.Popen(
+            [str(a) for a in args],
+            start_new_session=True,
+            stdout=sp.DEVNULL,
+            stderr=sp.DEVNULL,
+        )
+
+    def button(icon, label, callback):
+        b = Gtk.Button()
+        b.set_can_focus(False)
+        b.set_focus_on_click(False)
+        b.set_tooltip_text(label)
+        pix = launcher_icon(icon or "window-new-symbolic", 42, palette)
+        image = (
+            Gtk.Image.new_from_pixbuf(pix)
+            if pix
+            else Gtk.Image.new_from_icon_name(
+                "window-new-symbolic", Gtk.IconSize.DIALOG
+            )
+        )
+        b.add(image)
+        artwork.append((image, icon or "window-new-symbolic"))
+        b.connect("clicked", lambda _: callback())
+        return b
+
+    open_menu = None
+    open_app = None
+    hovered_app = None
+    over_popup = False
+    hover_timer = None
+    hide_timer = None
+
+    def dismiss_popup():
+        nonlocal open_menu, open_app, over_popup
+        if open_menu is not None:
+            popup = open_menu
+            open_menu = None
+            open_app = None
+            over_popup = False
+            popup.popdown()
+            popup.destroy()
+        return False
+
+    def cancel_hide():
+        nonlocal hide_timer
+        if hide_timer is not None:
+            GLib.source_remove(hide_timer)
+            hide_timer = None
+
+    def hide_later():
+        nonlocal hide_timer
+        cancel_hide()
+
+        def hide():
+            nonlocal hide_timer
+            hide_timer = None
+            if hovered_app != open_app and not over_popup:
+                dismiss_popup()
+            return False
+
+        hide_timer = GLib.timeout_add(350, hide)
+
+    def enter_icon(_button, event, app):
+        nonlocal hovered_app, hover_timer
+        if event.detail == Gdk.NotifyType.INFERIOR:
+            return False
+        hovered_app = app
+        cancel_hide()
+        if hover_timer is not None:
+            GLib.source_remove(hover_timer)
+
+        def show():
+            nonlocal hover_timer
+            hover_timer = None
+            if hovered_app == app and state.get(app):
+                choose_window(app)
+            return False
+
+        hover_timer = GLib.timeout_add(250, show)
+        return False
+
+    def leave_icon(_button, event, app):
+        nonlocal hovered_app, hover_timer
+        if event.detail == Gdk.NotifyType.INFERIOR:
+            return False
+        if hovered_app == app:
+            hovered_app = None
+        if hover_timer is not None:
+            GLib.source_remove(hover_timer)
+            hover_timer = None
+        hide_later()
+        return False
+
+    def choose_window(app, event=None, candidates=None):
+        nonlocal open_menu, open_app, over_popup
+        from gi.repository import Pango, GdkPixbuf
+
+        windows = list(state.get(app, []) if candidates is None else candidates)
+        if not windows:
+            return
+        if open_menu is not None and open_app == app and open_menu.get_visible():
+            return
+        dismiss_popup()
+        Gdk.Display.get_default().sync()
+        live_previews = {}
+        for w in windows:
+            if w["hidden"] or w.get("workspace") != workspace or not w.get("rect"):
+                continue
+            r = w["rect"]
+            try:
+                live_previews[w["id"]] = sp.check_output(
+                    [
+                        "grim",
+                        "-s",
+                        "0.25",
+                        "-g",
+                        f"{r['x']},{r['y']} {r['width']}x{r['height']}",
+                        "-t",
+                        "ppm",
+                        "-",
+                    ],
+                    timeout=0.5,
+                )
+            except (OSError, sp.SubprocessError):
+                pass
+        popup = Gtk.Popover.new(buttons[app])
+        open_menu = popup
+        open_app = app
+        popup.set_modal(False)
+        popup.set_name("ws-window-picker")
+        popup.set_position(Gtk.PositionType.TOP)
+        popup.set_constrain_to(Gtk.PopoverConstraint.NONE)
+        popup.add_events(
+            Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK
+        )
+
+        def popup_enter(_popup, event):
+            nonlocal over_popup
+            if event.detail != Gdk.NotifyType.INFERIOR:
+                over_popup = True
+                cancel_hide()
+            return False
+
+        def popup_leave(_popup, event):
+            nonlocal over_popup
+            if event.detail != Gdk.NotifyType.INFERIOR:
+                over_popup = False
+                hide_later()
+            return False
+
+        popup.connect("enter-notify-event", popup_enter)
+        popup.connect("leave-notify-event", popup_leave)
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=14)
+        title = Gtk.Label(
+            label=(
+                "Terminal"
+                if app == "ghostty"
+                else cache.get(app.lower(), (None, app))[1]
+            )
+            + "  ·  "
+            + str(len(windows))
+            + " windows",
+            xalign=0,
+        )
+        title.set_name("picker-heading")
+        panel.add(title)
+        strip = Gtk.Box(spacing=10)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        scroll.set_size_request(
+            min(monitor.get_geometry().width - 64, 210 * len(windows)), 178
+        )
+        scroll.add(strip)
+        panel.add(scroll)
+        jobs = []
+
+        def select(wid):
+            dismiss_popup()
+            # Unmap the picker before capturing a Genie restore frame.
+            GLib.timeout_add(
+                100,
+                lambda: (
+                    launch([Path.home() / ".local/bin/ws-minimize", "focus", str(wid)])
+                    or False
+                ),
+            )
+
+        for index, w in enumerate(windows, 1):
+            card = Gtk.Button()
+            card.set_name("ws-window-card")
+            card.set_can_focus(False)
+            if w["focused"]:
+                card.get_style_context().add_class("selected-window")
+            content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7, margin=7)
+            preview = Gtk.Image()
+            preview.set_size_request(180, 104)
+            app_icon = cache.get(app.lower(), (None, app))[0]
+            icon = (
+                "com.mitchellh.ghostty ghostty utilities-terminal"
+                if app == "ghostty"
+                else app_icon.to_string()
+                if app_icon
+                else "application-x-executable"
+            )
+            pix = launcher_icon(icon, 48, palette)
+            if pix:
+                preview.set_from_pixbuf(pix)
+            content.add(preview)
+            label = Gtk.Label(label=w["title"], xalign=0)
+            label.set_ellipsize(Pango.EllipsizeMode.END)
+            label.set_max_width_chars(22)
+            content.add(label)
+            status = Gtk.Label(
+                label="Active"
+                if w["focused"]
+                else "Minimized"
+                if w["hidden"]
+                else "Open",
+                xalign=0,
+            )
+            status.set_name("picker-status")
+            content.add(status)
+            card.add(content)
+            card.set_tooltip_text(w["title"])
+            card.connect("clicked", lambda _, wid=w["id"]: select(wid))
+            overlay = Gtk.Overlay()
+            overlay.add(card)
+            close = Gtk.Button.new_from_icon_name(
+                "window-close-symbolic", Gtk.IconSize.MENU
+            )
+            close.set_name("ws-preview-close")
+            close.set_can_focus(False)
+            close.set_halign(Gtk.Align.END)
+            close.set_valign(Gtk.Align.START)
+            close.set_margin_top(4)
+            close.set_margin_end(4)
+            close.set_tooltip_text("Close this window")
+
+            def close_window(_button, wid=w["id"]):
+                dismiss_popup()
+                launch(["swaymsg", f"[con_id={int(wid)}] kill"])
+
+            close.connect("clicked", close_window)
+            overlay.add_overlay(close)
+            strip.pack_start(overlay, False, False, 0)
+            jobs.append((w, preview))
+        if len(windows) > 1:
+            all_windows = Gtk.Button(label="Show all windows here")
+            ids = [str(w["id"]) for w in windows]
+
+            def show_all(_):
+                dismiss_popup()
+                GLib.timeout_add(
+                    100,
+                    lambda: (
+                        launch(
+                            [Path.home() / ".local/bin/ws-minimize", "show-all", *ids]
+                        )
+                        or False
+                    ),
+                )
+
+            all_windows.connect("clicked", show_all)
+            panel.add(all_windows)
+        popup.add(panel)
+        popup.show_all()
+        popup.popup()
+
+        def thumbnails():
+            from PIL import Image
+            import io
+
+            for w, preview in jobs:
+                try:
+                    path = (
+                        runtime
+                        / ("ws-genie-" + Path(os.getenv("SWAYSOCK", "default")).name)
+                        / str(w["id"])
+                    )
+                    if w["hidden"] and path.exists():
+                        with path.open("rb") as f:
+                            f.readline()
+                            data = f.read()
+                    elif w["id"] in live_previews:
+                        data = live_previews[w["id"]]
+                    else:
+                        continue
+                    with Image.open(io.BytesIO(data)) as image:
+                        image.thumbnail((180, 104))
+                        canvas = Image.new("RGB", (180, 104), palette["bg"])
+                        canvas.paste(
+                            image, ((180 - image.width) // 2, (104 - image.height) // 2)
+                        )
+                        raw = canvas.tobytes()
+
+                    def apply(preview=preview, raw=raw):
+                        if open_menu is popup and popup.get_visible():
+                            pix = GdkPixbuf.Pixbuf.new_from_bytes(
+                                GLib.Bytes.new(raw),
+                                GdkPixbuf.Colorspace.RGB,
+                                False,
+                                8,
+                                180,
+                                104,
+                                540,
+                            )
+                            preview.set_from_pixbuf(pix)
+                        return False
+
+                    GLib.idle_add(apply)
+                except (OSError, ValueError, sp.SubprocessError):
+                    continue
+
+        threading.Thread(target=thumbnails, daemon=True).start()
+
+    def window_menu(b, event, app):
+        if event.button != 3:
+            return False
+        choose_window(app, event)
+        return True
+
+    def dots(area, c, app):
+        windows = state.get(app, [])
+        count = min(len(windows), 8)
+        center = area.get_allocated_width() / 2
+        for index, w in enumerate(windows[:8]):
+            c.set_source_rgba(
+                *[int(palette["accent"][j : j + 2], 16) / 255 for j in (1, 3, 5)],
+                1 if w["focused"] else 0.65,
+            )
+            c.arc(center + (index - (count - 1) / 2) * 6, 4, 1.8, 0, math.tau)
+            if w["hidden"]:
+                c.set_line_width(1)
+                c.stroke()
+            else:
+                c.fill()
+        return True
+
+    publication = False
+
+    def publish():
+        nonlocal publication
+        publication = False
+        if not win.get_realized():
+            return False
+        r = monitor.get_geometry()
+        left = r.x + (r.width - win.get_allocated_width()) / 2
+        top = r.y + r.height - 8 - win.get_allocated_height()
+        targets = {}
+        for app, b in buttons.items():
+            if not b.get_realized():
+                continue
+            coords = b.translate_coordinates(win, b.get_allocated_width() // 2, 25)
+            if not coords:
+                continue
+            x, y = coords[-2:]
+            for w in state.get(app, []):
+                targets[str(w["id"])] = {"x": left + x, "y": top + y}
+        values = dict(
+            socket=os.getenv("SWAYSOCK"),
+            updated=time.monotonic(),
+            pid=os.getpid(),
+            targets=targets,
+        )
+        with tempfile.NamedTemporaryFile("w", dir=runtime, delete=False) as file:
+            json.dump(values, file)
+        os.replace(file.name, runtime / "ws-dock-targets.json")
+        return False
+
+    def schedule(*_):
+        nonlocal publication
+        if not publication:
+            publication = True
+            GLib.idle_add(publish)
+
+    box.connect("size-allocate", schedule)
+
+    def click(app):
+        action, windows = click_action(state.get(app, []), workspace)
+        if action == "new":
+            if app == "ghostty":
+                return launch(["ghostty", "--gtk-single-instance=false"])
+            identity = desktop_entries.get(app.lower())
+            if identity:
+                return launch(
+                    [
+                        Path.home() / ".local/bin/ws-launch",
+                        "--new",
+                        app,
+                        "gtk-launch",
+                        identity,
+                    ]
+                )
+            return launch(
+                [
+                    "notify-send",
+                    "Could not find application launcher",
+                    "Open Applications to launch " + app,
+                ]
+            )
+        if action == "choose":
+            return choose_window(app, candidates=windows)
+        if windows:
+            launch(
+                [
+                    Path.home() / ".local/bin/ws-minimize",
+                    "toggle",
+                    str(windows[0]["id"]),
+                ]
+            )
+
+    launcher = Gtk.Button()
+    launcher.set_can_focus(False)
+    launcher.set_focus_on_click(False)
+    launcher.set_tooltip_text("Applications · Super+A")
+    grid = Gtk.DrawingArea()
+    grid.set_size_request(42, 50)
+
+    def draw_grid(area, c):
+        c.set_source_rgb(
+            *[int(palette["accent"][j : j + 2], 16) / 255 for j in (1, 3, 5)]
+        )
+        x = (area.get_allocated_width() - 24) / 2
+        y = (area.get_allocated_height() - 24) / 2
+        for row in range(3):
+            for col in range(3):
+                c.rectangle(x + col * 9, y + row * 9, 5, 5)
+        c.fill()
+        return True
+
+    grid.connect("draw", draw_grid)
+    launcher.add(grid)
+    launcher.connect(
+        "clicked", lambda _: launch([Path.home() / ".local/bin/ws", "apps"])
+    )
+    box.pack_end(launcher, False, False, 0)
+
+    def update(tree):
+        nonlocal state, workspace, hovered_app, hover_timer
+        next_workspace = focused_workspace(tree)
+        if workspace != next_workspace:
+            dismiss_popup()
+            hovered_app = None
+            if hover_timer is not None:
+                GLib.source_remove(hover_timer)
+                hover_timer = None
+        next_state = groups(tree)
+        if open_app and [w["id"] for w in state.get(open_app, [])] != [
+            w["id"] for w in next_state.get(open_app, [])
+        ]:
+            dismiss_popup()
+        state = next_state
+        workspace = next_workspace
+        if open_app and not state.get(open_app):
+            dismiss_popup()
+        for app in list(buttons):
+            if app not in state:
+                buttons.pop(app).destroy()
+                recent.pop(app, None)
+                indicators.pop(app, None)
+        for app, windows in state.items():
+            for w in windows:
+                if w["focused"]:
+                    recent[app] = w["id"]
+            if app not in buttons:
+                info = cache.get(
+                    "com.mitchellh.ghostty" if app == "ghostty" else app.lower()
+                )
+                if not info:
+                    info = next(
+                        (
+                            v
+                            for k, v in cache.items()
+                            if k.rsplit("/", 1)[-1] == app.lower().split(".")[-1]
+                        ),
+                        (None, app),
+                    )
+                if app == "ghostty":
+                    icon_name = "com.mitchellh.ghostty ghostty utilities-terminal"
+                else:
+                    icon_name = None
+                icon = icon_name or (
+                    info[0].to_string() if info[0] else "window-new-symbolic"
+                )
+                b = button(icon, info[1], lambda key=app: click(key))
+                buttons[app] = b
+                image = b.get_child()
+                b.remove(image)
+                stack = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+                stack.pack_start(image, False, False, 0)
+                indicator = Gtk.DrawingArea()
+                indicator.set_size_request(42, 8)
+                indicator.connect("draw", dots, app)
+                indicators[app] = indicator
+                stack.pack_start(indicator, False, False, 0)
+                b.add(stack)
+                b.connect("button-press-event", window_menu, app)
+                b.add_events(
+                    Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK
+                )
+                b.connect("enter-notify-event", enter_icon, app)
+                b.connect("leave-notify-event", leave_icon, app)
+                box.pack_start(b, False, False, 0)
+                box.reorder_child(b, len(buttons) - 1)
+            style = buttons[app].get_style_context()
+            for klass, enabled in [
+                ("active", any(w["focused"] for w in windows)),
+                ("minimized", all(w["hidden"] for w in windows)),
+            ]:
+                (style.add_class if enabled else style.remove_class)(klass)
+            indicators[app].queue_draw()
+            buttons[app].set_tooltip_text("\n".join(w["title"] for w in windows))
+        box.show_all()
+        schedule()
+        return False
+
+    def observe():
+        try:
+            # Subscribe first so a window opening during initial enumeration is retained.
+            with sp.Popen(
+                ["swaymsg", "-m", "-r", "-t", "subscribe", '["window","workspace"]'],
+                stdout=sp.PIPE,
+                text=True,
+            ) as events:
+
+                def snapshot():
+                    tree = json.loads(sp.check_output(["swaymsg", "-rt", "get_tree"]))
+                    GLib.idle_add(update, tree)
+
+                snapshot()
+                for line in events.stdout:
+                    event = json.loads(line)
+                    if isinstance(event, dict) and event.get("change") in (
+                        "new",
+                        "close",
+                        "focus",
+                        "move",
+                        "title",
+                        "fullscreen_mode",
+                    ):
+                        snapshot()
+        except (OSError, ValueError, sp.SubprocessError):
+            GLib.idle_add(Gtk.main_quit)
+
+    stamp = palette_file.stat().st_mtime_ns
+    executable_stamp = Path(__file__).stat().st_mtime_ns
+
+    def theme():
+        nonlocal stamp
+        if Path(__file__).stat().st_mtime_ns != executable_stamp:
+            # Restart this process without killing child window actions in its service.
+            os.execv(sys.executable, [sys.executable, __file__])
+        new = palette_file.stat().st_mtime_ns
+        if new != stamp:
+            stamp = new
+            colors()
+            for image, icon in artwork:
+                if image.get_parent() is None:
+                    continue
+                pix = launcher_icon(icon, 42, palette)
+                if pix:
+                    image.set_from_pixbuf(pix)
+            grid.queue_draw()
+            for area in indicators.values():
+                area.queue_draw()
+        return True
+
+    GLib.timeout_add_seconds(1, theme)
+    threading.Thread(target=observe, daemon=True).start()
+    win.connect("destroy", Gtk.main_quit)
+    win.show_all()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

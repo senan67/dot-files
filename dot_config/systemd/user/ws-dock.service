@@ -1,0 +1,10 @@
+[Unit]
+Description=Workstation dock
+PartOf=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Environment=XDG_DATA_HOME=%h/.local/share
+ExecStart=%h/.local/bin/ws-dock
+Restart=on-failure
+RestartSec=3

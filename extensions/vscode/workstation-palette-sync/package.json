@@ -1,0 +1,215 @@
+{
+  "name": "palette-sync",
+  "displayName": "Workstation Palette Sync",
+  "publisher": "workstation-local",
+  "version": "0.0.6",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Themes"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "themes": [
+      {
+        "label": "Workstation: Tokyo Night",
+        "uiTheme": "vs-dark",
+        "path": "./theme-0.json"
+      },
+      {
+        "label": "Workstation: Tokyo Night Storm",
+        "uiTheme": "vs-dark",
+        "path": "./theme-1.json"
+      },
+      {
+        "label": "Workstation: Everforest",
+        "uiTheme": "vs-dark",
+        "path": "./theme-2.json"
+      },
+      {
+        "label": "Workstation: Catppuccin Mocha",
+        "uiTheme": "vs-dark",
+        "path": "./theme-3.json"
+      },
+      {
+        "label": "Workstation: Catppuccin Macchiato",
+        "uiTheme": "vs-dark",
+        "path": "./theme-4.json"
+      },
+      {
+        "label": "Workstation: Gruvbox",
+        "uiTheme": "vs-dark",
+        "path": "./theme-5.json"
+      },
+      {
+        "label": "Workstation: Nord",
+        "uiTheme": "vs-dark",
+        "path": "./theme-6.json"
+      },
+      {
+        "label": "Workstation: Kanagawa",
+        "uiTheme": "vs-dark",
+        "path": "./theme-7.json"
+      },
+      {
+        "label": "Workstation: Rose Pine",
+        "uiTheme": "vs-dark",
+        "path": "./theme-8.json"
+      },
+      {
+        "label": "Workstation: Dracula",
+        "uiTheme": "vs-dark",
+        "path": "./theme-9.json"
+      },
+      {
+        "label": "Workstation: One Dark",
+        "uiTheme": "vs-dark",
+        "path": "./theme-10.json"
+      },
+      {
+        "label": "Workstation: Matte Black",
+        "uiTheme": "vs-dark",
+        "path": "./theme-11.json"
+      },
+      {
+        "label": "Workstation: OLED Black",
+        "uiTheme": "vs-dark",
+        "path": "./theme-12.json"
+      },
+      {
+        "label": "Workstation: Hackerman",
+        "uiTheme": "vs-dark",
+        "path": "./theme-13.json"
+      },
+      {
+        "label": "Workstation: Osaka Jade",
+        "uiTheme": "vs-dark",
+        "path": "./theme-14.json"
+      },
+      {
+        "label": "Workstation: Ristretto",
+        "uiTheme": "vs-dark",
+        "path": "./theme-15.json"
+      },
+      {
+        "label": "Workstation: Vesper",
+        "uiTheme": "vs-dark",
+        "path": "./theme-16.json"
+      },
+      {
+        "label": "Workstation: Solarized Dark",
+        "uiTheme": "vs-dark",
+        "path": "./theme-17.json"
+      },
+      {
+        "label": "Workstation: Flexoki Light",
+        "uiTheme": "vs",
+        "path": "./theme-18.json"
+      },
+      {
+        "label": "Workstation: Catppuccin Latte",
+        "uiTheme": "vs",
+        "path": "./theme-19.json"
+      },
+      {
+        "label": "Workstation: Catppuccin Frappé",
+        "uiTheme": "vs-dark",
+        "path": "./theme-20.json"
+      },
+      {
+        "label": "Workstation: Jade Horse",
+        "uiTheme": "vs-dark",
+        "path": "./theme-21.json"
+      },
+      {
+        "label": "Workstation: Vantablack",
+        "uiTheme": "vs-dark",
+        "path": "./theme-22.json"
+      },
+      {
+        "label": "Workstation: Monokai",
+        "uiTheme": "vs-dark",
+        "path": "./theme-23.json"
+      },
+      {
+        "label": "Workstation: Nightfox",
+        "uiTheme": "vs-dark",
+        "path": "./theme-24.json"
+      },
+      {
+        "label": "Workstation: Ayu Dark",
+        "uiTheme": "vs-dark",
+        "path": "./theme-25.json"
+      },
+      {
+        "label": "Workstation: Synthwave",
+        "uiTheme": "vs-dark",
+        "path": "./theme-26.json"
+      },
+      {
+        "label": "Workstation: GitHub Dark",
+        "uiTheme": "vs-dark",
+        "path": "./theme-27.json"
+      },
+      {
+        "label": "Workstation: Rose Pine Dawn",
+        "uiTheme": "vs",
+        "path": "./theme-28.json"
+      },
+      {
+        "label": "Workstation: Solarized Light",
+        "uiTheme": "vs",
+        "path": "./theme-29.json"
+      },
+      {
+        "label": "Workstation: Gruvbox Light",
+        "uiTheme": "vs",
+        "path": "./theme-30.json"
+      },
+      {
+        "label": "Workstation: Everforest Light",
+        "uiTheme": "vs",
+        "path": "./theme-31.json"
+      },
+      {
+        "label": "Workstation: GitHub Light",
+        "uiTheme": "vs",
+        "path": "./theme-32.json"
+      },
+      {
+        "label": "Workstation: Tokyo Night Day",
+        "uiTheme": "vs",
+        "path": "./theme-33.json"
+      },
+      {
+        "label": "Workstation: Breakwater",
+        "uiTheme": "vs-dark",
+        "path": "./theme-34.json"
+      },
+      {
+        "label": "Workstation: Copper Orbit",
+        "uiTheme": "vs-dark",
+        "path": "./theme-35.json"
+      },
+      {
+        "label": "Workstation: Tea Country",
+        "uiTheme": "vs-dark",
+        "path": "./theme-36.json"
+      },
+      {
+        "label": "Workstation: Contour Paper",
+        "uiTheme": "vs",
+        "path": "./theme-37.json"
+      }
+    ]
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  }
+}

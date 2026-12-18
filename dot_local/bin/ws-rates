@@ -1,0 +1,31 @@
+#!/usr/bin/python3
+import json, os, tempfile, subprocess, time, sys
+from pathlib import Path
+
+cache = Path.home() / ".cache/workstation/rates.json"
+if (
+    cache.exists()
+    and time.time() - cache.stat().st_mtime < 86400
+    and "--force" not in sys.argv
+):
+    sys.exit()
+data = subprocess.check_output(
+    [
+        "curl",
+        "-fsS",
+        "--max-time",
+        "12",
+        "--max-filesize",
+        "200000",
+        "https://api.frankfurter.dev/v2/rates?base=USD",
+    ]
+)
+rows = json.loads(data)
+if len(rows) < 50 or not all(
+    r["base"] == "USD" and r["rate"] > 0 and len(r["date"]) == 10 for r in rows
+):
+    sys.exit(1)
+cache.parent.mkdir(parents=True, exist_ok=True)
+with tempfile.NamedTemporaryFile(dir=cache.parent, delete=False) as tmp:
+    tmp.write(data)
+os.replace(tmp.name, cache)

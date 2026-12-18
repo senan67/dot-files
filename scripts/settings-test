@@ -1,0 +1,135 @@
+#!/usr/bin/python3
+"""Verify connected menu routes, exclusive panels, and scale rollback."""
+
+import os
+from pathlib import Path
+import runpy
+import subprocess as sp
+import sys
+import tempfile
+from unittest.mock import patch
+
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / "dot_config/workstation"))
+import panel
+import pages
+import controls
+import display_settings
+from desktop_keys import clipboard
+
+
+class Checked(Exception):
+    pass
+
+
+center = runpy.run_path(str(root / "dot_local/bin/ws-center"))
+namespace = center["menu"].__globals__
+namespace["cfg"] = root / "dot_config/workstation"
+
+
+def inspect(page, items, **kwargs):
+    book = kwargs["pages"]
+    assert page == "Settings"
+    for title in ("Settings", "Networks", "Display", "Configuration"):
+        for _, _, target in book[title][0]:
+            if isinstance(target, str):
+                assert target in book or target in ("passwords", "edit", "plugins"), (
+                    target
+                )
+    assert callable(book["Bluetooth"]) and callable(book["Profiles"])
+    assert callable(book["Audio outputs"]) and callable(book["Audio inputs"])
+    for label, _, target in book["Workstation"][0]:
+        assert (
+            target not in ("scale", "profiles", "wifi", "bluetooth", "theme")
+            if isinstance(target, str)
+            else True
+        )
+    share = next(row for row in book["Capture & share"][0] if "LocalSend" in row[0])
+    assert "Super+Ctrl+S" in share[0]
+    local = next(
+        row for row in book["Workstation"][0] if row[0].startswith("LocalSend")
+    )
+    assert "Super+Ctrl+S" in local[0]
+    assert "Super+Ctrl+N" in next(
+        row[0] for row in book["Settings"][0] if "Wi-Fi" in row[0]
+    )
+    raise Checked()
+
+
+with (
+    patch.object(panel, "pick", inspect),
+    patch.dict(os.environ, WORKSTATION_TEST_ROOT=str(root)),
+):
+    try:
+        center["menu"]("settings")
+    except Checked:
+        pass
+
+with (
+    tempfile.TemporaryDirectory() as folder,
+    patch.dict(os.environ, XDG_RUNTIME_DIR=folder, WAYLAND_DISPLAY="test"),
+):
+    channel = panel.page_channel("Settings", {"Settings": []})
+    result = sp.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.path.insert(0, sys.argv[1]); import panel; panel.page_channel('Bluetooth', {'Bluetooth': []}); sys.exit(1)",
+            str(root / "dot_config/workstation"),
+        ],
+        timeout=5,
+    )
+    assert result.returncode == 0
+    assert os.read(channel, 4096) == b"Bluetooth\n"
+    os.close(channel)
+    os.close(panel.SESSION_LOCKS.pop(channel))
+
+with (
+    patch.object(
+        sp, "check_output", return_value=b'[{"name":"eDP-1","scale":1,"focused":true}]'
+    ),
+    patch.object(sp, "run") as change,
+    patch.object(panel.GLib, "timeout_add_seconds") as timer,
+):
+    scale = display_settings.ScalePreview()
+    scale.preview(1.5)
+    timer.call_args.args[1]()
+    assert change.call_args.args[0][-1] == "1"  # Unconfirmed scale expires.
+    scale.preview(2)
+    scale.keep()
+    change.reset_mock()
+    scale.revert()
+    timer.call_args.args[1]()
+    change.assert_not_called()  # A confirmed scale survives close and stale timers.
+    scale.preview(1.25)
+    scale.revert()
+    assert change.call_args.args[0][-1] == "1"  # Closing the menu reverts.
+
+assert "shift" in clipboard("copy", {"app_id": "ghostty"})
+assert "shift" not in clipboard("copy", {"app_id": "org.gnome.Nautilus"})
+assert not clipboard("cut", {"app_id": "ghostty"})
+
+sway_config = (root / "dot_config/sway/config").read_text()
+for key in (
+    "bindsym $mod+w kill",
+    "bindsym $mod+q kill",
+    "bindsym $mod+Shift+Left swap container with left",
+    "bindsym $mod+Shift+Right swap container with right",
+    "bindsym $mod+Shift+Up swap container with up",
+    "bindsym $mod+Shift+Down swap container with down",
+    "bindsym $mod+Ctrl+l exec ~/.local/bin/ws lock",
+    "bindsym $mod+Shift+q exec ~/.local/bin/ws-launch --focus org.gnome.Calculator gnome-calculator",
+    "bindsym $mod+Shift+e exec ~/.local/bin/ws-launch --new --web gmail",
+    "bindsym $mod+Shift+Escape exec swaynag -t warning",
+    "bindsym Ctrl+Alt+Tab focus output right",
+    "bindsym --whole-window $mod+button4 workspace prev_on_output",
+):
+    assert key in sway_config, key
+assert any(
+    label.endswith("System information") and action == "about"
+    for label, action in pages.pages["System"]
+)
+assert "about) exec ws-brand about ;;" in (root / "dot_local/bin/ws").read_text()
+print(
+    "Connected settings, shortcut hints, exclusive panels, clipboard and scale rollback passed"
+)

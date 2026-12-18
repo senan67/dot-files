@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Check repeated application launches without opening real windows."""
+
+import json
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+from unittest.mock import Mock, patch
+
+from gi.repository import Gio, GioUnix
+
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / "dot_config/workstation"))
+import window_actions
+
+launcher = runpy.run_path(str(root / "dot_local/bin/ws-launch"))
+main = launcher["main"]
+
+for identity in ("com.microsoft.VSCode", "chromium", "org.gnome.Nautilus"):
+    existing = {"nodes": [{"id": 17, "app_id": identity}]}
+    opened = {"nodes": [*existing["nodes"], {"id": 28, "app_id": identity}]}
+    with (
+        tempfile.TemporaryDirectory() as folder,
+        patch.dict(os.environ, XDG_RUNTIME_DIR=folder),
+        patch.object(
+            subprocess,
+            "check_output",
+            side_effect=[
+                json.dumps(tree).encode() for tree in (existing, existing, opened)
+            ],
+        ),
+        patch.object(subprocess, "Popen", return_value=Mock(poll=lambda: 0)) as start,
+        patch.object(subprocess, "run") as focus,
+        patch("time.sleep"),
+    ):
+        main("--new", identity, "example-app")
+        start.assert_called_once()
+        focus.assert_not_called()
+    with (
+        tempfile.TemporaryDirectory() as folder,
+        patch.dict(os.environ, XDG_RUNTIME_DIR=folder),
+        patch.object(
+            subprocess, "check_output", return_value=json.dumps(existing).encode()
+        ),
+        patch.object(subprocess, "Popen") as start,
+        patch.object(subprocess, "run") as focus,
+    ):
+        main("--focus", identity, "example-app")
+        start.assert_not_called()
+        assert focus.call_args.args[0] == ["swaymsg", "[con_id=17] focus"]
+
+# Launching an unflagged settings app focuses its existing window.
+with (
+    tempfile.TemporaryDirectory() as folder,
+    patch.dict(os.environ, XDG_RUNTIME_DIR=folder),
+    patch.object(
+        subprocess, "check_output", return_value=json.dumps(existing).encode()
+    ),
+    patch.object(subprocess, "Popen") as start,
+    patch.object(subprocess, "run") as focus,
+):
+    main(identity, "example-app")
+    start.assert_not_called()
+    assert focus.call_args.args[0] == ["swaymsg", "[con_id=17] focus"]
+
+# A slow launch must never fall back to a different workspace's existing window.
+with (
+    tempfile.TemporaryDirectory() as folder,
+    patch.dict(os.environ, XDG_RUNTIME_DIR=folder),
+    patch.object(
+        subprocess, "check_output", return_value=json.dumps(existing).encode()
+    ),
+    patch.object(subprocess, "Popen", return_value=Mock(poll=lambda: 0)) as start,
+    patch.object(subprocess, "run") as focus,
+    patch("time.sleep"),
+):
+    try:
+        main("--new", identity, "example-app")
+    except RuntimeError as error:
+        assert "did not create another window" in str(error)
+    else:
+        raise AssertionError("An old window was treated as a newly created window")
+    start.assert_called_once()
+    focus.assert_not_called()
+
+
+# A browser can create a window on the workspace of its existing process. Move
+# only the new container to workspace 5; leave the old one where it was.
+def workspace_tree(created=False, switched=False):
+    return {
+        "nodes": [
+            {
+                "type": "workspace",
+                "name": "1",
+                "nodes": [
+                    {"id": 17, "app_id": "chromium"},
+                    *([{"id": 28, "app_id": "chromium"}] if created else []),
+                ],
+            },
+            {"type": "workspace", "name": "5", "focused": not switched, "nodes": []},
+            {"type": "workspace", "name": "6", "focused": switched, "nodes": []},
+        ]
+    }
+
+
+for switched in (False, True):
+    with (
+        tempfile.TemporaryDirectory() as folder,
+        patch.dict(os.environ, XDG_RUNTIME_DIR=folder),
+        patch.object(
+            subprocess,
+            "check_output",
+            side_effect=[
+                json.dumps(tree).encode()
+                for tree in (workspace_tree(), workspace_tree(True, switched))
+            ],
+        ),
+        patch.object(subprocess, "Popen", return_value=Mock(poll=lambda: 0)),
+        patch.object(subprocess, "run") as action,
+        patch("time.sleep"),
+    ):
+        main("--new", "chromium", "chromium")
+        command = action.call_args.args[0][1]
+        assert command.startswith('[con_id=28] move container to workspace "5"')
+        assert ("; [con_id=28] focus" in command) == (not switched)
+        assert "con_id=17" not in command
+
+for command in ("code", "firefox", "chromium", "/usr/share/code/code"):
+    assert "--new-window" in launcher["new_command"]([command])
+
+# Resolve every visible desktop entry without starting applications.
+apps = [app for app in Gio.AppInfo.get_all() if app.should_show() and app.get_id()]
+for app in apps:
+    command = launcher["desktop_command"](app.get_id())
+    executable = (app.get_executable() or "").strip('"')
+    if Path(executable).name in launcher["NEW_WINDOW_APPS"]:
+        assert command == [executable, "--new-window"], (app.get_id(), command)
+    elif Path(executable).name == "ghostty":
+        assert command == [executable, "--gtk-single-instance=false"]
+    else:
+        assert command == ["gtk-launch", app.get_id()]
+print(
+    f"Repeated launches, workspace placement and launch commands for {len(apps)} apps passed"
+)

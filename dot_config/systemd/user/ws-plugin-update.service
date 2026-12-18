@@ -1,0 +1,10 @@
+[Unit]
+Description=Update installed Workstation plugins
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/ws-plugin update-all
+Environment=PATH=%h/.local/bin:%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin
+TimeoutStartSec=30min

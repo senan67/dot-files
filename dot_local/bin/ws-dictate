@@ -1,0 +1,176 @@
+#!/usr/bin/python3
+"""Offline, bounded dictation with explicit review and a focus guard."""
+
+import re, os, signal, subprocess as sp, tempfile, time, json, sys
+from pathlib import Path
+
+
+def message(text):
+    if sp.run(
+        ["swayosd-client", "--custom-message", text], stderr=sp.DEVNULL
+    ).returncode:
+        sp.Popen([Path.home() / ".local/bin/ws-osd", text])
+
+
+def focus():
+    def walk(n):
+        if n.get("focused"):
+            app = (n.get("app_id") or "").lower()
+            return n["id"], app
+        for child in n.get("nodes", []) + n.get("floating_nodes", []):
+            value = walk(child)
+            if value:
+                return value
+
+    return walk(json.loads(sp.check_output(["swaymsg", "-t", "get_tree"])))
+
+
+stop = False
+
+
+def finish(*_):
+    global stop
+    stop = True
+
+
+signal.signal(signal.SIGUSR1, finish)
+signal.signal(signal.SIGTERM, finish)
+model = Path.home() / ".local/share/workstation/speech/ggml-base.en.bin"
+if not model.exists():
+    sys.exit(message("Install the local speech model first"))
+info = sp.check_output(["wpctl", "inspect", "@DEFAULT_AUDIO_SOURCE@"], text=True)
+if re.search(r'node.name = ".*\.monitor"|media.class = "Audio/Sink"', info):
+    sys.exit(message("Select a microphone instead of a playback monitor"))
+source = re.search(r"id (\d+),", info)[1]
+serial = re.search(r'object.serial = "(\d+)"', info)[1]
+muted = b"MUTED" in sp.check_output(["wpctl", "get-volume", source])
+target = focus()
+if not target:
+    sys.exit(message("Focus a text field first"))
+with tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"]) as folder:
+    wav = Path(folder) / "speech.wav"
+    rec = None
+    sink = None
+    output = sp.run(
+        ["wpctl", "inspect", "@DEFAULT_AUDIO_SINK@"], capture_output=True, text=True
+    )
+    device = re.search(r"id (\d+),", output.stdout)
+    identity = re.search(r'object.serial = "(\d+)"', output.stdout)
+    try:
+        if device and identity:
+            volume = sp.run(["wpctl", "get-volume", device[1]], capture_output=True)
+            if volume.returncode == 0 and b"MUTED" not in volume.stdout:
+                if sp.run(["wpctl", "set-mute", device[1], "1"]).returncode == 0:
+                    sink = device[1]
+        if muted:
+            sp.run(["wpctl", "set-mute", source, "0"], check=True)
+        rec = sp.Popen(
+            [
+                "pw-record",
+                "--target",
+                serial,
+                "--rate",
+                "16000",
+                "--channels",
+                "1",
+                "--format",
+                "s16",
+                wav,
+            ]
+        )
+        message("Speech to text • listening • Super Ctrl D to finish")
+        end = time.monotonic() + 60
+        while not stop and time.monotonic() < end and rec.poll() is None:
+            time.sleep(0.1)
+    finally:
+        if rec and rec.poll() is None:
+            rec.send_signal(signal.SIGINT)
+        if sink:
+            out = sp.run(["wpctl", "inspect", sink], capture_output=True, text=True)
+            if identity[0] in out.stdout:
+                sp.run(["wpctl", "set-mute", sink, "0"])
+        if muted:
+            current = sp.run(
+                ["wpctl", "inspect", source], capture_output=True, text=True
+            )
+            if f'object.serial = "{serial}"' in current.stdout:
+                sp.run(["wpctl", "set-mute", source, "1"], check=True)
+        if rec:
+            rec.wait(timeout=4)
+    if not wav.exists() or wav.stat().st_size < 12000:
+        sys.exit(message("No recording"))
+    message("Transcribing locally")
+    result = sp.check_output(
+        ["whisper-cli", "-m", model, "-f", wav, "-nt", "-np", "-t", "4"],
+        text=True,
+        timeout=90,
+    )
+    text = " ".join("".join(c if c.isprintable() else " " for c in result).split())
+    text = re.sub(
+        r"(?i)[\[(]\s*(?:music|playing music|music playing|background music|applause|silence|blank_audio)\s*[\])]",
+        "",
+        text,
+    ).strip(" ♪♫")
+    if not text:
+        sys.exit(message("No speech detected"))
+    sys.path.insert(0, str(Path.home() / ".config/workstation"))
+    from panel import pick
+
+    choice = pick(
+        "Speech to text", [("Paste • " + text, ""), ("Copy only", ""), ("Discard", "")]
+    )
+    if choice not in (0, 1):
+        sys.exit()
+    import gi
+
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk
+
+    display = Gdk.Display.get_default()
+    if display:
+        display.sync()
+    # Keep the clipboard alive after ws-dictation.service exits. Only the
+    # accepted transcript goes to wl-copy, via stdin rather than argv.
+    payload = Path(folder) / "accepted"
+    payload.write_text(text)
+    owner = sp.run(
+        [
+            "systemd-run",
+            "--user",
+            "--collect",
+            "--quiet",
+            "--service-type=exec",
+            "--property=StandardInput=file:" + str(payload),
+            "wl-copy",
+            "--foreground",
+        ]
+    )
+    if owner.returncode:
+        sys.exit(message("Could not start clipboard"))
+    for _ in range(25):
+        time.sleep(0.04)
+        current = sp.run(["wl-paste", "--no-newline"], capture_output=True, timeout=2)
+        if current.returncode == 0 and current.stdout == text.encode():
+            break
+    else:
+        sys.exit(message("Could not verify clipboard • paste cancelled"))
+    if choice == 1:
+        sys.exit(message("Transcript copied"))
+    time.sleep(0.25)
+    if focus() != target:
+        sys.exit(message("Focus changed • transcript copied"))
+    app = target[1]
+    terminal = (
+        "ghostty" in app
+        or app.startswith("org.workstation.")
+        or app in ("codex", "foot", "kitty", "alacritty")
+    )
+    keys = ["-M", "ctrl"]
+    if terminal:
+        keys += ["-M", "shift"]
+    keys += ["-k", "v"]
+    if terminal:
+        keys += ["-m", "shift"]
+    keys += ["-m", "ctrl"]
+    if sp.run(["wtype", *keys]).returncode:
+        message("Transcript copied • paste manually")

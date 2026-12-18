@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="290" viewBox="0 0 1000 290" role="img" aria-labelledby="title description">
+  <title id="title">How the Workstation desktop fits together</title>
+  <desc id="description">Sway handles windows and keys. The ws command opens desktop tools. Workstation settings live in dot_config, and helper commands live in dot_local/bin.</desc>
+  <rect width="1000" height="290" rx="18" fill="#2d353b"/>
+  <g font-family="sans-serif" fill="#d3c6aa">
+    <text x="44" y="52" font-size="24" font-weight="700">One small path through the code</text>
+    <text x="44" y="84" font-size="15" fill="#a7c080">Press a key → open a tool → find its settings</text>
+  </g>
+  <g font-family="sans-serif" text-anchor="middle">
+    <g>
+      <rect x="40" y="120" width="195" height="112" rx="12" fill="#343f44" stroke="#a7c080" stroke-width="2"/>
+      <text x="137" y="158" fill="#a7c080" font-size="18" font-weight="700">Sway</text>
+      <text x="137" y="188" fill="#d3c6aa" font-size="14">windows + keys</text>
+      <text x="137" y="210" fill="#a19a89" font-size="12">dot_config/sway/config</text>
+    </g>
+    <g>
+      <rect x="280" y="120" width="195" height="112" rx="12" fill="#343f44" stroke="#e69875" stroke-width="2"/>
+      <text x="377" y="158" fill="#e69875" font-size="18" font-weight="700">ws</text>
+      <text x="377" y="188" fill="#d3c6aa" font-size="14">opens desktop tools</text>
+      <text x="377" y="210" fill="#a19a89" font-size="12">dot_local/bin/</text>
+    </g>
+    <g>
+      <rect x="520" y="120" width="195" height="112" rx="12" fill="#343f44" stroke="#83c092" stroke-width="2"/>
+      <text x="617" y="158" fill="#83c092" font-size="18" font-weight="700">Workstation menu</text>
+      <text x="617" y="188" fill="#d3c6aa" font-size="14">apps + settings</text>
+      <text x="617" y="210" fill="#a19a89" font-size="12">pages.py + panel.py</text>
+    </g>
+    <g>
+      <rect x="760" y="120" width="195" height="112" rx="12" fill="#343f44" stroke="#d699b6" stroke-width="2"/>
+      <text x="857" y="158" fill="#d699b6" font-size="18" font-weight="700">Checks</text>
+      <text x="857" y="188" fill="#d3c6aa" font-size="14">find mistakes early</text>
+      <text x="857" y="210" fill="#a19a89" font-size="12">scripts/check</text>
+    </g>
+  </g>
+  <g stroke="#a19a89" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M242 176h31m-9-9 9 9-9 9"/>
+    <path d="M482 176h31m-9-9 9 9-9 9"/>
+    <path d="M722 176h31m-9-9 9 9-9 9"/>
+  </g>
+</svg>

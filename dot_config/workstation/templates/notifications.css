@@ -1,0 +1,136 @@
+@import url("file:///etc/xdg/swaync/style.css");
+:root {
+  --cc-bg: $bg;
+  --noti-bg: $rgb;
+  --noti-bg-alpha: 1;
+  --noti-bg-darker: $bg;
+  --noti-border-color: $accent;
+  --noti-bg-hover: $selection;
+  --noti-bg-focus: $selection;
+  --text-color: $fg;
+  --text-color-disabled: $muted;
+  --bg-selected: $accent;
+  --border-radius: 0px;
+  --notification-shadow: none;
+  --font-size-summary: 13pt;
+  --font-size-body: 13pt;
+  --notification-icon-size: 38px;
+}
+* {
+  border-radius: 0;
+  font-family: "JetBrainsMono Nerd Font", monospace;
+  font-size: 13pt;
+}
+.control-center {
+  padding: 12px;
+  border: 2px solid $accent;
+  border-radius: 0;
+  background: $bg;
+}
+.widget-title,
+.widget-dnd {
+  margin: 4px 6px 7px;
+}
+.widget-title > label {
+  color: $fg;
+  font-size: 13pt;
+  font-weight: bold;
+  letter-spacing: 1px;
+}
+.widget-title > button {
+  color: $accent;
+  background: transparent;
+  padding: 6px 10px;
+}
+.widget-dnd label {
+  color: $muted;
+  font-size: 13pt;
+}
+.widget-dnd switch:checked {
+  background: $accent;
+}
+.notification,
+.notification-row,
+.notification-background,
+.notification-default-action {
+  box-shadow: none;
+}
+.control-center .notification-row .notification-background .notification {
+  background: $surface;
+  border: none;
+  border-left: 3px solid $accent;
+  margin: 3px 0;
+}
+.control-center
+  .notification-row
+  .notification-background
+  .notification.critical {
+  border-left-color: $secondary;
+}
+.notification-row
+  .notification-background
+  .notification
+  .notification-default-action
+  .notification-content
+  .text-box
+  .time {
+  font-size: 13pt;
+  color: $muted;
+  font-weight: normal;
+  margin-left: 12px;
+  margin-right: 24px;
+}
+.widget-buttons-grid flowboxchild > button {
+  background: $surface;
+  color: $fg;
+  padding: 10px 4px;
+}
+.widget-title > button:hover,
+.widget-buttons-grid flowboxchild > button:hover {
+  background: $selection;
+}
+.widget-buttons-grid flowboxchild > button.toggle:checked {
+  background: $accent;
+  color: $bg;
+}
+
+.control-center .control-center-list .notification-row,
+.control-center .control-center-list .notification-row:focus,
+.control-center .control-center-list .notification-row:hover {
+  background: transparent;
+}
+.control-center .notification-row .notification-background {
+  padding: 4px 6px;
+}
+.control-center .control-center-list .notification,
+.notification-row
+  .notification-background
+  .notification
+  .notification-default-action
+  .notification-content
+  .image,
+.notification-row .close-button,
+.close-button,
+.widget-dnd switch,
+.widget-dnd switch slider,
+.widget-title > button,
+.widget-buttons-grid flowboxchild > button {
+  border-radius: 0;
+  box-shadow: none;
+}
+.notification-row
+  .notification-background
+  .notification
+  .notification-default-action
+  .notification-content {
+  padding: 9px 12px;
+}
+.notification-row
+  .notification-background
+  .notification
+  .notification-default-action
+  .notification-content
+  .text-box
+  .body {
+  margin-top: 4px;
+}

@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Format source files, or check their formatting with --check."""
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[1]
+MASON = Path.home() / ".local/share/nvim/mason/bin"
+
+
+def tool(name):
+    executable = shutil.which(name)
+    if executable:
+        return executable
+    candidate = MASON / name
+    if candidate.is_file() and os.access(candidate, os.X_OK):
+        return str(candidate)
+    raise SystemExit(f"Install {name} to format this repository.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--check", action="store_true", help="Report formatting changes"
+    )
+    args = parser.parse_args()
+    groups = {"python": [], "shell": [], "prettier": []}
+    for path in sorted(ROOT.rglob("*")):
+        relative = path.relative_to(ROOT)
+        if not path.is_file() or path.is_symlink():
+            continue
+        if any(
+            part in {".git", "__pycache__", ".ruff_cache", "node_modules"}
+            for part in relative.parts
+        ):
+            continue
+        if path.suffix in {".py", ".sh"} or path.parent in {
+            ROOT / "scripts",
+            ROOT / "dot_local/bin",
+        }:
+            first = path.read_text().splitlines()[0] if path.stat().st_size else ""
+            if path.suffix == ".py" or (first.startswith("#!") and "python" in first):
+                groups["python"].append(str(relative))
+            elif path.suffix == ".sh" or (
+                first.startswith("#!")
+                and first.split()[-1].rsplit("/", 1)[-1] in {"bash", "sh"}
+            ):
+                groups["shell"].append(str(relative))
+        if path.suffix in {".json", ".jsonc", ".js", ".css", ".md", ".yaml", ".yml"}:
+            groups["prettier"].append(str(relative))
+
+    commands = [
+        [
+            tool("ruff"),
+            "format",
+            *(["--check"] if args.check else []),
+            *groups["python"],
+        ],
+        [
+            tool("shfmt"),
+            "-d" if args.check else "-w",
+            "-i",
+            "2",
+            "-ci",
+            *groups["shell"],
+        ],
+        [tool("prettier"), "--check" if args.check else "--write", *groups["prettier"]],
+    ]
+    failed = False
+    for command in commands:
+        failed |= subprocess.run(command, cwd=ROOT).returncode != 0
+    raise SystemExit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

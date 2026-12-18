@@ -1,0 +1,160 @@
+#!/usr/bin/python3
+"""Verify dock grouping and minimize/focus/restore decisions without a compositor."""
+
+import runpy, sys, tempfile, os
+from pathlib import Path
+from unittest.mock import patch
+
+root = Path(__file__).resolve().parents[1]
+dock = runpy.run_path(str(root / "dot_local/bin/ws-dock"))
+mini = runpy.run_path(str(root / "dot_local/bin/ws-minimize"))
+box = dict(x=0, y=36, width=900, height=800)
+node = dict(
+    id=77, app_id="ghostty", focused=True, rect=box, marks=[], scratchpad_state="none"
+)
+output = dict(
+    id=3,
+    type="output",
+    name="eDP-1",
+    rect=dict(x=0, y=0, width=1920, height=1080),
+    nodes=[node],
+)
+tree = dict(type="root", nodes=[output])
+grouped = dock["groups"](tree)
+assert dock["target"](grouped["ghostty"], None)["id"] == 77
+for hidden, focused, expected in [
+    (False, True, "minimize"),
+    (False, False, "focus"),
+    (True, False, "restore"),
+]:
+    node["focused"] = focused
+    fixture = dict(tree)
+    if hidden:
+        fixture = {
+            "nodes": [
+                dict(type="workspace", name="__i3_scratch", floating_nodes=[node])
+            ]
+        }
+    calls = []
+
+    def sway(*args):
+        if args == ("-t", "get_tree"):
+            return fixture
+        calls.append(args[0])
+        return []
+
+    def animate(rect, out, hide, wid, **kwargs):
+        hide()
+
+    with (
+        tempfile.TemporaryDirectory() as folder,
+        patch.dict(os.environ, XDG_RUNTIME_DIR=folder),
+        patch.object(sys, "argv", ["ws-minimize", "toggle", "77"]),
+        patch.dict(
+            mini["main"].__globals__,
+            sway=sway,
+            animate=animate,
+            restore=lambda t, w: calls.append("restore"),
+        ),
+    ):
+        mini["main"]()
+    if expected == "minimize":
+        assert "move scratchpad" in calls[-1]
+    elif expected == "focus":
+        assert calls == ["[con_id=77] focus"]
+    else:
+        assert calls == ["restore"]
+print("Dock groups, minimize, focus and restore passed")
+
+# A browser on workspace 1 must not intercept a dock click from empty workspace 5.
+for app in (
+    "chromium",
+    "com.microsoft.VSCode",
+    "org.gnome.Nautilus",
+    "ghostty",
+):
+    remote = dict(id=7, app_id=app, focused=False)
+    fixture = {
+        "nodes": [
+            dict(type="workspace", name="1", nodes=[remote]),
+            dict(type="workspace", name="5", focused=True, nodes=[]),
+        ]
+    }
+    windows = dock["groups"](fixture)[app]
+    assert windows[0]["workspace"] == "1"
+    assert dock["click_action"](windows, "5")[0] == "new"
+    assert dock["click_action"](windows, "1")[0] == "toggle"
+    local = dict(windows[0], id=8, workspace="5")
+    action, chosen = dock["click_action"]([*windows, local], "5")
+    assert action == "toggle" and chosen == [local]
+    assert (
+        dock["click_action"]([*windows, local, dict(local, id=9)], "5")[0] == "choose"
+    )
+    hidden = dict(local, id=10, hidden=True, workspace="__i3_scratch")
+    assert dock["click_action"]([*windows, hidden], "5") == ("toggle", [hidden])
+print("Workspace-local launch, focus, picker and minimized restore decisions passed")
+
+# Differing terminal class names represent one running application.
+fixture = {
+    "nodes": [
+        dict(node, app_id="com.mitchellh.ghostty"),
+        dict(node, id=78, app_id="org.workstation.About"),
+        dict(node, id=79, app_id="org.workstation.Cliamp"),
+    ]
+}
+terminal = dock["groups"](fixture)
+assert list(terminal) == ["ghostty"] and len(terminal["ghostty"]) == 3
+# Genie resolves the specific window's app-icon coordinates.
+import json
+
+with (
+    tempfile.TemporaryDirectory() as folder,
+    patch.dict(os.environ, XDG_RUNTIME_DIR=folder, SWAYSOCK="/tmp/test-sway"),
+):
+    Path(folder, "ws-dock-targets.json").write_text(
+        json.dumps(
+            dict(
+                socket="/tmp/test-sway",
+                pid=os.getpid(),
+                targets={"77": dict(x=1520, y=1030)},
+            )
+        )
+    )
+    assert mini["dock_target"](77, output) == (1520, 1030)
+    assert mini["dock_target"](99, output) is None
+print("Terminal grouping and per-window Genie target passed")
+# The group action restores hidden windows and brings each member to this workspace.
+fixture = {
+    "nodes": [
+        dict(node, id=77),
+        dict(type="workspace", name="__i3_scratch", floating_nodes=[dict(node, id=78)]),
+    ]
+}
+calls = []
+
+
+def ipc(*args):
+    if args == ("-t", "get_workspaces"):
+        return [dict(name="3", focused=True)]
+    if args == ("-t", "get_tree"):
+        return fixture
+    calls.append(args[0])
+    return []
+
+
+with (
+    tempfile.TemporaryDirectory() as folder,
+    patch.dict(os.environ, XDG_RUNTIME_DIR=folder),
+    patch.object(sys, "argv", ["ws-minimize", "show-all", "77", "78"]),
+    patch.dict(
+        mini["main"].__globals__,
+        sway=ipc,
+        restore=lambda tree, wid: calls.append(("restore", wid)),
+    ),
+):
+    mini["main"]()
+assert ("restore", 78) in calls
+assert '[con_id=77] fullscreen disable, move container to workspace "3"' in calls
+assert '[con_id=78] fullscreen disable, move container to workspace "3"' in calls
+assert calls[-1] == "[con_id=78] focus"
+print("Show-all restores both windows to the selected workspace")

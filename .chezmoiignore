@@ -1,0 +1,15 @@
+README.md
+LICENSE
+scripts
+extensions
+packages.*
+.github
+.gitignore
+**/__pycache__
+**/*.pyc
+.editorconfig
+.prettierrc.json
+pyproject.toml
+install.sh
+.ruff_cache
+.local/bin/__pycache__

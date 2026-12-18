@@ -1,0 +1,44 @@
+#!/usr/bin/python3
+"""Check Waybar templates, local actions and status glyph spacing offline."""
+
+import gi, json, shlex, shutil, sys
+from pathlib import Path
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("PangoCairo", "1.0")
+from gi.repository import Gtk, Pango, PangoCairo
+
+cfg = Path(__file__).resolve().parents[1] / "dot_config"
+sys.path.insert(0, str(cfg / "workstation"))
+from bar_theme import render
+
+bar = json.loads((cfg / "waybar/config.jsonc").read_text())
+template = (cfg / "workstation/templates/waybar.css").read_text()
+palettes = json.loads((cfg / "workstation/palettes.json").read_text())
+for palette in palettes.values():
+    Gtk.CssProvider().load_from_data(render(template, palette).encode())
+face = template.split('font-family: "')[1].split('"')[0]
+layout = Pango.Layout.new(PangoCairo.FontMap.get_default().create_context())
+layout.set_font_description(Pango.FontDescription.from_string(face + " 13"))
+for glyph in "󰃠":
+    layout.set_text(glyph, -1)
+    ink, box = layout.get_pixel_extents()
+    assert not layout.get_unknown_glyphs_count()
+    assert ink.x >= -2 and ink.x + ink.width <= box.width + 2, (
+        glyph,
+        ink.width,
+        box.width,
+    )
+count = 0
+for module in bar["modules-right"] + bar["group/metrics"]["modules"]:
+    for event, action in bar[module].items():
+        if not event.startswith("on-"):
+            continue
+        program = shlex.split(action)[0]
+        if program.startswith("~/.local/bin/"):
+            assert (cfg.parent / "dot_local/bin" / Path(program).name).is_file()
+        else:
+            assert shutil.which(program), program
+        count += 1
+assert bar["group/metrics"]["drawer"]["click-to-reveal"]
+print(len(palettes), "themes, 8 glyphs and", count, "action targets checked")

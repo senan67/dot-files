@@ -1,0 +1,226 @@
+#!/usr/bin/python3
+"""Freeze the workspace, then drag a region or click a visible window."""
+
+import datetime, fcntl, html, io, json, os, re, shutil, subprocess as sp, sys
+from pathlib import Path
+from PIL import Image
+
+home = Path.home()
+os.environ["PATH"] = str(home / ".local/bin") + ":" + os.environ["PATH"]
+directory = home / "Pictures/Screenshots"
+
+
+def reload_notifications():
+    config = home / ".config/swaync/config.json"
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR", "/run/user/" + str(os.getuid())))
+    stamp = runtime / "ws-notifications-loaded"
+    try:
+        if config.stat().st_mtime_ns <= (stamp.stat().st_mtime_ns if stamp.exists() else 0):
+            return
+        result = sp.run(
+            ["swaync-client", "--reload-config"],
+            timeout=2,
+            check=False,
+            stdout=sp.DEVNULL,
+            stderr=sp.DEVNULL,
+        )
+        if result.returncode == 0:
+            stamp.touch()
+    except (OSError, sp.TimeoutExpired):
+        pass
+
+
+def rect(node):
+    return tuple(node["rect"][k] for k in ("x", "y", "width", "height"))
+
+
+def geometry(box):
+    x, y, w, h = box
+    return f"{x},{y} {w}x{h}"
+
+
+def clients(node):
+    if node.get("type") == "workspace" and node.get("name") == "__i3_scratch":
+        return
+    for key in ("floating_nodes", "nodes"):
+        for child in reversed(node.get(key, [])):
+            yield from clients(child)
+    if node.get("visible") and (node.get("app_id") or node.get("window")):
+        box = rect(node)
+        if min(box[2:]) > 0:
+            yield box
+
+
+def crop_box(bounds, dimensions, selection):
+    left, top, width, height = bounds
+    x, y, w, h = selection
+    a, b = dimensions
+
+    def px(x):
+        return max(0, min(a, round((x - left) * a / width)))
+
+    def py(y):
+        return max(0, min(b, round((y - top) * b / height)))
+
+    return px(x), py(y), px(x + w), py(y + h)
+
+
+def select(mode):
+    outputs = json.loads(sp.check_output(["swaymsg", "-rt", "get_outputs"]))
+    monitors = [rect(o) for o in outputs if o.get("active")]
+    left = min(b[0] for b in monitors)
+    top = min(b[1] for b in monitors)
+    bounds = (
+        left,
+        top,
+        max(x + w for x, y, w, h in monitors) - left,
+        max(y + h for x, y, w, h in monitors) - top,
+    )
+    tree = json.loads(sp.check_output(["swaymsg", "-rt", "get_tree"]))
+    targets = list(clients(tree)) + monitors
+    accent = json.loads((home / ".config/workstation/active.json").read_text())[
+        "accent"
+    ]
+    params = [
+        "slurp",
+        "-d",
+        "-x",
+        "-w",
+        "2",
+        "-c",
+        accent,
+        "-b",
+        "#080b115c",
+        "-B",
+        "#00000000",
+        "-s",
+        "#00000000",
+    ]
+    result = sp.run(
+        params,
+        input="".join(geometry(b) + "\n" for b in targets),
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode:
+        if result.stderr and result.stderr.strip() != "selection cancelled":
+            raise RuntimeError(result.stderr.strip())
+        return
+    match = re.fullmatch(r"(-?\d+),(-?\d+) (\d+)x(\d+)", result.stdout.strip())
+    if not match:
+        return
+    box = tuple(map(int, match.groups()))
+    x, y, w, h = box
+    if w * h < 20:
+        box = next(
+            (b for b in targets if b[0] <= x < b[0] + b[2] and b[1] <= y < b[1] + b[3]),
+            None,
+        )
+        if not box:
+            return
+    raw = sp.check_output(["grim", "-t", "ppm", "-"])
+    image = Image.open(io.BytesIO(raw))
+    image.load()
+    del raw
+    cropped = image.crop(crop_box(bounds, image.size, box))
+    if min(cropped.size) == 0:
+        return
+    data = io.BytesIO()
+    cropped.save(data, "PNG", compress_level=2)
+    return data.getvalue()
+
+
+def edit(path):
+    if not path or not path.exists():
+        sp.run(["notify-send", "No saved screenshot yet"])
+        return
+    if shutil.which("satty"):
+        os.execlp(
+            "satty", "satty", "--filename", str(path), "--output-filename", str(path)
+        )
+    if shutil.which("swappy"):
+        os.execlp("swappy", "swappy", "-f", str(path), "-o", str(path))
+    editor = "pinta" if Path("/usr/bin/pinta").exists() else "loupe"
+    os.execlp(editor, editor, str(path))
+
+
+def main(mode):
+    os.umask(0o077)
+    if mode == "open-notification":
+        name = re.search(r"Screenshot-[\w-]+\.png", os.environ.get("SWAYNC_BODY", ""))
+        if name:
+            path = directory / name.group(0)
+            if path.is_file():
+                os.execlp("loupe", "loupe", str(path))
+        if directory.is_dir():
+            os.execlp("nautilus", "nautilus", "--new-window", str(directory))
+        return
+    if mode == "notify":
+        reload_notifications()
+        path = Path(sys.argv[2])
+        detail = sys.argv[3]
+        body = (
+            f'{html.escape(detail)} · '
+            f'<a href="{html.escape(directory.as_uri(), quote=True)}">Open screenshots folder</a> · '
+            f"{html.escape(path.name)}"
+        )
+        sp.run(
+            [
+                "notify-send",
+                "--app-name=Workstation Screenshot",
+                "--action=default=Open image",
+                "Screenshot",
+                body,
+            ],
+        )
+        return
+    if mode == "folder":
+        directory.mkdir(parents=True, exist_ok=True)
+        os.execlp("nautilus", "nautilus", "--new-window", str(directory))
+    if mode not in ("edit", "smart", "save", "copy", "full-save", "full-copy"):
+        raise ValueError("Unknown screenshot action: " + mode)
+    if mode == "edit":
+        return edit(
+            max(
+                directory.glob("Screenshot-*.png"),
+                key=lambda p: p.stat().st_mtime,
+                default=None,
+            )
+        )
+    with open(Path(os.environ["XDG_RUNTIME_DIR"]) / "ws-shot.lock", "w") as guard:
+        try:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        data = (
+            sp.check_output(["grim", "-"]) if mode.startswith("full-") else select(mode)
+        )
+        if not data:
+            return
+        path = None
+        if mode in ("smart", "save", "full-save"):
+            directory.mkdir(parents=True, exist_ok=True)
+            path = directory / datetime.datetime.now().strftime(
+                "Screenshot-%Y-%m-%d_%H-%M-%S-%f.png"
+            )
+            with path.open("xb") as f:
+                f.write(data)
+        if mode in ("smart", "copy", "full-copy"):
+            sp.run(["wl-copy", "--type", "image/png"], input=data, check=True)
+    if path:
+        del data
+        title = "Screenshot"
+        detail = "Saved and copied" if mode == "smart" else "Saved to Pictures/Screenshots"
+        sp.Popen(
+            [sys.executable, __file__, "notify", str(path), detail],
+            stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL,
+            start_new_session=True,
+        )
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1] if len(sys.argv) > 1 else "smart")
+    except (OSError, ValueError, RuntimeError, sp.CalledProcessError) as error:
+        sp.run(["notify-send", "Screenshot failed", str(error)])
+        raise SystemExit(1)

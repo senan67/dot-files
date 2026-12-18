@@ -1,0 +1,36 @@
+#!/usr/bin/python3
+import sys, json, subprocess as sp
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+tools = json.loads((root / "dot_config/workstation/profiles.json").read_text())
+groups = {
+    "minimal": "sway swaylock swayidle swaybg waybar fuzzel zsh tmux python3 python3-gi python3-pil jq git desktop-file-utils fontconfig",
+    "daily": " ".join(
+        line.split("#", 1)[0].strip()
+        for line in (root / "packages.apt").read_text().splitlines()
+    ),
+    "developer": "git git-delta gh neovim fzf zoxide eza bat fd-find ripgrep just direnv shellcheck shfmt bats python3-venv python3-pytest pre-commit",
+    "devops": "ansible jq gh curl git",
+    "kubernetes": "jq curl",
+    "docker": "jq curl",
+    "sre": "btop strace lsof mtr-tiny dnsutils curl httpie postgresql-client redis-tools restic rclone rsync openssh-client mosh",
+    "cybersecurity": "age shellcheck openssl",
+    "ai": "python3-venv python3-pip jq curl",
+    "server": "git tmux zsh fzf ripgrep btop curl openssh-client rsync jq",
+}
+groups["full"] = " ".join(groups.values())
+if len(sys.argv) < 2 or sys.argv[1] not in groups:
+    sys.exit("Profiles: " + ", ".join(groups))
+key = sys.argv[1]
+print("Tool inventory:", ", ".join(tools[key]), flush=True)
+cmd = [
+    "apt-get",
+    "--no-upgrade",
+    "--no-remove",
+    "install",
+    *sorted(set(groups[key].split())),
+]
+sp.run(cmd[:1] + ["-s"] + cmd[1:], check=True)
+if sys.argv[2:] == ["--apply"]:
+    sp.run(["sudo", *cmd], check=True)
