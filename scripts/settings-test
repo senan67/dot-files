@@ -119,7 +119,7 @@ for key in (
     "bindsym $mod+Shift+Down swap container with down",
     "bindsym $mod+Ctrl+l exec ~/.local/bin/ws lock",
     "bindsym $mod+Shift+q exec ~/.local/bin/ws-launch --focus org.gnome.Calculator gnome-calculator",
-    "bindsym $mod+Shift+e exec ~/.local/bin/ws-launch --new --web gmail",
+    "bindsym $mod+Alt+space exec ~/.local/bin/ws apps",
     "bindsym $mod+Shift+Escape exec swaynag -t warning",
     "bindsym Ctrl+Alt+Tab focus output right",
     "bindsym --whole-window $mod+button4 workspace prev_on_output",
