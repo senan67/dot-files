@@ -132,6 +132,7 @@ exec waybar
 exec_always ~/.local/bin/ws-desktop
 
 bindsym $mod+d exec ~/.local/bin/ws-dock-toggle
+bindsym $mod+Alt+d exec ~/.local/bin/ws desktop
 
 # ==========================================
 # TOUCHPAD GESTURES

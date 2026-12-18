@@ -39,6 +39,7 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Shift + Print                   | Save full screen                            |
 | Super + Alt + comma             | Dismiss latest notification                 |
 | Super + D                       | Ws-dock-toggle                              |
+| Super + Alt + D                 | Show desktop or return                      |
 | 3 fingers • left                | Next workspace                              |
 | 3 fingers • right               | Previous workspace                          |
 | Super + Shift + N               | Open Neovim                                 |

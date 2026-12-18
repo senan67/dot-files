@@ -19,7 +19,7 @@ pages = {
         ("󰐃   Minimize\tSuper+M", ["ws-minimize"]),
         ("󰁝   Show next window\tSuper+Alt+M", ["ws-minimize", "restore"]),
         ("󰐃   Quick Genie minimize", ["ws-minimize", "instant"]),
-        ("󰇄   Show desktop", "desktop"),
+        ("󰇄   Show desktop\tSuper+Alt+D", "desktop"),
         ("󰌷   Quicklinks", "Quicklinks"),
     ],
     "Appearance": [
