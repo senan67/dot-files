@@ -3,8 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 for f in dot_local/bin/ws{,-desktop,-session,-cycle,-windows,-update,-camera} dot_config/waybar/*.sh; do bash -n "$f"; done
 zsh -n dot_config/workstation/aliases.zsh
-python3 scripts/test.py
-python3 scripts/settings-test
+/usr/bin/python3 scripts/test.py
+/usr/bin/python3 scripts/settings-test
 scripts/shortcuts-doc --check
 if [[ ${1:-} != --offline ]]; then
   sway -C -c "$PWD/dot_config/sway/config"
