@@ -86,7 +86,11 @@ assert len(rows) == len(bindings) + s.count("bindgesture ")
 assert all("exec " not in label and "~/" not in label for label, _ in rows)
 assert "{windows}" in bar["sway/workspaces"]["format"]
 assert "custom/settings" not in bar["modules-right"]
-assert bar["network"]["on-click"].endswith("ws wifi")
+wifi = bar["custom/network"]
+assert "custom/network" in bar["modules-right"]
+assert wifi["on-click"].endswith("ws wifi")
+assert wifi["on-click-right"] == "nm-connection-editor"
+assert Path("dot_config/waybar/network-status.py").is_file()
 compile((p / "panel.py").read_text(), "panel.py", "exec")
 # Full-screen overlays must cover the space reserved by Waybar and the dock.
 for overlay in [
