@@ -110,9 +110,31 @@ def launcher_icon(icon, size, palette):
         except (GLib.Error, ValueError, OSError, ImportError):
             return None
     if pix is not None:
-        return pix
-    w, h = im.size
-    data = GLib.Bytes.new(im.tobytes())
+        mode = "RGBA" if pix.get_has_alpha() else "RGB"
+        im = Image.frombytes(
+            mode,
+            (pix.get_width(), pix.get_height()),
+            pix.get_pixels(),
+            "raw",
+            mode,
+            pix.get_rowstride(),
+        ).convert("RGBA")
+    size = max(size, 24)
+    im.thumbnail((round(size * 0.72), round(size * 0.72)), Image.Resampling.LANCZOS)
+    tile = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    from PIL import ImageDraw
+
+    draw = ImageDraw.Draw(tile)
+    edge = max(1, size // 28)
+    draw.rounded_rectangle(
+        (edge, edge, size - edge - 1, size - edge - 1),
+        radius=max(4, size // 5),
+        fill=palette["surface"] + "ee",
+        outline=palette["accent"] + "cc",
+        width=edge,
+    )
+    tile.alpha_composite(im, ((size - im.width) // 2, (size - im.height) // 2))
+    data = GLib.Bytes.new(tile.tobytes())
     return GdkPixbuf.Pixbuf.new_from_bytes(
-        data, GdkPixbuf.Colorspace.RGB, True, 8, w, h, w * 4
+        data, GdkPixbuf.Colorspace.RGB, True, 8, size, size, size * 4
     )
