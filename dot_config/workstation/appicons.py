@@ -27,29 +27,12 @@ def app_icon_name(app):
 
 
 def _palette_color(value, bg, accent, fg):
-    """Map artwork into paper, accent, and shaded-accent theme roles."""
+    """Map app artwork to Omarchy-style accent and paper icon roles."""
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
         return value
     rgb = tuple(int(value[i : i + 2], 16) / 255 for i in (1, 3, 5))
     lightness = max(rgb) * 0.45 + sum(rgb) / 3 * 0.55
-    if lightness >= 0.92:
-        return fg
-    if lightness <= 0.12:
-        return accent
-    bg_rgb = tuple(int(bg[i : i + 2], 16) for i in (1, 3, 5))
-    accent_rgb = tuple(int(accent[i : i + 2], 16) for i in (1, 3, 5))
-    paper = tuple(int(fg[i : i + 2], 16) for i in (1, 3, 5))
-    if lightness < 0.42:
-        amount = (lightness - 0.12) / 0.30
-        start, end = bg_rgb, accent_rgb
-    elif lightness < 0.84:
-        amount = 0
-        start = end = accent_rgb
-    else:
-        amount = (lightness - 0.84) / 0.08
-        start, end = accent_rgb, paper
-    mapped = tuple(round(c * (1 - amount) + p * amount) for c, p in zip(start, end))
-    return "#" + "".join(f"{c:02x}" for c in mapped)
+    return fg if lightness >= 0.92 else accent
 
 
 def themed_svg(svg, bg, accent, fg):
