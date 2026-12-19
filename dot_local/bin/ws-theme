@@ -83,6 +83,7 @@ run("swaymsg", "-t", "get_version")
 bg, surface, accent, secondary, fg = ["#" + value for value in THEMES[name].split()]
 
 light = luminance(bg) > 0.5
+surface3 = blend(surface, bg, 0.28)
 muted = blend(bg, fg, 0.7)
 border = blend(bg, fg, 0.3)
 selection = blend(bg, accent, 0.3)
