@@ -53,11 +53,37 @@ def _palette_color(value, bg, accent, fg):
 
 
 def themed_svg(svg, bg, accent, fg):
+    def color(match):
+        value = match.group()
+        if value.startswith("#") and len(value) == 4:
+            value = "#" + "".join(c * 2 for c in value[1:])
+            return _palette_color(value, bg, accent, fg)
+        named = {
+            "white": fg,
+            "silver": fg,
+            "black": accent,
+            "gray": accent,
+            "grey": accent,
+            "red": accent,
+            "blue": accent,
+            "green": accent,
+            "yellow": accent,
+        }
+        if value.startswith("#"):
+            return _palette_color(value, bg, accent, fg)
+        return named.get(value.lower(), value)
+
+    svg = re.sub(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?", color, svg)
     return re.sub(
-        r"#[0-9a-fA-F]{6}",
-        lambda match: _palette_color(match.group(), bg, accent, fg),
+        r"((?:fill|stroke|color)\s*[:=]\s*['\"]?)(white|silver|black|gray|grey|red|blue|green|yellow)(['\"]?)",
+        lambda match: match.group(1) + color_value(match.group(2), accent, fg) + match.group(3),
         svg,
+        flags=re.IGNORECASE,
     )
+
+
+def color_value(value, accent, fg):
+    return fg if value.lower() in ("white", "silver") else accent
 
 
 def themed_symbolic_svg(svg, accent, fg):
