@@ -460,6 +460,8 @@ Context=Status
             # context. Override Papirus's tiny white symbolic aliases with the
             # same full-size, palette-colored artwork used by Places.
             save(folder + f"/scalable/apps/folder{suffix}.svg", svg)
+            if not suffix:
+                save(folder + "/scalable/apps/inode-directory.svg", svg)
     desktop = (
         (papirus / "user-green-desktop.svg")
         .read_text()
