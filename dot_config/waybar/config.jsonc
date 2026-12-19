@@ -185,7 +185,8 @@
   "clock": {
     "format": "{:%H:%M}",
     "format-alt": "{:%a %d %b  %H:%M}",
-    "tooltip-format": "<b>{:%A, %d %B %Y}</b>\n<tt>{calendar}</tt>"
+    "tooltip-format": "<b>{:%A, %d %B %Y}</b>\n<tt>{calendar}</tt>",
+    "on-click": "~/.local/bin/ws-launch --new --web calendar"
   },
   "custom/gpu": {
     "exec": "~/.local/bin/ws gpu",

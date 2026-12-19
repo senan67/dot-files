@@ -1,0 +1,105 @@
+#!/usr/bin/python3
+"""Install uBlock Origin Lite from the official extension update service."""
+
+import io
+import json
+import shutil
+import struct
+import subprocess
+import tempfile
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path
+
+
+EXTENSION_ID = "ddkjiahejlhfcafbddmgiahcphecmpfh"
+DESTINATION = (
+    Path.home()
+    / ".local/share/workstation/extensions/ublock-origin-lite"
+)
+
+
+def browser_version():
+    try:
+        output = subprocess.check_output(
+            ["chromium", "--version"], text=True, stderr=subprocess.DEVNULL
+        )
+        for part in output.split():
+            if part.count(".") >= 2 and part[0].isdigit():
+                return part
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return "143.0.0.0"
+
+
+def crx_payload(data):
+    if len(data) < 12 or data[:4] != b"Cr24":
+        raise ValueError("The extension service did not return a CRX package")
+    version = struct.unpack_from("<I", data, 4)[0]
+    if version == 3:
+        offset = 12 + struct.unpack_from("<I", data, 8)[0]
+    elif version == 2:
+        if len(data) < 16:
+            raise ValueError("Incomplete CRX2 header")
+        public_key, signature = struct.unpack_from("<II", data, 8)
+        offset = 16 + public_key + signature
+    else:
+        raise ValueError(f"Unsupported CRX version: {version}")
+    if offset >= len(data):
+        raise ValueError("Incomplete CRX package")
+    return data[offset:]
+
+
+def main():
+    query = urllib.parse.urlencode(
+        {
+            "response": "redirect",
+            "prod": "chromium",
+            "prodversion": browser_version(),
+            "acceptformat": "crx3",
+            "x": f"id={EXTENSION_ID}&installsource=ondemand&uc",
+        }
+    )
+    request = urllib.request.Request(
+        "https://clients2.google.com/service/update2/crx?" + query,
+        headers={"User-Agent": "Chromium extension installer"},
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        package = response.read(32 * 1024 * 1024 + 1)
+    if len(package) > 32 * 1024 * 1024:
+        raise ValueError("The extension package is unexpectedly large")
+
+    DESTINATION.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="ubol-", dir=DESTINATION.parent) as tmp:
+        unpacked = Path(tmp) / "extension"
+        unpacked.mkdir(mode=0o700)
+        with zipfile.ZipFile(io.BytesIO(crx_payload(package))) as archive:
+            for info in archive.infolist():
+                path = Path(info.filename)
+                if path.is_absolute() or ".." in path.parts:
+                    raise ValueError("Unsafe path in extension package")
+                archive.extract(info, unpacked)
+        manifest = json.loads((unpacked / "manifest.json").read_text())
+        if manifest.get("manifest_version") != 3:
+            raise ValueError("The downloaded extension is not a Manifest V3 package")
+        name = manifest.get("name", "").casefold()
+        if "ublock" not in name and manifest.get("default_locale"):
+            locale = unpacked / "_locales" / manifest["default_locale"] / "messages.json"
+            if locale.is_file():
+                messages = json.loads(locale.read_text())
+                name = " ".join(str(v.get("message", "")) for v in messages.values()).casefold()
+        if "ublock" not in name:
+            raise ValueError("The downloaded package is not uBlock Origin Lite")
+
+        if DESTINATION.exists():
+            shutil.rmtree(DESTINATION)
+        shutil.copytree(unpacked, DESTINATION)
+    print("uBlock Origin Lite is ready for the YouTube web app.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, zipfile.BadZipFile, urllib.error.URLError) as error:
+        raise SystemExit("Could not install uBlock Origin Lite: " + str(error))

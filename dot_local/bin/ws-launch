@@ -131,12 +131,6 @@ def main(app, *cmd):
             "md.obsidian.obsidian": ["flatpak", "run", "md.obsidian.Obsidian"],
         }
         cmd = known.get(app.lower(), [])
-    if app == "spotifast":
-        return main(
-            "--new" if force_new else "--focus",
-            "spotify,com.spotify.Client",
-            "ws-spotify",
-        )
     if app == "--web":
         (key,) = cmd
         if key == "spotify":
@@ -160,9 +154,23 @@ def main(app, *cmd):
             "--class=" + app,
             "--app=" + url,
         ]
+        extensions = [str(Path.home() / ".config/workstation/chatgpt-theme")]
+        if key == "youtube":
+            blocker = Path.home() / ".local/share/workstation/extensions/ublock-origin-lite"
+            installer = Path.home() / ".local/bin/ws-youtube-blocker-install"
+            if not (blocker / "manifest.json").is_file() and installer.is_file():
+                try:
+                    sp.run([str(installer)], check=True, timeout=45)
+                except (OSError, sp.SubprocessError):
+                    sp.run(
+                        ["notify-send", "YouTube blocker", "Could not download the blocker; check your connection."],
+                        check=False,
+                    )
+            if (blocker / "manifest.json").is_file():
+                extensions.append(str(blocker))
         cmd.append(
             "--load-extension="
-            + str(Path.home() / ".config/workstation/chatgpt-theme")
+            + ",".join(extensions)
         )
     elif app.lower() in {"chromium", "chromium-browser"}:
         profile = Path.home() / "snap/chromium/common/chromium"

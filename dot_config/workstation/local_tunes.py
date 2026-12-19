@@ -126,7 +126,7 @@ class Player:
         self.view = view
         self.win = win
         self.audio = Gst.ElementFactory.make("playbin")
-        self.audio.set_property("volume", 0.65)
+        self.audio.set_property("volume", 1.0)
         self.pool = ThreadPoolExecutor(1)
         self.tmp = tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"])
         self.queue = []

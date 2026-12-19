@@ -96,6 +96,8 @@ pages = {
     "Sound": [
         ("󰕾   Output device", "Audio outputs"),
         ("   Input device", "Audio inputs"),
+        ("󰝚   Set output to 125%", ["wpctl", "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", "1.25"]),
+        ("󰝚   Set output to 100%", ["wpctl", "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", "1"]),
         ("   Volume up", "audio 5%+"),
         ("   Volume down", "audio 5%-"),
         ("󰝟   Toggle speaker mute", "audio mute"),

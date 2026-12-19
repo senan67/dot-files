@@ -546,6 +546,17 @@ webapps_css = Template(
     accent=accent,
 )
 save("workstation/chatgpt-theme/webapps.css", webapps_css)
+youtube_css = Template(
+    (CONFIG / "workstation/chatgpt-theme/youtube.css.in").read_text()
+).substitute(
+    scheme="light" if light else "dark",
+    bg=bg,
+    surface=surface,
+    muted=muted,
+    fg=fg,
+    accent=accent,
+)
+save("workstation/chatgpt-theme/youtube.css", youtube_css)
 note_targets = {}
 
 

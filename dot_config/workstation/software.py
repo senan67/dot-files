@@ -71,7 +71,11 @@ def available(kind, fonts=False):
         for name in read(
             ["apt-cache", "pkgnames"] + (["fonts-"] if fonts else [])
         ).splitlines():
-            if name not in existing and re.fullmatch("[a-z0-9][a-z0-9.+-]+", name):
+            if (
+                name not in existing
+                and name != "spotifast"
+                and re.fullmatch("[a-z0-9][a-z0-9.+-]+", name)
+            ):
                 yield name, name
     elif kind == "Flatpak":
         installed = {key.split(":")[1] for key, _ in inventory(kind)}

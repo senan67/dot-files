@@ -1,0 +1,48 @@
+:root,
+ytd-app {
+  color-scheme: ${scheme} !important;
+  --yt-spec-base-background: ${bg} !important;
+  --yt-spec-general-background-a: ${bg} !important;
+  --yt-spec-general-background-b: ${surface} !important;
+  --yt-spec-raised-background: ${surface} !important;
+  --yt-spec-text-primary: ${fg} !important;
+  --yt-spec-text-secondary: ${muted} !important;
+  --yt-spec-call-to-action: ${accent} !important;
+  --yt-spec-icon-active-other: ${accent} !important;
+}
+
+html,
+body,
+ytd-app,
+#page-manager {
+  background-color: ${bg} !important;
+  color: ${fg} !important;
+}
+
+#masthead-container,
+#guide-content,
+ytd-mini-guide-renderer {
+  background-color: ${surface} !important;
+}
+
+ytd-watch-flexy #secondary {
+  display: none !important;
+}
+
+ytd-watch-flexy #columns {
+  display: flex !important;
+  width: 100% !important;
+  max-width: none !important;
+}
+
+ytd-watch-flexy #primary {
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+}
+
+ytd-watch-flexy #player-container-outer,
+ytd-watch-flexy #player-container-inner {
+  max-width: none !important;
+}

@@ -234,7 +234,7 @@ def main(action):
         "--no-video",
         "--no-ytdl",
         "--no-terminal",
-        "--volume=55",
+        "--volume=100",
         "--network-timeout=8",
         "--cache=yes",
         "--cache-on-disk=no",

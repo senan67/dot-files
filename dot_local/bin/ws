@@ -15,7 +15,7 @@ action_failed() {
   exit "$ws_exit_code"
 }
 trap 'action_failed "${1:-menu}"' ERR
-osd() { swayosd-client --custom-progress "$(awk -v n="$2" 'BEGIN {print n/100}')" --custom-progress-text "$1" 2>/dev/null || { ws-osd "$1" "$2" & } }
+osd() { swayosd-client --custom-progress "$(awk -v n="$2" 'BEGIN {if (n > 100) n=100; print n/100}')" --custom-progress-text "$1" 2>/dev/null || { ws-osd "$1" "$2" & } }
 # Adopt dock updates from the live desktop without restarting the bar.
 case ${1:-menu} in
   menu | apps | settings | music)
@@ -141,7 +141,7 @@ case ${1:-menu} in
     [[ $2 != mic ]] || device=@DEFAULT_AUDIO_SOURCE@
     case $2 in
       mute | mic) wpctl set-mute "$device" toggle ;;
-      *) wpctl set-volume -l 1 "$device" "$2" ;;
+      *) wpctl set-volume -l 1.5 "$device" "$2" ;;
     esac
     result=$(wpctl get-volume "$device")
     level=$(awk '{print int($2*100+.5)}' <<<"$result")

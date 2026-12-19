@@ -284,6 +284,7 @@ bindsym $mod+Shift+m exec ~/.local/bin/ws-spotify --resume
 bindsym $mod+Shift+Alt+m exec ~/.local/bin/ws lofi-terminal
 
 # Navigation and writing
+for_window [title="(?i).*picture.?in.?picture.*"] floating enable, sticky enable
 bindsym $mod+Shift+w exec ~/.local/bin/ws markdown
 bindsym $mod+Ctrl+d exec ~/.local/bin/ws display
 bindsym $mod+Ctrl+c exec ~/.local/bin/ws capture
