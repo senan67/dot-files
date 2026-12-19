@@ -129,7 +129,11 @@ def themed_icons(config, bg, accent, fg):
     for key in json.loads((config / "workstation/apps.json").read_text()):
         if not re.fullmatch("[a-z0-9-]+", key):
             continue
-        original = {"maps": "google-maps", "photos": "google-photos"}.get(key, key)
+        original = {
+            "maps": "google-maps",
+            "photos": "google-photos",
+            "twitch": "tc-twitch",
+        }.get(key, key)
         path = source / (original + ".svg")
         if not path.exists():
             path = local / "webapps" / (key + ".png")

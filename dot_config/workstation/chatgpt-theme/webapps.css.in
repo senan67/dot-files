@@ -61,6 +61,16 @@
   --essential-base: ${accent} !important;
   --essential-bright-accent: ${accent} !important;
   --decorative-subdued: ${surface3} !important;
+  --color-background-base: ${bg} !important;
+  --color-background-alt: ${surface} !important;
+  --color-background-button: ${accent} !important;
+  --color-text-base: ${fg} !important;
+  --color-text-alt: ${muted} !important;
+  --color-text-button: ${bg} !important;
+  --color-border-base: ${surface3} !important;
+  --color-opac-gd-1: ${surface} !important;
+  --color-opac-gd-2: ${surface3} !important;
+  --color-brand: ${accent} !important;
 }
 
 html,

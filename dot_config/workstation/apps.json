@@ -13,5 +13,6 @@
   "whatsapp": ["WhatsApp", "https://web.whatsapp.com/"],
   "udemy": ["Udemy", "https://www.udemy.com/"],
   "x": ["X", "https://x.com/"],
-  "calendar": ["Calendar", "https://calendar.google.com/"]
+  "calendar": ["Calendar", "https://calendar.google.com/"],
+  "twitch": ["Twitch", "https://www.twitch.tv/"]
 }

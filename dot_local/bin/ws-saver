@@ -83,7 +83,8 @@ for i in range(display.get_n_monitors()):
     win.get_style_context().add_class("hidden")
     art = Gtk.DrawingArea()
     win.add(art)
-    GLib.timeout_add(40, schedule, art)
+    # Ten frames per second keeps Pac-Man visibly animated without a 25 Hz idle redraw.
+    GLib.timeout_add(100, schedule, art)
     art.connect("draw", animate)
     win.add_events(
         Gdk.EventMask.POINTER_MOTION_MASK

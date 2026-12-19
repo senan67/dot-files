@@ -1,6 +1,7 @@
 """Animated, theme-colored ASCII Pac-Man screensaver."""
 
 import cairo
+from datetime import datetime
 
 
 MAZE = (
@@ -84,6 +85,14 @@ def paint(ctx, w, h, palette, font, t):
     ctx.set_source_rgb(*fg)
     ctx.move_to(x, lane_y)
     ctx.show_text(mouth)
+
+    # A clear clock makes this useful as an idle display as well as an animation.
+    ctx.set_font_size(max(18, size * 0.62))
+    ctx.set_source_rgb(*fg)
+    clock = datetime.now().strftime("%a  %H:%M")
+    clock_width = ctx.text_extents(clock)[4]
+    ctx.move_to((w - clock_width) / 2, top + len(MAZE) * cell_h + size * 1.2)
+    ctx.show_text(clock)
 
     # A small blinking game title keeps the saver recognizable at a glance.
     ctx.set_font_size(max(12, size * 0.8))

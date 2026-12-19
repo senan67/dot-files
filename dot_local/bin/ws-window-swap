@@ -1,0 +1,43 @@
+#!/usr/bin/python3
+"""Swap the focused Sway window with the next window in a direction."""
+
+import json
+import subprocess
+import sys
+
+
+def tree():
+    return json.loads(subprocess.check_output(["swaymsg", "-rt", "get_tree"]))
+
+
+def focused(node):
+    if node.get("focused"):
+        return node
+    for key in ("nodes", "floating_nodes"):
+        for child in node.get(key, []):
+            result = focused(child)
+            if result:
+                return result
+
+
+def run(*args):
+    return subprocess.run(["swaymsg", *args], capture_output=True, text=True)
+
+
+if len(sys.argv) != 2 or sys.argv[1] not in {"left", "right", "up", "down"}:
+    raise SystemExit("Usage: ws-window-swap left|right|up|down")
+
+before = tree()
+original = focused(before)
+if not original or original.get("type") not in {"con", "floating_con"}:
+    raise SystemExit(0)
+
+run("focus", sys.argv[1])
+after = tree()
+neighbor = focused(after)
+if not neighbor or neighbor.get("id") == original.get("id"):
+    raise SystemExit(0)
+
+result = run("swap", "container", "with", "con_id", str(original["id"]))
+if result.returncode == 0:
+    run(f"[con_id={original['id']}]", "focus")

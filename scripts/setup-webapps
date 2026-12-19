@@ -14,7 +14,7 @@ groups = {
     "Email and Google": ["gmail", "outlook", "protonmail", "calendar", "maps", "photos"],
     "AI helpers": ["chatgpt", "claude", "gemini", "grok"],
     "Work and learning": ["github", "udemy"],
-    "Other sites": ["youtube", "whatsapp", "x"],
+    "Other sites": ["youtube", "whatsapp", "x", "twitch"],
 }
 print("\nChoose web apps to add. You can skip any group.")
 print("This only adds shortcuts. Sign in on each site when you open it.\n")

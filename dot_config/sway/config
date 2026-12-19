@@ -301,6 +301,21 @@ bindsym $mod+Print exec ~/.local/bin/ws picker
 bindsym $mod+Shift+m exec ~/.local/bin/ws-spotify --resume
 bindsym $mod+Shift+Alt+m exec ~/.local/bin/ws lofi-terminal
 
+# Window focus and swapping follow the standard workstation arrows.
+bindsym $mod+Left focus left
+bindsym $mod+Right focus right
+bindsym $mod+Up focus up
+bindsym $mod+Down focus down
+bindsym $mod+Shift+Left exec ~/.local/bin/ws-window-swap left
+bindsym $mod+Shift+Right exec ~/.local/bin/ws-window-swap right
+bindsym $mod+Shift+Up exec ~/.local/bin/ws-window-swap up
+bindsym $mod+Shift+Down exec ~/.local/bin/ws-window-swap down
+# Keep an arrow based resize chord available; Super+Shift+Arrow swaps windows.
+bindsym $mod+Ctrl+Shift+Left resize shrink width 5 ppt
+bindsym $mod+Ctrl+Shift+Right resize grow width 5 ppt
+bindsym $mod+Ctrl+Shift+Up resize shrink height 5 ppt
+bindsym $mod+Ctrl+Shift+Down resize grow height 5 ppt
+
 # Navigation and writing
 for_window [title="(?i).*picture.?in.?picture.*"] floating enable, sticky enable
 bindsym $mod+Shift+w exec ~/.local/bin/ws markdown
@@ -320,10 +335,6 @@ bindsym $mod+minus resize grow width 5 ppt
 bindsym $mod+equal resize shrink width 5 ppt
 bindsym $mod+Shift+minus resize shrink height 5 ppt
 bindsym $mod+Shift+equal resize grow height 5 ppt
-bindsym $mod+Shift+Left resize shrink width 5 ppt
-bindsym $mod+Shift+Right resize grow width 5 ppt
-bindsym $mod+Shift+Up resize shrink height 5 ppt
-bindsym $mod+Shift+Down resize grow height 5 ppt
 bindsym $mod+Ctrl+a exec ~/.local/bin/ws sound
 bindsym $mod+Shift+Alt+f exec ~/.local/bin/ws-file-here
 bindsym Alt+XF86MonBrightnessUp exec ~/.local/bin/ws brightness 1%+

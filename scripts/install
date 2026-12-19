@@ -145,7 +145,11 @@ for key, (name, url) in apps.items():
             0o600,
         )
     else:
-        base = {"maps": "google-maps", "photos": "google-photos"}.get(key, key)
+        base = {
+            "maps": "google-maps",
+            "photos": "google-photos",
+            "twitch": "tc-twitch",
+        }.get(key, key)
         source = Path("/usr/share/icons/Papirus/64x64/apps") / (base + ".svg")
         if source.exists():
             files[
