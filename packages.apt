@@ -2,6 +2,7 @@
 sway swaybg swayidle swaylock waybar fuzzel papirus-icon-theme ghostty snapd code
 wl-clipboard cliphist sway-notification-center swayosd kanshi wdisplays wlsunset udiskie grim slurp wf-recorder imagemagick
 network-manager nm-connection-editor blueman bluez brightnessctl playerctl wireplumber pavucontrol pulseaudio-utils
+power-profiles-daemon
 xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-wlr policykit-1-gnome gnome-keyring libsecret-1-0
 nautilus loupe desktop-file-utils dconf-cli dbus-user-session fontconfig fonts-jetbrains-mono jq git gh zsh tmux neovim fzf zoxide btop
 gtklock ghostwriter wtype whisper.cpp gnome-software seahorse python3-gi-cairo pipewire-bin

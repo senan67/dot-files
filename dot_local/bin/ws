@@ -92,6 +92,7 @@ case ${1:-menu} in
   bar) pkill -USR1 -u "$UID" -x waybar || true ;;
   gaps | desktop-mode) exec python3 "$config/desktop_keys.py" "$1" ;;
   share) exec ws-launch --focus org.localsend.localsend_app,localsend_app localsend_app ;;
+  power-profile) shift; exec ws-power-profile "$@" ;;
   passwords) exec ws-launch --focus org.gnome.seahorse.Application,seahorse seahorse ;;
   edit) exec code "$(cat "$config/source")" ;;
   music-toggle) exec playerctl --player=spotify play-pause ;;

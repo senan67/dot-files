@@ -31,6 +31,11 @@ def _palette_color(value, bg, accent, fg):
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
         return value
     rgb = tuple(int(value[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    # Saturated colors carry app identity (browser, mail, chat, creator tools).
+    # Recolor those only when they are effectively neutral; the old luminance
+    # mapping turned many unrelated logos into the same muddy accent tint.
+    if max(rgb) - min(rgb) >= max(rgb) * 0.18:
+        return value
     lightness = max(rgb) * 0.45 + sum(rgb) / 3 * 0.55
     if lightness <= 0.32:
         return accent
@@ -55,10 +60,6 @@ def themed_svg(svg, bg, accent, fg):
             "black": accent,
             "gray": accent,
             "grey": accent,
-            "red": accent,
-            "blue": accent,
-            "green": accent,
-            "yellow": accent,
         }
         if value.startswith("#"):
             return _palette_color(value, bg, accent, fg)
@@ -74,7 +75,13 @@ def themed_svg(svg, bg, accent, fg):
 
 
 def color_value(value, accent, fg):
-    return fg if value.lower() in ("white", "silver") else accent
+    return {
+        "white": fg,
+        "silver": fg,
+        "black": accent,
+        "gray": accent,
+        "grey": accent,
+    }.get(value.lower(), value)
 
 
 def themed_symbolic_svg(svg, accent, fg):
@@ -123,7 +130,9 @@ def themed_icons(config, bg, accent, fg):
         info = original_theme.choose_icon(
             [name], 128, Gtk.IconLookupFlags.FORCE_SIZE
         )
-        if info and info.get_filename():
+        # Gtk may return its generic executable fallback for an unknown name.
+        # Don't cache that fallback over the real hicolor/vendor logo.
+        if info and info.get_filename() and Path(info.get_filename()).stem == name:
             paths[name] = Path(info.get_filename())
     paths.update(file_icons)
     for key in json.loads((config / "workstation/apps.json").read_text()):

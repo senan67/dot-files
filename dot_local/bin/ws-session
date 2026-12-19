@@ -30,6 +30,9 @@ if command -v fxsound-linux >/dev/null 2>&1; then
   start "$HOME/.local/bin/ws-fxsound-start"
 fi
 start env XDG_CACHE_HOME="$XDG_RUNTIME_DIR" wl-paste --type text --watch cliphist store -max-items 100
+if command -v powerprofilesctl >/dev/null 2>&1; then
+  start "$HOME/.local/bin/ws-power-profile" watch
+fi
 start swayidle timeout 60 "pgrep -u $UID -x 'gtklock|swaylock' >/dev/null || $HOME/.local/bin/ws-saver" resume "pkill -u $UID -f '^/usr/bin/python3 $HOME/.local/bin/ws-saver$' || true"
 start swayidle -w timeout 300 "$HOME/.local/bin/ws lock" before-sleep "$HOME/.local/bin/ws lock" lock "$HOME/.local/bin/ws lock"
 swaymsg -mt subscribe '["shutdown"]' >/dev/null

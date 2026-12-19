@@ -63,10 +63,26 @@ def restore_tabs(profile):
             points = int(size_file.read_text().strip())
         except (OSError, ValueError):
             points = 13
-        px = round(points * 96 / 72)
+        px = round(points * 96 / 72 * 0.88)
         webprefs = values.setdefault("webkit", {}).setdefault("webprefs", {})
         webprefs["default_font_size"] = px
-        webprefs["default_fixed_font_size"] = px
+        webprefs["default_fixed_font_size"] = round(px * 0.89)
+        try:
+            webprefs["standard_font_family"] = sp.check_output(
+                ["fc-match", "-f", "%{family[0]}", "sans-serif"], text=True, timeout=3
+            ).strip()
+        except (OSError, sp.SubprocessError):
+            pass
+        try:
+            webprefs["sans_serif_font_family"] = webprefs["standard_font_family"]
+            webprefs["serif_font_family"] = sp.check_output(
+                ["fc-match", "-f", "%{family[0]}", "serif"], text=True, timeout=3
+            ).strip()
+            webprefs["fixed_font_family"] = Path.home().joinpath(
+                ".local/state/workstation/font"
+            ).read_text().strip()
+        except (OSError, sp.SubprocessError):
+            pass
         prefs.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile("w", dir=prefs.parent, delete=False) as tmp:
             json.dump(values, tmp, separators=(",", ":"))

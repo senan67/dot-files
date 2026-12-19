@@ -1,0 +1,110 @@
+#!/usr/bin/python3
+"""Control supported hardware power profiles and save power on battery."""
+
+import shutil
+import subprocess as sp
+import sys
+import time
+from pathlib import Path
+
+STATE = Path.home() / ".local/state/workstation/power-profile-auto"
+
+
+def call(*args):
+    return sp.run(["powerprofilesctl", *args], capture_output=True, text=True)
+
+
+def profile():
+    result = call("get")
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def set_profile(name):
+    result = call("set", name)
+    if result.returncode:
+        detail = result.stderr.strip() or "Power profile is unavailable on this device"
+        raise SystemExit(detail)
+
+
+def battery():
+    cells = [p for p in Path("/sys/class/power_supply").glob("BAT*")]
+    if not cells:
+        return None, False
+    try:
+        level = int((cells[0] / "capacity").read_text().strip())
+        status = (cells[0] / "status").read_text().strip()
+    except (OSError, ValueError):
+        return None, False
+    plugged = False
+    for supply in Path("/sys/class/power_supply").glob("*"):
+        try:
+            mains = (supply / "type").read_text().strip() == "Mains"
+            online = (supply / "online").read_text().strip() == "1"
+        except OSError:
+            mains = supply.name.startswith(("AC", "ADP"))
+            try:
+                online = (supply / "online").read_text().strip() == "1"
+            except OSError:
+                online = False
+        plugged |= mains and online
+    return level, plugged or status in ("Charging", "Full")
+
+
+def notify(text):
+    try:
+        sp.run(["notify-send", "Power profile", text], check=False, timeout=2)
+    except sp.TimeoutExpired:
+        pass
+
+
+def set_manual(name):
+    set_profile(name)
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    STATE.write_text("manual\n")
+    notify("Power saver enabled" if name == "power-saver" else "Balanced power enabled")
+
+
+def watch():
+    while True:
+        try:
+            level, plugged = battery()
+            marker = STATE.read_text().strip() if STATE.exists() else ""
+            current = profile()
+            if plugged:
+                if marker == "auto":
+                    set_profile("balanced")
+                    notify("Balanced power restored while plugged in")
+                STATE.unlink(missing_ok=True)
+            elif level is not None and marker != "manual":
+                if level <= 25 and marker != "auto" and current == "balanced":
+                    set_profile("power-saver")
+                    STATE.parent.mkdir(parents=True, exist_ok=True)
+                    STATE.write_text("auto\n")
+                    notify("Power saver enabled at 25% battery")
+                elif level >= 35 and marker == "auto":
+                    set_profile("balanced")
+                    STATE.unlink(missing_ok=True)
+                    notify("Balanced power restored")
+        except (OSError, TimeoutError):
+            pass
+        time.sleep(60)
+
+
+def main(args):
+    if not shutil.which("powerprofilesctl"):
+        raise SystemExit("Install power-profiles-daemon to use power profiles")
+    action = args[0] if args else "status"
+    if action == "watch":
+        watch()
+    elif action == "toggle":
+        set_manual("balanced" if profile() == "power-saver" else "power-saver")
+    elif action in ("power-saver", "balanced", "performance"):
+        set_manual(action)
+    elif action == "status":
+        print(profile() or "Power profile unavailable")
+    else:
+        raise SystemExit("Usage: ws-power-profile [status|toggle|power-saver|balanced|watch]")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

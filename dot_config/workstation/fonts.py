@@ -188,7 +188,7 @@ def write(file, text):
     os.replace(f.name, file)
 
 
-def browser_profiles(size, seed=False):
+def browser_profiles(size, seed=False, family=None):
     """Set Chromium's page font size, including its fresh default profile."""
     roots = [
         Path.home() / "snap/chromium/common/chromium",
@@ -196,6 +196,19 @@ def browser_profiles(size, seed=False):
         Path.home() / ".local/share/workstation/web",
     ]
     default_file = roots[0] / "Default/Preferences"
+    family = family or current()
+    def match(generic):
+        try:
+            return sp.check_output(
+                ["fc-match", "-f", "%{family[0]}", generic],
+                text=True,
+                timeout=3,
+            ).strip()
+        except (OSError, sp.SubprocessError):
+            return generic
+
+    sans_family = match("sans-serif")
+    serif_family = match("serif")
     if seed and not default_file.exists() and not default_file.is_symlink():
         default_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         default_file.write_text("{}\n")
@@ -212,8 +225,12 @@ def browser_profiles(size, seed=False):
             try:
                 data = json.loads(file.read_text())
                 webprefs = data.setdefault("webkit", {}).setdefault("webprefs", {})
-                webprefs["default_font_size"] = round(size * 96 / 72)
-                webprefs["default_fixed_font_size"] = round(size * 96 / 72)
+                webprefs["default_font_size"] = round(size * 96 / 72 * 0.88)
+                webprefs["default_fixed_font_size"] = round(size * 96 / 72 * 0.78)
+                webprefs["standard_font_family"] = sans_family
+                webprefs["sans_serif_font_family"] = sans_family
+                webprefs["serif_font_family"] = serif_family
+                webprefs["fixed_font_family"] = family
                 write(file, json.dumps(data, separators=(",", ":")))
             except (OSError, ValueError):
                 continue
@@ -247,7 +264,7 @@ def apply(name, size=None):
         for file in written:
             write(file, changes[file][0])
         raise
-    browser_profiles(size)
+    browser_profiles(size, family=name)
     for key in ("font-name", "document-font-name", "monospace-font-name"):
         try:
             sp.run(

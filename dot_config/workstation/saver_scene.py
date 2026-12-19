@@ -106,7 +106,7 @@ def backdrop(w, h, bg_hex, accent_hex, fg_hex, ghost_hex, font):
     art.set_font_size(max(18, size * 0.9))
     art.set_source_rgb(*accent)
     title = "PAC-MAN   /   ASCII ARCADE"
-    art.move_to((w - art.text_extents(title)[4]) / 2, size * 1.45)
+    art.move_to((w - art.text_extents(title)[4]) / 2, size * 1.55)
     art.show_text(title)
     return surface, (left, top, cell_w, cell_h, size), (bg, accent, fg, ghost)
 
@@ -197,7 +197,7 @@ def paint(ctx, w, h, palette, font, t):
         ctx.show_text(message)
 
     # Persistent scoreboard and live local clock.
-    hud_y = size * 2.65
+    hud_y = size * 4.0
     ctx.set_font_size(max(16, size * 0.58))
     ctx.set_source_rgb(*fg)
     score = (step * 10 + int(t // 24) * 500) % 100000
@@ -208,17 +208,16 @@ def paint(ctx, w, h, palette, font, t):
     ctx.show_text(score_label)
     ctx.move_to(w - left - ctx.text_extents(lives_label)[4], hud_y)
     ctx.show_text(lives_label)
-    ctx.move_to((w - ctx.text_extents(high_label)[4]) / 2, hud_y + size * 0.95)
+    ctx.move_to((w - ctx.text_extents(high_label)[4]) / 2, hud_y + size * 1.15)
     ctx.show_text(high_label)
     clock = datetime.now().strftime("%a %d %b   %H:%M:%S")
     clock_width = ctx.text_extents(clock)[4]
-    ctx.move_to(w - left - clock_width, h - 14)
+    ctx.move_to(w - 24 - clock_width, h - 18)
     ctx.set_source_rgb(*accent)
     ctx.show_text(clock)
 
     footer = "INSERT COIN"
     ctx.set_font_size(max(13, size * 0.36))
-    footer_width = ctx.text_extents(footer)[4]
     ctx.set_source_rgb(*ghost)
-    ctx.move_to(left, h - 14)
+    ctx.move_to(24, h - 18)
     ctx.show_text(footer)

@@ -46,7 +46,7 @@ pages = {
                 "localsend_app",
             ],
         ),
-        ("󰅌   Clipboard", "clipboard"),
+        ("󰅌   Clipboard history · Super+Ctrl+V", "clipboard"),
         ("󰍬   Speech to text", "dictate"),
         ("󰹑   Screenshot", "screenshot"),
         ("󰏫   Edit last screenshot", ["ws-shot", "edit"]),
@@ -227,6 +227,8 @@ pages = {
         ("Shut down", ["systemctl", "poweroff"]),
     ],
     "Power": [
+        ("󰌪   Battery saver", ["ws-power-profile", "power-saver"]),
+        ("󰾅   Balanced power", ["ws-power-profile", "balanced"]),
         ("󰌾   Lock", "lock"),
         ("󰒲   Suspend", "suspend"),
         ("󰍃   Log out", "Confirm log out"),
