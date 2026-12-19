@@ -90,6 +90,42 @@ a {
   color: ${bg};
 }
 
+/* Spotify keeps its own near-black surface colors unless these app tokens
+   are overridden as well as the common browser color variables above. */
+html:has(body) {
+  --spice-main: ${bg} !important;
+  --spice-sidebar: ${surface} !important;
+  --spice-player: ${surface} !important;
+  --spice-card: ${surface} !important;
+  --spice-button: ${accent} !important;
+  --spice-button-active: ${accent} !important;
+  --spice-text: ${fg} !important;
+  --spice-subtext: ${muted} !important;
+  --spice-highlight: ${surface3} !important;
+}
+
+.Root__top-container,
+.Root__nav-bar,
+.main-view-container,
+.main-view-container__scroll-node,
+.main-view-container__scroll-node-child,
+.Root__now-playing-bar,
+[data-testid="rootless-pane"],
+[data-testid="topbar"] {
+  background-color: ${bg} !important;
+  color: ${fg} !important;
+}
+
+.Root__nav-bar,
+.Root__now-playing-bar,
+nav[aria-label] {
+  background-color: ${surface} !important;
+}
+
+[data-testid="rootless-pane"] {
+  color: ${fg} !important;
+}
+
 input,
 textarea,
 select,
