@@ -1,0 +1,81 @@
+:root {
+  color-scheme: ${scheme} !important;
+  --background: ${bg} !important;
+  --background-primary: ${bg} !important;
+  --background-secondary: ${surface} !important;
+  --background-tertiary: ${surface3} !important;
+  --surface: ${surface} !important;
+  --surface-container: ${surface} !important;
+  --foreground: ${fg} !important;
+  --text-primary: ${fg} !important;
+  --text-secondary: ${muted} !important;
+  --accent: ${accent} !important;
+  --primary: ${accent} !important;
+  --border: ${surface3} !important;
+  --ring: ${accent} !important;
+  --md-sys-color-primary: ${accent} !important;
+  --md-sys-color-on-surface: ${fg} !important;
+  --md-sys-color-surface: ${bg} !important;
+  --md-sys-color-surface-container: ${surface} !important;
+  --md-sys-color-surface-container-high: ${surface3} !important;
+  --gm3-sys-color-primary: ${accent} !important;
+  --gm3-sys-color-on-primary: ${bg} !important;
+  --gm3-sys-color-on-surface: ${fg} !important;
+  --gm3-sys-color-surface: ${bg} !important;
+  --gm3-sys-color-surface-container: ${surface} !important;
+  --gm3-sys-color-surface-container-high: ${surface3} !important;
+  --gm3-sys-color-outline: ${surface3} !important;
+  --color-canvas-default: ${bg} !important;
+  --color-canvas-subtle: ${surface} !important;
+  --color-fg-default: ${fg} !important;
+  --color-fg-muted: ${muted} !important;
+  --color-fg-accent: ${accent} !important;
+  --color-accent-fg: ${accent} !important;
+  --color-accent-emphasis: ${accent} !important;
+  --color-border-default: ${surface3} !important;
+  --color-btn-primary-bg: ${accent} !important;
+  --color-btn-primary-text: ${bg} !important;
+  --neutralLighter: ${surface} !important;
+  --neutralLight: ${surface3} !important;
+  --neutralPrimary: ${fg} !important;
+  --neutralSecondary: ${muted} !important;
+  --themePrimary: ${accent} !important;
+  --yt-spec-base-background: ${bg} !important;
+  --yt-spec-general-background-a: ${bg} !important;
+  --yt-spec-general-background-b: ${surface} !important;
+  --yt-spec-raised-background: ${surface} !important;
+  --yt-spec-text-primary: ${fg} !important;
+  --yt-spec-text-secondary: ${muted} !important;
+  --yt-spec-call-to-action: ${accent} !important;
+  --color-background: ${bg} !important;
+  --color-background-elevated: ${surface} !important;
+  --color-text: ${fg} !important;
+  --color-accent: ${accent} !important;
+}
+
+html,
+body {
+  color-scheme: ${scheme} !important;
+  background-color: ${bg} !important;
+  color: ${fg};
+  scrollbar-color: ${accent} ${surface};
+}
+
+a {
+  color: ${accent};
+}
+
+::selection {
+  background: ${accent};
+  color: ${bg};
+}
+
+input,
+textarea,
+select,
+[contenteditable="true"] {
+  color-scheme: ${scheme};
+  background-color: ${surface};
+  color: ${fg};
+  border-color: ${surface3};
+}

@@ -1,6 +1,6 @@
 # Ubuntu Workstation
 
-This folder sets up a dark Ubuntu desktop. It installs Sway, the apps in `packages.apt`, Chromium, and matching fonts and colors.
+This folder sets up a dark Ubuntu desktop. It installs Sway, the apps in `packages.apt`, an isolated web-app runtime, and matching fonts and colors.
 
 ## Set up a new Ubuntu computer
 
@@ -18,11 +18,11 @@ This folder sets up a dark Ubuntu desktop. It installs Sway, the apps in `packag
 
 To choose different web apps later, remove `~/.local/state/workstation/webapps.json`, then run `./install.sh` again.
 
-The install backs up settings it replaces in `~/.local/state/workstation-backups/`. Packages come from Ubuntu or the app maker's signed package source. Chromium comes from Ubuntu's Snap Store.
+The install backs up settings it replaces in `~/.local/state/workstation-backups/`. Packages come from Ubuntu or the app maker's signed package source. Web apps open in their own windows and profiles.
 
 ## What gets installed
 
-The package lists are in `packages.apt` and `packages.external`. They include the desktop, Chromium, VS Code, Ghostty, developer tools, screenshot tools, and JetBrains Mono Nerd Font. The web app choices include Gmail, Outlook, Proton Mail, GitHub, ChatGPT, Claude, Gemini, and other sites.
+The package lists are in `packages.apt` and `packages.external`. They include the desktop, web-app runtime, VS Code, Ghostty, developer tools, screenshot tools, and JetBrains Mono Nerd Font. The web app choices include Gmail, Outlook, Proton Mail, GitHub, ChatGPT, Claude, Gemini, Calendar, and other sites.
 
 ## Everyday keys
 
@@ -32,11 +32,9 @@ The package lists are in `packages.apt` and `packages.external`. They include th
 | `Super + Alt + Space` | Find installed apps |
 | `Super + K` | Find a shortcut |
 | `Super + D` | Show or hide the window dock |
-| `Super + Shift + B` | Open Chromium |
-| `Super + Shift + Alt + B` | Open a private Chromium window |
 | `Super + W` or `Super + Q` | Close the focused window |
 | Brightness keys | Make the screen brighter or dimmer |
 
-Search **Fonts** in the menu to change the font family and size. The setting updates the desktop, menus, terminal, editor, and Chromium profiles. Websites can still choose their own font style. Use Chromium's zoom keys (`Ctrl + +` and `Ctrl + -`) for a particular site.
+Search **Fonts** in the menu to change the font family and size. The setting updates the desktop, menus, terminal, editor, and web-app profiles. Websites can still choose their own font style.
 
 For more help, read [the short guide](docs/guide.md) or [all shortcuts](docs/shortcuts.md).

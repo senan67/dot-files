@@ -52,7 +52,6 @@
     "format-window-separator": "",
     "window-rewrite-default": "  ",
     "window-rewrite": {
-      "class<chromium>": "  ",
       "class<firefox>": "  ",
       "class<org.gnome.Nautilus>": "  ",
       "class<com.mitchellh.ghostty>": "  ",
@@ -126,7 +125,6 @@
       "webapp-(.*)": "$1",
       "com.microsoft.VSCode": "VS Code",
       "code": "VS Code",
-      "chromium": "Chromium"
     }
   },
   "cpu": {

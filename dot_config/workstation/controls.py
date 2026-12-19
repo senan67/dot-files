@@ -76,7 +76,6 @@ def shortcuts(config):
         "ws brightness 5%+": "Raise brightness",
         "ws brightness 5%-": "Lower brightness",
         "reload": "Reload desktop",
-        "chromium --incognito": "Private browser window",
     }
     labels.update(
         {
@@ -172,7 +171,6 @@ def shortcuts(config):
             app = cmd.split()[1].split(",")[0].split(".")[-1]
             title = "Open " + {
                 "code": "VS Code",
-                "chromium": "Chromium",
                 "obsidian": "Obsidian",
             }.get(app, app)
         elif "swaynag" in cmd:

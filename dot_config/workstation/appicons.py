@@ -100,7 +100,6 @@ def themed_icons(config, bg, accent, fg):
         "visual-studio-code",
         "com.mitchellh.ghostty",
         "ghostty",
-        "chromium",
         "org.gnome.Nautilus",
         "texmaker",
     }

@@ -48,8 +48,6 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Super + Shift + F               | Open Nautilus                               |
 | Super + Shift + T               | Open Btop                                   |
 | Super + Shift + V               | Open VSCode                                 |
-| Super + Shift + B               | Open Chromium                               |
-| Super + Shift + Alt + B         | Private browser window                      |
 | Super + Shift + O               | Open Obsidian                               |
 | Super + Space                   | Workstation menu                            |
 | Super + Alt + Tab               | Find running window                         |

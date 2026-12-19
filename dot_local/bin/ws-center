@@ -56,6 +56,10 @@ def apps():
             if app.should_show()
             and app.get_id()
             and not app.get_id().startswith("webapp-")
+            and not any(
+                browser in app.get_id().casefold()
+                for browser in ("chromium", "waterfox")
+            )
         ),
         key=lambda x: x.get_display_name().casefold(),
     )
@@ -274,7 +278,6 @@ def menu(mode):
             "app:ghostwriter": keys.get("markdown", ""),
             "app:files": keys.get("app:nautilus", ""),
             "app:riseup-vpn": keys.get("app:riseup-vpn", ""),
-            "app:chromium": keys.get("app:chromium", ""),
         }
     )
     for i, (name, icon, obj) in enumerate(entries):

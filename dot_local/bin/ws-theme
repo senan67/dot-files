@@ -534,6 +534,18 @@ chatgpt_css = Template(
     accent=accent,
 )
 save("workstation/chatgpt-theme/theme.css", chatgpt_css)
+webapps_css = Template(
+    (CONFIG / "workstation/chatgpt-theme/webapps.css.in").read_text()
+).substitute(
+    scheme="light" if light else "dark",
+    bg=bg,
+    surface=surface,
+    surface3=blend(surface, bg, 0.28),
+    fg=fg,
+    muted=muted,
+    accent=accent,
+)
+save("workstation/chatgpt-theme/webapps.css", webapps_css)
 note_targets = {}
 
 

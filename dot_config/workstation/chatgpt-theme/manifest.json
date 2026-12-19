@@ -1,9 +1,37 @@
 {
   "manifest_version": 3,
-  "name": "Workstation Theme for ChatGPT",
-  "version": "1.0.0",
-  "description": "Match ChatGPT surfaces and accent controls to the workstation palette.",
+  "name": "Workstation Theme for Web Apps",
+  "version": "1.1.0",
+  "description": "Match supported web apps to the active workstation palette.",
   "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://grok.com/*",
+        "https://www.grok.com/*",
+        "https://claude.ai/*",
+        "https://gemini.google.com/*",
+        "https://www.youtube.com/*",
+        "https://youtube.com/*",
+        "https://github.com/*",
+        "https://mail.google.com/*",
+        "https://outlook.office.com/*",
+        "https://mail.proton.me/*",
+        "https://calendar.google.com/*",
+        "https://www.google.com/maps/*",
+        "https://maps.google.com/*",
+        "https://photos.google.com/*",
+        "https://web.whatsapp.com/*",
+        "https://www.udemy.com/*",
+        "https://udemy.com/*",
+        "https://x.com/*",
+        "https://accounts.google.com/*",
+        "https://login.microsoftonline.com/*"
+      ],
+      "css": ["webapps.css"],
+      "run_at": "document_start"
+    },
     {
       "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*"],
       "css": ["theme.css"],

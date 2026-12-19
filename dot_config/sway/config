@@ -169,8 +169,6 @@ bindsym $mod+Shift+t exec ~/.local/bin/ws-launch --focus org.workstation.Btop gh
 
 # Graphical applications
 bindsym $mod+Shift+v exec ~/.local/bin/ws-launch --focus com.microsoft.VSCode code
-bindsym $mod+Shift+b exec ~/.local/bin/ws-launch --focus chromium chromium
-bindsym $mod+Shift+Alt+b exec chromium --incognito
 bindsym $mod+Shift+o exec ~/.local/bin/ws-launch --focus md.obsidian.Obsidian flatpak run md.obsidian.Obsidian
 
 
