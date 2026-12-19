@@ -20,7 +20,7 @@ def _palette_color(value, bg, accent, fg):
     if lightness >= 0.92:
         return fg
     if lightness <= 0.12:
-        return bg
+        return accent
     bg_rgb = tuple(int(bg[i : i + 2], 16) for i in (1, 3, 5))
     accent_rgb = tuple(int(accent[i : i + 2], 16) for i in (1, 3, 5))
     paper = tuple(int(fg[i : i + 2], 16) for i in (1, 3, 5))
@@ -120,7 +120,12 @@ def themed_icons(config, bg, accent, fg):
         if not path.is_file():
             continue
         if path.suffix == ".svg":
-            yield name, themed_svg(path.read_text(), bg, accent, fg)
+            svg = path.read_text()
+            yield name, (
+                themed_symbolic_svg(svg, accent, fg)
+                if "currentColor" in svg or "ColorScheme-Text" in svg
+                else themed_svg(svg, bg, accent, fg)
+            )
             continue
         try:
             with Image.open(path) as source_image:
@@ -158,7 +163,7 @@ def themed_icons(config, bg, accent, fg):
                     pixels.append((r, g, b, a))
                     continue
                 lum = (r * 0.2126 + g * 0.7152 + b * 0.0722) / 255
-                color = fg if lum > 0.88 else bg if lum < 0.12 else _palette_color(
+                color = fg if lum > 0.92 else accent if lum < 0.12 else _palette_color(
                     "#%02x%02x%02x" % (r, g, b), bg, accent, fg
                 )
                 pixels.append((*tuple(int(color[i:i+2], 16) for i in (1, 3, 5)), a))
