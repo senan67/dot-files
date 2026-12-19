@@ -563,6 +563,16 @@ body:has([data-testid="primaryColumn"]) [data-testid="sidebarColumn"] * {{ backg
 body:has([data-testid="primaryColumn"]) [data-testid="cellInnerDiv"],
 body:has([data-testid="primaryColumn"]) [data-testid="tweet"],
 body:has([data-testid="primaryColumn"]) [data-testid="sidebarColumn"] section {{ background-color: {surface} !important; }}
+/* X mixes fixed black cards into its dark layout; recolor those cards too. */
+body:has([data-testid="primaryColumn"]) [data-testid="primaryColumn"] > *,
+body:has([data-testid="primaryColumn"]) [data-testid="sidebarColumn"] > *,
+body:has([data-testid="primaryColumn"]) [data-testid="sidebarColumn"] [data-testid="trend"],
+body:has([data-testid="primaryColumn"]) [data-testid="sidebarColumn"] [data-testid="placementTracking"] {{ background-color: {surface} !important; }}
+/* Google's wordmark is a black SVG on the new-tab page, so invert only that logo. */
+body:has([aria-label="Google Search"]) img[alt="Google"],
+body:has([aria-label="Google Search"]) img.lnXdpd,
+body:has([aria-label="Google Search"]) img[src*="googlelogo"],
+body:has([aria-label="Google Search"]) svg[aria-label="Google"] {{ filter: invert(1) !important; }}
 [data-testid="tweetButtonInline"], [data-testid="SideNav_NewTweet_Button"] {{ background-color: {accent} !important; color: {bg} !important; }}
 body a:not(svg):not(svg *):not(i):not([role="img"]):not([aria-hidden="true"]):not([class*="icon"]):not([class*="Icon"]):not([class*="fa-"]), body [role="link"] {{ color: {accent} !important; }}
 input, textarea, select, [contenteditable="true"], [role="combobox"], [role="searchbox"], [role="textbox"] {{

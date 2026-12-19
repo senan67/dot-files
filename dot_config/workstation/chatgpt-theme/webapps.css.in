@@ -141,3 +141,63 @@ select,
   color: ${fg};
   border-color: ${surface3};
 }
+
+/* Gmail's inbox uses opaque white app panes, even when the browser is dark. */
+body:has(a[href="#inbox"]) .nH,
+body:has(a[href="#inbox"]) .aeF,
+body:has(a[href="#inbox"]) .aeN,
+body:has(a[href="#inbox"]) [role="main"] {
+  background-color: ${bg} !important;
+  color: ${fg} !important;
+}
+
+body:has([gh="tl"]) .nH,
+body:has([gh="tl"]) .aeN,
+body:has([gh="tl"]) .aeF,
+body:has([gh="tl"]) .AO,
+body:has([gh="tl"]) .Cp,
+body:has([gh="tl"]) .aKh,
+body:has([gh="tl"]) .aDP {
+  background-color: ${bg} !important;
+  color: ${fg} !important;
+}
+
+body:has([gh="tl"]) .aeN .nH,
+body:has([gh="tl"]) .aeF .nH,
+body:has([gh="tl"]) .Cp {
+  background-color: ${surface} !important;
+}
+
+body:has([gh="tl"]) .nH,
+body:has([gh="tl"]) .nH * {
+  border-color: ${surface3} !important;
+}
+
+body:has(a[href="#inbox"]) .nH [role="main"],
+body:has(a[href="#inbox"]) .nH .aKh,
+body:has(a[href="#inbox"]) .nH .aDP,
+body:has(a[href="#inbox"]) .nH .Cp {
+  background-color: ${surface} !important;
+  color: ${fg} !important;
+}
+
+body:has(a[href="#inbox"]) .nH [role="main"] *,
+body:has(a[href="#inbox"]) .nH .aKh *,
+body:has(a[href="#inbox"]) .nH .aDP * {
+  color: ${fg} !important;
+  border-color: ${surface3} !important;
+}
+
+body:has(a[href="#inbox"]) .nH .zA,
+body:has(a[href="#inbox"]) .nH .zA:hover {
+  background-color: ${surface} !important;
+}
+
+/* X sidebar promos, trend cards, and composer surfaces use hard-coded black. */
+body:has([data-testid="primaryColumn"]) [data-testid="primaryColumn"] > *,
+body:has([data-testid="primaryColumn"]) [data-testid="sidebarColumn"] > *,
+body:has([data-testid="primaryColumn"]) [data-testid="sidebarColumn"] [data-testid="trend"],
+body:has([data-testid="primaryColumn"]) [data-testid="sidebarColumn"] [data-testid="placementTracking"] {
+  background-color: ${surface} !important;
+  color: ${fg} !important;
+}

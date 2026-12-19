@@ -103,10 +103,10 @@ def backdrop(w, h, bg_hex, accent_hex, fg_hex, ghost_hex, font):
 
     # The title is part of the cached backdrop. The changing game HUD is drawn
     # separately so the clock and score stay crisp without repainting the maze.
-    art.set_font_size(max(18, size * 0.9))
+    art.set_font_size(max(15, size * 0.52))
     art.set_source_rgb(*accent)
     title = "PAC-MAN   /   ASCII ARCADE"
-    art.move_to((w - art.text_extents(title)[4]) / 2, size * 1.55)
+    art.move_to((w - art.text_extents(title)[4]) / 2, size * 1.05)
     art.show_text(title)
     return surface, (left, top, cell_w, cell_h, size), (bg, accent, fg, ghost)
 
@@ -197,18 +197,18 @@ def paint(ctx, w, h, palette, font, t):
         ctx.show_text(message)
 
     # Persistent scoreboard and live local clock.
-    hud_y = size * 4.0
-    ctx.set_font_size(max(16, size * 0.58))
+    hud_y = size * 2.35
+    ctx.set_font_size(max(14, size * 0.42))
     ctx.set_source_rgb(*fg)
     score = (step * 10 + int(t // 24) * 500) % 100000
     score_label = f"1UP {score:05d}"
     high_label = "HIGH 08600"
     lives_label = "LIVES <3 <3 <3"
-    ctx.move_to(left, hud_y)
+    ctx.move_to(24, hud_y)
     ctx.show_text(score_label)
-    ctx.move_to(w - left - ctx.text_extents(lives_label)[4], hud_y)
+    ctx.move_to(w - 24 - ctx.text_extents(lives_label)[4], hud_y)
     ctx.show_text(lives_label)
-    ctx.move_to((w - ctx.text_extents(high_label)[4]) / 2, hud_y + size * 1.15)
+    ctx.move_to((w - ctx.text_extents(high_label)[4]) / 2, hud_y)
     ctx.show_text(high_label)
     clock = datetime.now().strftime("%a %d %b   %H:%M:%S")
     clock_width = ctx.text_extents(clock)[4]
@@ -216,8 +216,8 @@ def paint(ctx, w, h, palette, font, t):
     ctx.set_source_rgb(*accent)
     ctx.show_text(clock)
 
-    footer = "INSERT COIN"
-    ctx.set_font_size(max(13, size * 0.36))
+    footer = "INSERT COIN   /   PRESS ANY KEY TO RETURN"
+    ctx.set_font_size(max(12, size * 0.30))
     ctx.set_source_rgb(*ghost)
     ctx.move_to(24, h - 18)
     ctx.show_text(footer)
