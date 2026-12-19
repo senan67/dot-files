@@ -51,6 +51,16 @@
   --color-background-elevated: ${surface} !important;
   --color-text: ${fg} !important;
   --color-accent: ${accent} !important;
+  --background-base: ${bg} !important;
+  --background-highlight: ${surface} !important;
+  --background-press: ${surface3} !important;
+  --background-elevated-base: ${surface} !important;
+  --background-tinted-base: ${surface} !important;
+  --text-base: ${fg} !important;
+  --text-subdued: ${muted} !important;
+  --essential-base: ${accent} !important;
+  --essential-bright-accent: ${accent} !important;
+  --decorative-subdued: ${surface3} !important;
 }
 
 html,

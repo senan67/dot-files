@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Workstation Theme for Web Apps",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Match supported web apps to the active workstation palette.",
   "content_scripts": [
     {
@@ -33,6 +33,7 @@
         "https://maps.google.com/*",
         "https://photos.google.com/*",
         "https://web.whatsapp.com/*",
+        "https://open.spotify.com/*",
         "https://www.udemy.com/*",
         "https://udemy.com/*",
         "https://x.com/*",

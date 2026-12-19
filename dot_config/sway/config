@@ -66,11 +66,11 @@ bindsym $mod+Left focus left
 bindsym $mod+Right focus right
 bindsym $mod+Up focus up
 bindsym $mod+Down focus down
+bindsym $mod+Alt+Left swap container with left
+bindsym $mod+Alt+Right swap container with right
+bindsym $mod+Alt+Up swap container with up
+bindsym $mod+Alt+Down swap container with down
 
-bindsym $mod+Shift+Left swap container with left
-bindsym $mod+Shift+Right swap container with right
-bindsym $mod+Shift+Up swap container with up
-bindsym $mod+Shift+Down swap container with down
 
 bindsym --no-repeat $mod+f fullscreen toggle
 bindsym --no-repeat $mod+Alt+f exec ~/.local/bin/ws-maximize --bars
@@ -168,6 +168,22 @@ bindsym $mod+Shift+f exec ~/.local/bin/ws-launch --focus org.gnome.Nautilus naut
 bindsym $mod+Shift+t exec ~/.local/bin/ws-launch --focus org.workstation.Btop ghostty --class=org.workstation.Btop --gtk-single-instance=false -e btop
 
 # Graphical applications
+bindsym $mod+Shift+Return exec ~/.local/bin/ws-launch --new chromium /usr/bin/chromium
+bindsym $mod+Shift+b exec ~/.local/bin/ws-launch --new chromium /usr/bin/chromium
+bindsym $mod+Shift+Alt+b exec ~/.local/bin/ws-launch --new chromium /usr/bin/chromium --incognito
+bindsym $mod+Shift+c exec ~/.local/bin/ws-launch --new --web calendar
+bindsym $mod+Shift+e exec ~/.local/bin/ws-launch --new --web gmail
+bindsym $mod+Shift+Alt+e exec ~/.local/bin/ws-launch --new chromium /usr/bin/chromium 'https://mail.google.com/mail/u/0/#compose'
+bindsym $mod+Shift+a exec ~/.local/bin/ws-launch --new --web chatgpt
+bindsym $mod+Shift+Alt+a exec ~/.local/bin/ws-launch --new --web grok
+bindsym $mod+Shift+g exec ~/.local/bin/ws-launch --new --web whatsapp
+bindsym $mod+Shift+Alt+g exec ~/.local/bin/ws-launch --new --web whatsapp
+bindsym $mod+Shift+Ctrl+g exec ~/.local/bin/ws-launch --new --web github
+bindsym $mod+Shift+p exec ~/.local/bin/ws-launch --new --web photos
+bindsym $mod+Shift+s exec ~/.local/bin/ws-launch --new --web maps
+bindsym $mod+Shift+y exec ~/.local/bin/ws-launch --new --web youtube
+bindsym $mod+Shift+x exec ~/.local/bin/ws-launch --new --web x
+bindsym $mod+Shift+Alt+x exec ~/.local/bin/ws-launch --new chromium /usr/bin/chromium 'https://x.com/compose/post'
 bindsym $mod+Shift+v exec ~/.local/bin/ws-launch --focus com.microsoft.VSCode code
 bindsym $mod+Shift+o exec ~/.local/bin/ws-launch --focus md.obsidian.Obsidian flatpak run md.obsidian.Obsidian
 
@@ -256,6 +272,8 @@ bindsym XF86AudioPause exec ~/.local/bin/ws-lofi pause
 bindsym XF86AudioNext exec ~/.local/bin/ws-lofi next
 bindsym XF86AudioPrev exec ~/.local/bin/ws-lofi previous
 bindsym XF86AudioStop exec ~/.local/bin/ws-lofi stop
+bindsym Alt+XF86AudioPlay exec playerctl next
+bindsym Alt+Shift+XF86AudioPlay exec playerctl previous
 
 # END HARDWARE CONTROLS
 
@@ -307,7 +325,7 @@ bindsym $mod+Shift+Right resize grow width 5 ppt
 bindsym $mod+Shift+Up resize shrink height 5 ppt
 bindsym $mod+Shift+Down resize grow height 5 ppt
 bindsym $mod+Ctrl+a exec ~/.local/bin/ws sound
-bindsym $mod+Shift+Alt+f exec ~/.local/bin/ws-launch --focus org.gnome.Nautilus nautilus
+bindsym $mod+Shift+Alt+f exec ~/.local/bin/ws-file-here
 bindsym Alt+XF86MonBrightnessUp exec ~/.local/bin/ws brightness 1%+
 bindsym Alt+XF86MonBrightnessDown exec ~/.local/bin/ws brightness 1%-
 bindsym Alt+XF86AudioRaiseVolume exec ~/.local/bin/ws audio 1%+

@@ -1,0 +1,81 @@
+#!/usr/bin/python3
+"""Open the focused terminal's working directory in Files."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+
+
+SHELLS = {"bash", "zsh", "fish", "sh", "nu"}
+
+
+def descendants(root, parents):
+    found = []
+    pending = [root]
+    while pending:
+        parent = pending.pop()
+        for pid, ppid, name in parents:
+            if ppid == parent:
+                found.append((pid, name))
+                pending.append(pid)
+    return found
+
+
+def main():
+    tree = json.loads(subprocess.check_output(["swaymsg", "-rt", "get_tree"]))
+    nodes = []
+
+    def walk(node):
+        if node.get("focused"):
+            nodes.append(node)
+        for key in ("nodes", "floating_nodes"):
+            for child in node.get(key, []):
+                walk(child)
+
+    walk(tree)
+    cwd = Path.home()
+    if nodes and nodes[0].get("app_id", "").casefold() in {
+        "com.mitchellh.ghostty",
+        "org.wezfurlong.wezterm",
+        "foot",
+        "kitty",
+    }:
+        pid = nodes[0].get("pid")
+        if pid:
+            processes = []
+            for line in subprocess.check_output(
+                ["ps", "-eo", "pid=,ppid=,comm="], text=True
+            ).splitlines():
+                try:
+                    child, parent, name = line.strip().split(None, 2)
+                    processes.append((int(child), int(parent), name))
+                except ValueError:
+                    continue
+            candidates = descendants(int(pid), processes)
+            shell = next(
+                (child for child, name in reversed(candidates) if name in SHELLS),
+                int(pid),
+            )
+            try:
+                candidate = Path(os.readlink(f"/proc/{shell}/cwd"))
+                if candidate.is_dir():
+                    cwd = candidate
+            except OSError:
+                pass
+    launcher = str(Path.home() / ".local/bin/ws-launch")
+    os.execv(
+        launcher,
+        [
+            launcher,
+            "--new",
+            "org.gnome.Nautilus",
+            "nautilus",
+            "--new-window",
+            str(cwd),
+        ],
+    )
+
+
+if __name__ == "__main__":
+    main()
