@@ -11,6 +11,7 @@ bin_dir = home / ".local/bin"
 os.environ["PATH"] = str(bin_dir) + ":" + os.environ["PATH"]
 sys.path.insert(0, str(cfg))
 from pages import pages
+from appicons import app_icon_name
 
 actions = dict(pages["Workstation"])
 search = {"Web apps": "webapps", "Terminal": "terminal"}
@@ -214,12 +215,12 @@ def menu(mode):
             continue
         if app.get_id() == "org.gnome.Settings.desktop":
             name = "GNOME Settings"
-        icon = app.get_icon()
+        icon_name = app_icon_name(app)
         entries.append(
             (
                 name,
-                icon.to_string()
-                if icon
+                icon_name
+                if icon_name
                 else "texmaker"
                 if name.casefold() == "texdoctk"
                 else "application-x-executable",

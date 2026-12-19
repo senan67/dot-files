@@ -88,7 +88,7 @@ def main():
     from gi.repository import Gtk, Gdk, Gio, GioUnix, GLib, GtkLayerShell as Layer
 
     sys.path.insert(0, str(Path.home() / ".config/workstation"))
-    from appicons import launcher_icon
+    from appicons import app_icon_name, launcher_icon
     from window_actions import focused_workspace
 
     runtime = Path(os.environ["XDG_RUNTIME_DIR"])
@@ -166,9 +166,13 @@ def main():
         ]
         if isinstance(app, GioUnix.DesktopAppInfo) and app.get_startup_wm_class():
             keys.append(app.get_startup_wm_class())
+        icon = app.get_icon()
+        if isinstance(icon, Gio.FileIcon):
+            icon_name = app_icon_name(app)
+            icon = Gio.ThemedIcon.new(icon_name) if icon_name else None
         for key in keys:
             if key:
-                cache[key.lower()] = (app.get_icon(), app.get_display_name())
+                cache[key.lower()] = (icon, app.get_display_name())
                 desktop_entries[key.lower()] = app.get_id()
     state = {}
     workspace = None

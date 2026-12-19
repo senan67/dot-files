@@ -10,6 +10,21 @@ from pathlib import Path
 from gi.repository import Gio
 from PIL import Image
 
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+
+
+def app_icon_name(app):
+    """Return a theme lookup name, wrapping absolute app artwork when needed."""
+    icon = app.get_icon()
+    if isinstance(icon, Gio.FileIcon):
+        identity = app.get_id() or Path(icon.get_file().get_path()).stem
+        identity = re.sub(r"[^a-zA-Z0-9_.+-]+", "-", identity.removesuffix(".desktop"))
+        return "ws-app-" + identity
+    return icon.to_string() if icon else ""
+
 
 def _palette_color(value, bg, accent, fg):
     """Map artwork into paper, accent, and shaded-accent theme roles."""
@@ -71,15 +86,29 @@ def themed_icons(config, bg, accent, fg):
         "chromium",
         "org.gnome.Nautilus",
     }
+    file_icons = {}
     for app in Gio.AppInfo.get_all():
         icon = app.get_icon()
-        if app.should_show() and isinstance(icon, Gio.ThemedIcon):
+        if not app.should_show() or not icon:
+            continue
+        if isinstance(icon, Gio.ThemedIcon):
             names.add(icon.get_names()[0])
-    paths = {
-        name: source / (name + ".svg")
-        for name in names
-        if re.fullmatch(r"[\w.+-]+", name)
-    }
+        elif isinstance(icon, Gio.FileIcon):
+            path = icon.get_file().get_path()
+            if path:
+                file_icons[app_icon_name(app)] = Path(path)
+    original_theme = Gtk.IconTheme.new()
+    original_theme.set_custom_theme("Papirus-Dark")
+    paths = {}
+    for name in names:
+        if not re.fullmatch(r"[\w.+-]+", name):
+            continue
+        info = original_theme.choose_icon(
+            [name], 128, Gtk.IconLookupFlags.FORCE_SIZE
+        )
+        if info and info.get_filename():
+            paths[name] = Path(info.get_filename())
+    paths.update(file_icons)
     for key in json.loads((config / "workstation/apps.json").read_text()):
         if not re.fullmatch("[a-z0-9-]+", key):
             continue
