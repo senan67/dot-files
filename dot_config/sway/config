@@ -302,6 +302,10 @@ bindsym $mod+minus resize grow width 5 ppt
 bindsym $mod+equal resize shrink width 5 ppt
 bindsym $mod+Shift+minus resize shrink height 5 ppt
 bindsym $mod+Shift+equal resize grow height 5 ppt
+bindsym $mod+Shift+Left resize shrink width 5 ppt
+bindsym $mod+Shift+Right resize grow width 5 ppt
+bindsym $mod+Shift+Up resize shrink height 5 ppt
+bindsym $mod+Shift+Down resize grow height 5 ppt
 bindsym $mod+Ctrl+a exec ~/.local/bin/ws sound
 bindsym $mod+Shift+Alt+f exec ~/.local/bin/ws-launch --focus org.gnome.Nautilus nautilus
 bindsym Alt+XF86MonBrightnessUp exec ~/.local/bin/ws brightness 1%+

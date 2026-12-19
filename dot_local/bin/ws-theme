@@ -538,9 +538,23 @@ font_family = selected_font.replace("\\", "\\\\").replace('"', '\\"')
 font_scale = fonts.current_size() / 13 * 100
 browser_css = f'''/* Follow the active Workstation font without changing icon glyphs. */
 html {{ font-size: {font_scale:.2f}% !important; }}
+html, body {{
+  color-scheme: {"light" if light else "dark"} !important;
+  background-color: {bg} !important;
+  color: {fg} !important;
+  scrollbar-color: {accent} {surface};
+}}
 body, body *:not(svg):not(svg *):not(i):not([role="img"]):not([aria-hidden="true"]):not([class*="icon"]):not([class*="Icon"]):not([class*="fa-"]) {{
   font-family: "{font_family}", sans-serif !important;
 }}
+a, [role="link"] {{ color: {accent} !important; }}
+input, textarea, select, [contenteditable="true"] {{
+  color-scheme: {"light" if light else "dark"} !important;
+  background-color: {surface} !important;
+  color: {fg} !important;
+  border-color: {surface3} !important;
+}}
+::selection {{ background: {accent} !important; color: {bg} !important; }}
 '''
 save("workstation/chatgpt-theme/browser.css", browser_css)
 webapps_css = Template(

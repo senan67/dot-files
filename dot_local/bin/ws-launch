@@ -152,6 +152,8 @@ def main(app, *cmd):
             "--no-default-browser-check",
             "--password-store=gnome-libsecret",
             "--user-data-dir=" + str(profile),
+            "--force-dark-mode",
+            "--enable-features=WebContentsForceDark",
             "--class=" + app,
             "--app=" + url,
         ]
@@ -178,10 +180,14 @@ def main(app, *cmd):
         )
     elif app.lower() in {"chromium", "chromium-browser"}:
         profile = Path.home() / ".config/chromium"
+        cmd.extend(("--force-dark-mode", "--enable-features=WebContentsForceDark"))
         extensions = [
             Path.home() / ".config/workstation/chromium-theme",
             Path.home() / ".config/workstation/chatgpt-theme",
         ]
+        blocker = Path.home() / ".local/share/workstation/extensions/ublock-origin-lite"
+        if (blocker / "manifest.json").is_file():
+            extensions.append(blocker)
         extensions = [
             str(path) for path in extensions if (path / "manifest.json").is_file()
         ]
