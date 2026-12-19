@@ -155,8 +155,9 @@ def themed_icons(config, bg, accent, fg):
     for tool, spec in tools.items():
         icon = spec.get("icon")
         if icon:
+            custom = config / "workstation/icons" / (tool + ".svg")
             image = local / "webapps" / (tool_art.get(tool, icon) + ".png")
-            candidates = [source / (icon + ".svg"), image]
+            candidates = [custom, source / (icon + ".svg"), image]
             if tool == "copilot":
                 copilot = sorted(
                     (Path.home() / ".cache/copilot/pkg/linux-x64").glob(

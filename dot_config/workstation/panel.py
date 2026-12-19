@@ -836,6 +836,7 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
     watched = [
         Path(__file__),
         Path.home() / ".config/workstation/pages.py",
+        Path.home() / ".config/workstation/apps.json",
         Path.home() / ".local/bin/ws-center",
         Path.home() / ".config/sway/config",
         Path.home() / ".local/share/workstation/plugins/installed.json",

@@ -11,13 +11,20 @@ def tree():
 
 
 def focused(node):
-    if node.get("focused"):
-        return node
     for key in ("nodes", "floating_nodes"):
         for child in node.get(key, []):
             result = focused(child)
             if result:
                 return result
+    # Sway also marks the active workspace and tabbed parents as focused;
+    # return the focused leaf window, not one of those containers.
+    if (
+        node.get("focused")
+        and node.get("type") in {"con", "floating_con"}
+        and not node.get("nodes")
+        and not node.get("floating_nodes")
+    ):
+        return node
 
 
 def run(*args):

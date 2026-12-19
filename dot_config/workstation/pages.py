@@ -3,6 +3,7 @@
 pages = {
     "Workstation": [
         ("󰀻   Applications", "Applications"),
+        ("Twitch", ("web", "twitch")),
         ("   Terminal tools", "Terminal tools"),
         ("󰖲   Windows & projects", "Windows & projects"),
         ("󰏘   Appearance", "Appearance"),

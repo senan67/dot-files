@@ -192,14 +192,8 @@ def menu(mode):
         if not icon and local.is_file():
             icon = str(local)
         if icon in ("", "web-browser"):
-            symbol = dict(
-                zip(
-                    json.loads((cfg / "apps.json").read_text()),
-                    "󰚩 󰊠 󰧑 󰫢        ".split(),
-                )
-            ).get(k, "󰖟")
-            name = symbol + "   " + name
-            icon = ""
+            # Prefer each web app's palette-colored logo to initials/generic art.
+            icon = "ws-web-" + k
         entries.append((name, icon, ("web", k)))
 
     if mode != "webapps":
