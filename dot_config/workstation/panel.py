@@ -148,7 +148,7 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         #panel button.active {{background:{surface};box-shadow:inset 3px 0 {accent};}}
         #panel #glyph, #panel #caption {{color:{accent};}}
         #panel.workstation {{padding:16px; border:1px solid {accent};}}
-        #panel.workstation button:hover {{background:alpha({accent},0.12);}}
+        #panel.workstation button:hover {{background:transparent;}}
         #panel.workstation button.active {{background:{surface};box-shadow:inset 3px 0 {accent};}}
         #panel.workstation #keycap {{color:{fg};background:alpha({accent},0.10);padding:1px 7px;border-radius:0;}}
         #panel.workstation entry image {{color:{muted};}}

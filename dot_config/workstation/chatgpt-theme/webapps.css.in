@@ -132,16 +132,6 @@ nav[aria-label] {
   color: ${fg} !important;
 }
 
-input,
-textarea,
-select,
-[contenteditable="true"] {
-  color-scheme: ${scheme};
-  background-color: ${surface};
-  color: ${fg};
-  border-color: ${surface3};
-}
-
 /* Gmail's inbox uses opaque white app panes, even when the browser is dark. */
 body:has(a[href="#inbox"]) .nH,
 body:has(a[href="#inbox"]) .aeF,
@@ -193,11 +183,15 @@ body:has(a[href="#inbox"]) .nH .zA:hover {
   background-color: ${surface} !important;
 }
 
-/* X sidebar promos, trend cards, and composer surfaces use hard-coded black. */
-body:has([data-testid="primaryColumn"]) [data-testid="primaryColumn"] > *,
-body:has([data-testid="primaryColumn"]) [data-testid="sidebarColumn"] > *,
-body:has([data-testid="primaryColumn"]) [data-testid="sidebarColumn"] [data-testid="trend"],
-body:has([data-testid="primaryColumn"]) [data-testid="sidebarColumn"] [data-testid="placementTracking"] {
-  background-color: ${surface} !important;
-  color: ${fg} !important;
+/* GitHub's current Primer variables keep its cards and composer in palette. */
+html:has(body) {
+  --bgColor-default: ${bg} !important;
+  --bgColor-muted: ${surface} !important;
+  --bgColor-inset: ${bg} !important;
+  --bgColor-emphasis: ${surface3} !important;
+  --fgColor-default: ${fg} !important;
+  --fgColor-muted: ${muted} !important;
+  --fgColor-accent: ${accent} !important;
+  --borderColor-default: ${surface3} !important;
+  --borderColor-muted: ${surface3} !important;
 }

@@ -53,7 +53,7 @@ def apps():
         name.casefold()
         for name, _url in json.loads((cfg / "apps.json").read_text()).values()
     }
-    return sorted(
+    result = sorted(
         (
             app
             for app in Gio.AppInfo.get_all()
@@ -71,6 +71,22 @@ def apps():
         ),
         key=lambda x: x.get_display_name().casefold(),
     )
+    # Keep Chromium in the app catalogue with its normal name and icon. The
+    # launcher opens another window when Chromium is already running.
+    chromium = next(
+        (
+            app
+            for app in Gio.AppInfo.get_all()
+            if app.should_show()
+            and app.get_id()
+            and "chromium" in app.get_id().casefold()
+        ),
+        None,
+    )
+    if chromium and all(app.get_id() != chromium.get_id() for app in result):
+        result.append(chromium)
+        result.sort(key=lambda x: x.get_display_name().casefold())
+    return result
 
 
 def launch(app):
@@ -196,20 +212,6 @@ def menu(mode):
             icon = "ws-web-" + k
         entries.append((name, icon, ("web", k)))
 
-    if mode != "webapps":
-        entries.append(
-            (
-                "Chromium Browser · New window",
-                "chromium-browser",
-                [
-                    "ws-launch",
-                    "--new",
-                    "chromium",
-                    "/usr/bin/chromium",
-                    "--new-window",
-                ],
-            )
-        )
     seen = set()
     for app in applications:
         name = app.get_display_name()
@@ -278,6 +280,15 @@ def menu(mode):
             keys[tool] = keys.get(tool) or keys.get("app:" + label.casefold(), "")
             tools.append((label, "ws-tool-" + tool, ("tool", tool)))
         entries.extend(tools)
+    # Keep the Applications page to launchable apps and web apps. Menu actions
+    # such as volume controls and saved folders belong in their named sections.
+    application_rows = [
+        row
+        for row in entries[start_apps:]
+        if hasattr(row[2], "get_icon")
+        or row[2] == "lazydocker"
+        or (isinstance(row[2], tuple) and row[2][0] == "web")
+    ]
     keys["tmux"] = "Super+Alt+Enter"
     keys["Fonts"] = keys.get("fonts", "")
     keys["keyhelp"] = "Super+K"
@@ -382,14 +393,7 @@ def menu(mode):
                     entries.append(row)
                     seen.add(label.split("   ")[-1].casefold())
             book[page] = (section, None)
-        app_rows = [
-            e
-            for e in entries[start_apps:]
-            if hasattr(e[2], "get_icon")
-            or e[2] == "lazydocker"
-            or isinstance(e[2], list)
-            or (isinstance(e[2], tuple) and e[2][0] in ("web", "tool"))
-        ]
+        app_rows = application_rows
         app_rows.sort(key=lambda e: e[0].split("   ")[-1].casefold())
         from plugin_manager import STATE, read as plugin_read
 

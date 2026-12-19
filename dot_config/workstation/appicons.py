@@ -19,8 +19,11 @@ from gi.repository import Gtk
 def app_icon_name(app):
     """Return a theme lookup name, wrapping absolute app artwork when needed."""
     icon = app.get_icon()
+    identity = (app.get_id() or "").removesuffix(".desktop")
+    if identity.startswith("webapp-"):
+        return "ws-web-" + identity.removeprefix("webapp-")
     if isinstance(icon, Gio.FileIcon):
-        identity = app.get_id() or Path(icon.get_file().get_path()).stem
+        identity = identity or Path(icon.get_file().get_path()).stem
         identity = re.sub(r"[^a-zA-Z0-9_.+-]+", "-", identity.removesuffix(".desktop"))
         return "ws-app-" + identity
     return icon.to_string() if icon else ""

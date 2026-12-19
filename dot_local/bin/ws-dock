@@ -9,6 +9,8 @@ def app_key(node):
     app = node.get("app_id") or (node.get("window_properties") or {}).get("class")
     if not app:
         return None
+    if app.casefold() in ("chromium-browser", "chromium-browser.desktop"):
+        return "chromium"
     terminal_ids = {
         "ghostty",
         "com.mitchellh.ghostty",
@@ -132,7 +134,7 @@ def main():
             f"""window#ws-dock {{background:transparent;}}
         #box {{background:alpha({palette["surface"]},0.76);border:1px solid {palette["accent"]};padding:4px;}}
         button {{background:transparent;border:0;box-shadow:none;padding:5px;min-width:42px;min-height:42px;}}
-        button:hover {{background:alpha({palette["bg"]},0.88);}}
+        button:hover {{background:transparent;}}
         button.active {{background:alpha({palette["bg"]},0.9);}}
         button.minimized {{opacity:0.6;}}
         tooltip {{background:alpha({palette["bg"]},0.94);color:{palette["fg"]};}}
@@ -140,11 +142,11 @@ def main():
         #ws-window-picker label {{color:{palette["fg"]};}}
         #ws-window-picker #picker-heading {{font-weight:bold;color:{palette["accent"]};}}
         #ws-window-picker #picker-status {{font-size:10pt;color:{palette["muted"]};}}
-        #ws-window-card {{background:alpha({palette["surface"]},0.88);border:1px solid transparent;border-radius:7px;padding:0;transition:background-color 100ms ease;}}
-        #ws-window-card:hover, #ws-window-card.selected-window {{border-color:{palette["accent"]};background:alpha({palette["bg"]},0.94);}}
+        #ws-window-card {{background:alpha({palette["surface"]},0.88);border:1px solid transparent;border-radius:7px;padding:0;transition:none;}}
+        #ws-window-card.selected-window {{border-color:{palette["accent"]};background:alpha({palette["bg"]},0.94);}}
         #ws-window-picker button {{color:{palette["fg"]};}}
         #ws-preview-close {{background:alpha({palette["bg"]},0.9);min-width:18px;min-height:18px;padding:3px;border-radius:4px;}}
-        #ws-preview-close:hover {{background:{palette["secondary"]};color:{palette["bg"]};}}
+        #ws-preview-close:hover {{background:alpha({palette["bg"]},0.9);color:{palette["fg"]};}}
 
         """.encode()
         )

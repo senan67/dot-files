@@ -261,7 +261,7 @@
   "group/metrics": {
     "orientation": "horizontal",
     "drawer": {
-      "transition-duration": 130,
+      "transition-duration": 0,
       "click-to-reveal": true
     },
     "modules": ["custom/expand", "custom/gpu", "custom/temperature", "disk"]
