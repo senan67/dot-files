@@ -9,7 +9,16 @@ def app_key(node):
     app = node.get("app_id") or (node.get("window_properties") or {}).get("class")
     if not app:
         return None
-    if app.casefold() in ("chromium-browser", "chromium-browser.desktop"):
+    folded = app.casefold()
+    if folded in ("dev.diegovsky.riff", "riff"):
+        return None
+    if folded in (
+        "chromium",
+        "chromium-browser",
+        "chromium-browser.desktop",
+        "google-chrome",
+        "google-chrome-stable",
+    ):
         return "chromium"
     terminal_ids = {
         "ghostty",
@@ -196,16 +205,17 @@ def main():
         b.set_can_focus(False)
         b.set_focus_on_click(False)
         b.set_tooltip_text(label)
-        pix = launcher_icon(icon or "window-new-symbolic", 42, palette)
+        icon = icon or "application-x-executable"
+        pix = launcher_icon(icon, 42, palette)
         image = (
             Gtk.Image.new_from_pixbuf(pix)
             if pix
             else Gtk.Image.new_from_icon_name(
-                "window-new-symbolic", Gtk.IconSize.DIALOG
+                "application-x-executable", Gtk.IconSize.DIALOG
             )
         )
         b.add(image)
-        artwork.append((image, icon or "window-new-symbolic"))
+        artwork.append((image, icon))
         b.connect("clicked", lambda _: callback())
         return b
 
@@ -666,7 +676,7 @@ def main():
                 else:
                     icon_name = None
                 icon = icon_name or (
-                    info[0].to_string() if info[0] else "window-new-symbolic"
+                    info[0].to_string() if info[0] else "application-x-executable"
                 )
                 b = button(icon, info[1], lambda key=app: click(key))
                 buttons[app] = b

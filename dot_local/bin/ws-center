@@ -59,6 +59,7 @@ def apps():
             for app in Gio.AppInfo.get_all()
             if app.should_show()
             and app.get_id()
+            and app.get_display_name().casefold() != "riff"
             and not app.get_id().startswith("webapp-")
             and not (
                 app.get_id().casefold().startswith("chrome-")

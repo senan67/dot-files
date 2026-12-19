@@ -22,6 +22,8 @@ def app_icon_name(app):
     identity = (app.get_id() or "").removesuffix(".desktop")
     if identity.startswith("webapp-"):
         return "ws-web-" + identity.removeprefix("webapp-")
+    if identity.casefold() in {"chromium", "chromium-browser", "google-chrome"}:
+        return "chromium"
     if isinstance(icon, Gio.FileIcon):
         identity = identity or Path(icon.get_file().get_path()).stem
         identity = re.sub(r"[^a-zA-Z0-9_.+-]+", "-", identity.removesuffix(".desktop"))
