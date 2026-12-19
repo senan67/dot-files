@@ -27,12 +27,20 @@ def app_icon_name(app):
 
 
 def _palette_color(value, bg, accent, fg):
-    """Map app artwork to Omarchy-style accent and paper icon roles."""
+    """Keep artwork detail with accent shadows and brighter paper highlights."""
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
         return value
     rgb = tuple(int(value[i : i + 2], 16) / 255 for i in (1, 3, 5))
     lightness = max(rgb) * 0.45 + sum(rgb) / 3 * 0.55
-    return fg if lightness >= 0.92 else accent
+    if lightness <= 0.32:
+        return accent
+    if lightness >= 0.78:
+        return fg
+    mix = (lightness - 0.32) / (0.78 - 0.32)
+    return "#" + "".join(
+        f"{round(int(accent[i:i + 2], 16) * (1 - mix) + int(fg[i:i + 2], 16) * mix):02x}"
+        for i in (1, 3, 5)
+    )
 
 
 def themed_svg(svg, bg, accent, fg):
@@ -201,10 +209,7 @@ def themed_icons(config, bg, accent, fg):
                 if not a:
                     pixels.append((r, g, b, a))
                     continue
-                lum = (r * 0.2126 + g * 0.7152 + b * 0.0722) / 255
-                color = fg if lum > 0.92 else accent if lum < 0.12 else _palette_color(
-                    "#%02x%02x%02x" % (r, g, b), bg, accent, fg
-                )
+                color = _palette_color("#%02x%02x%02x" % (r, g, b), bg, accent, fg)
                 pixels.append((*tuple(int(color[i:i+2], 16) for i in (1, 3, 5)), a))
             image.putdata(pixels)
             buf = io.BytesIO()
