@@ -37,6 +37,32 @@ MAZE = (
 MAZE_WIDTH = max(map(len, MAZE))
 
 
+def arcade_route():
+    """Precompute a connected arcade walk through every pellet corridor."""
+    open_cells = {
+        (row, col)
+        for row, line in enumerate(MAZE)
+        for col, char in enumerate(line)
+        if char in ".o"
+    }
+    route = []
+
+    def visit(cell, seen):
+        seen.add(cell)
+        route.append(cell)
+        row, col = cell
+        for neighbor in ((row, col + 1), (row + 1, col), (row, col - 1), (row - 1, col)):
+            if neighbor in open_cells and neighbor not in seen:
+                visit(neighbor, seen)
+                route.append(cell)
+
+    visit(min(open_cells), set())
+    return tuple(route)
+
+
+ROUTE = arcade_route()
+
+
 def rgb(value):
     return tuple(channel / 255 for channel in bytes.fromhex(value.lstrip("#")))
 
@@ -101,49 +127,62 @@ def paint(ctx, w, h, palette, font, t):
     ctx.set_source_surface(surface, 0, 0)
     ctx.paint()
 
-    # Clear the crumbs Pac-Man has eaten on the lower track until he loops back.
-    lane_row = 24
-    lane_low, lane_high = 1, len(MAZE[lane_row]) - 2
-    pac_col, moving_right = lane_position(t, lane_low, lane_high, 4.2)
-    eaten_edge = int(pac_col)
+    # Pac-Man walks the connected corridors, clearing pellets as he goes.
+    pace = t * 5.0
+    step = int(pace) % len(ROUTE)
+    fraction = pace - int(pace)
+    row0, col0 = ROUTE[step]
+    row1, col1 = ROUTE[(step + 1) % len(ROUTE)]
+    pac_row = row0 + (row1 - row0) * fraction
+    pac_col = col0 + (col1 - col0) * fraction
+    eaten = set(ROUTE[: step + 1])
     ctx.select_font_face(font, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
     ctx.set_font_size(size)
     ctx.set_source_rgb(*bg)
-    for col in range(lane_low, lane_high + 1):
-        if (moving_right and col < eaten_edge) or (not moving_right and col > eaten_edge):
+    for row, col in eaten:
+        if MAZE[row][col] in ".o":
             ctx.rectangle(
                 left + col * cell_w,
-                top + lane_row * cell_h - size,
+                top + row * cell_h - size,
                 cell_w,
                 cell_h,
             )
     ctx.set_source_rgb(*bg)
     ctx.fill()
 
-    # Four ghosts roam separate corridors and change direction at the ends.
-    ghost_lanes = ((4, 3.0, 0), (20, 2.4, 0), (4, 3.6, 13), (20, 2.8, 7))
+    # Four ghosts pursue Pac-Man along the maze's valid connected paths.
     ghost_colors = (accent, ghost, fg, accent)
-    for index, (row, speed, offset) in enumerate(ghost_lanes):
-        lo, hi = (1, len(MAZE[row]) - 2) if row == 4 else (6, len(MAZE[row]) - 8)
-        col, _ = lane_position(t, lo, hi, speed, offset)
+    ghost_offsets = (22, 53, 91, 137)
+    for index, offset in enumerate(ghost_offsets):
+        ghost_progress = (pace - offset) % len(ROUTE)
+        ghost_step = int(ghost_progress)
+        ghost_fraction = ghost_progress - ghost_step
+        gr0, gc0 = ROUTE[ghost_step]
+        gr1, gc1 = ROUTE[(ghost_step + 1) % len(ROUTE)]
+        row = gr0 + (gr1 - gr0) * ghost_fraction
+        col = gc0 + (gc1 - gc0) * ghost_fraction
         glyph = "M" if int(t * 3 + index) % 2 else "W"
         ctx.set_source_rgb(*ghost_colors[index])
         ctx.move_to(left + col * cell_w, top + row * cell_h)
         ctx.show_text(glyph)
 
-    # Pac-Man chomps back and forth, visibly following the maze's long corridor.
+    # Chomp orientation follows Pac-Man's current path segment.
     ctx.set_source_rgb(*fg)
-    ctx.move_to(left + pac_col * cell_w, top + lane_row * cell_h)
-    ctx.show_text("C" if int(t * 7) % 2 else (">" if moving_right else "<"))
+    if int(t * 7) % 2:
+        mouth = ">" if col1 > col0 else "<" if col1 < col0 else "v" if row1 > row0 else "^"
+    else:
+        mouth = "C"
+    ctx.move_to(left + pac_col * cell_w, top + pac_row * cell_h)
+    ctx.show_text(mouth)
 
     # A twinkling bonus fruit and power-up message give the idle scene an arcade beat.
     if int(t * 2) % 2:
         ctx.set_source_rgb(*accent)
-        ctx.move_to(left + (MAZE_WIDTH // 2) * cell_w, top + 4 * cell_h)
-        ctx.show_text("*")
+        ctx.move_to(left + (MAZE_WIDTH - 3) * cell_w, top + 4 * cell_h)
+        ctx.show_text("CH")
     beat = t % 24
-    if beat < 2.8:
-        message = "POWER PELLET!   +500"
+    if t < 3 or beat < 2.8:
+        message = "READY!" if t < 3 else "POWER PELLET!   +500"
         ctx.set_font_size(max(18, size * 0.62))
         text_width = ctx.text_extents(message)[4]
         box_w, box_h = text_width + 44, size * 1.8
@@ -161,9 +200,9 @@ def paint(ctx, w, h, palette, font, t):
     hud_y = max(32, top - cell_h * 1.48)
     ctx.set_font_size(max(15, size * 0.43))
     ctx.set_source_rgb(*fg)
-    score = int(t * 57) % 100000
+    score = (step * 10 + int(t // 24) * 500) % 100000
     ctx.move_to(left, hud_y)
-    ctx.show_text(f"SCORE {score:05d}    HIGH 08600    LIVES <3 <3 <3")
+    ctx.show_text(f"1UP  {score:05d}    HIGH 08600    LIVES <3 <3 <3")
     clock = datetime.now().strftime("%a %d %b   %H:%M:%S")
     clock_width = ctx.text_extents(clock)[4]
     ctx.move_to(w - left - clock_width, hud_y)

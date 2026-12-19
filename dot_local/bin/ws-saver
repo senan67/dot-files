@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """Animated ASCII in the active desktop palette. The independent session locker handles authentication."""
 
-import fcntl, os, signal
+import fcntl, os, signal, subprocess
 from pathlib import Path
 import gi
 
@@ -35,6 +35,16 @@ def appearance():
 
 style = appearance()
 started = time.monotonic()
+
+if not preview:
+    try:
+        subprocess.run(
+            ["notify-send", "--app-name=Workstation", "Screensaver", "ASCII Pac-Man is playing"],
+            check=False,
+            timeout=2,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        pass
 
 
 def animate(area, ctx):

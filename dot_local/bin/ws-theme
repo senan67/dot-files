@@ -508,16 +508,16 @@ Context=Status
                 themed_symbolic_svg(icon.read_text(), accent, fg),
             )
 
-    for name in (
+    for mime_name in (
         "text-x-script",
         "text-x-generic",
         "application-x-shellscript",
         "application-x-executable",
     ):
-        source = Path("/usr/share/icons/Papirus/64x64/mimetypes") / (name + ".svg")
+        source = Path("/usr/share/icons/Papirus/64x64/mimetypes") / (mime_name + ".svg")
         if source.is_file():
             save(
-                folder + "/64x64/mimetypes/" + name + ".svg",
+                folder + "/64x64/mimetypes/" + mime_name + ".svg",
                 themed_svg(source.read_text(), bg, accent, fg),
             )
     for key, svg in themed_icons(CONFIG, bg, accent, fg):
@@ -547,9 +547,18 @@ html, body {{
 }}
 body, body *:not(svg):not(svg *):not(i):not([role="img"]):not([aria-hidden="true"]):not([class*="icon"]):not([class*="Icon"]):not([class*="fa-"]) {{
   font-family: "{font_family}", sans-serif !important;
+  color: {fg} !important;
+  border-color: {surface3} !important;
 }}
-a, [role="link"] {{ color: {accent} !important; }}
-input, textarea, select, [contenteditable="true"] {{
+header, nav, footer, aside, [role="dialog"], [role="menu"], [role="search"], [role="combobox"], [role="searchbox"], [role="textbox"] {{
+  background-color: {surface} !important;
+  color: {fg} !important;
+}}
+#rcnt, #center_col, #rso, #botstuff, #appbar, #searchform, .RNNXgb {{
+  background-color: transparent !important;
+}}
+body a:not(svg):not(svg *):not(i):not([role="img"]):not([aria-hidden="true"]):not([class*="icon"]):not([class*="Icon"]):not([class*="fa-"]), body [role="link"] {{ color: {accent} !important; }}
+input, textarea, select, [contenteditable="true"], [role="combobox"], [role="searchbox"], [role="textbox"] {{
   color-scheme: {"light" if light else "dark"} !important;
   background-color: {surface} !important;
   color: {fg} !important;
