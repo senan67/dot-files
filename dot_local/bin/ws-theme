@@ -342,7 +342,7 @@ if (papirus / "folder-green.svg").exists():
         f"""[Icon Theme]
 Name={icon_theme}
 Inherits={parent},hicolor
-Directories=scalable/places,scalable/apps,64x64/places,64x64/mimetypes,64x64/devices,scalable/actions,scalable/status
+Directories=scalable/places,scalable/apps,64x64/places,64x64/mimetypes,64x64/devices,scalable/actions,scalable/status,scalable/symbolic-apps,scalable/symbolic-places,scalable/symbolic-mimetypes,scalable/symbolic-devices,scalable/symbolic-actions,scalable/symbolic-status
 
 [scalable/apps]
 Size=128
@@ -387,6 +387,48 @@ Type=Scalable
 Context=Actions
 
 [scalable/status]
+Size=16
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Status
+
+[scalable/symbolic-apps]
+Size=16
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Applications
+
+[scalable/symbolic-places]
+Size=16
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Places
+
+[scalable/symbolic-mimetypes]
+Size=16
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=MimeTypes
+
+[scalable/symbolic-devices]
+Size=16
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Devices
+
+[scalable/symbolic-actions]
+Size=16
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Actions
+
+[scalable/symbolic-status]
 Size=16
 MinSize=16
 MaxSize=512
@@ -446,6 +488,20 @@ Context=Status
         for icon in source.glob("*.svg"):
             save(
                 folder + f"/scalable/{category}/{icon.name}",
+                themed_symbolic_svg(icon.read_text(), accent, fg),
+            )
+    symbols = Path("/usr/share/icons/Papirus-Dark/32x32@2x/symbolic")
+    for category in (
+        "apps",
+        "places",
+        "mimetypes",
+        "devices",
+        "actions",
+        "status",
+    ):
+        for icon in (symbols / category).glob("*.svg"):
+            save(
+                folder + f"/scalable/symbolic-{category}/" + icon.name,
                 themed_symbolic_svg(icon.read_text(), accent, fg),
             )
 
