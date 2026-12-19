@@ -111,6 +111,7 @@ def themed_icons(config, bg, accent, fg):
         "ghostty",
         "chromium",
         "org.gnome.Nautilus",
+        "texmaker",
     }
     file_icons = {}
     for app in Gio.AppInfo.get_all():
