@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Workstation Theme for ChatGPT",
+  "version": "1.0.0",
+  "description": "Match ChatGPT surfaces and accent controls to the workstation palette.",
+  "content_scripts": [
+    {
+      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*"],
+      "css": ["theme.css"],
+      "run_at": "document_start"
+    }
+  ]
+}

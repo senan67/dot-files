@@ -521,6 +521,19 @@ Context=Status
             )
     for key, svg in themed_icons(CONFIG, bg, accent, fg):
         save(folder + "/scalable/apps/" + key + ".svg", svg)
+
+chatgpt_css = Template(
+    (CONFIG / "workstation/chatgpt-theme/theme.css.in").read_text()
+).substitute(
+    scheme="light" if light else "dark",
+    bg=bg,
+    surface=surface,
+    surface3=blend(surface, bg, 0.28),
+    fg=fg,
+    muted=muted,
+    accent=accent,
+)
+save("workstation/chatgpt-theme/theme.css", chatgpt_css)
 note_targets = {}
 
 

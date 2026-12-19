@@ -160,6 +160,11 @@ def main(app, *cmd):
             "--class=" + app,
             "--app=" + url,
         ]
+        if key == "chatgpt":
+            cmd.append(
+                "--load-extension="
+                + str(Path.home() / ".config/workstation/chatgpt-theme")
+            )
     elif app.lower() in {"chromium", "chromium-browser"}:
         profile = Path.home() / "snap/chromium/common/chromium"
     if force_new:

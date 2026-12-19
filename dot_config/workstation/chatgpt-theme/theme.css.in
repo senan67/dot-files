@@ -1,0 +1,55 @@
+:root,
+.dark,
+.light {
+  color-scheme: ${scheme} !important;
+  --bg-primary: ${bg} !important;
+  --bg-secondary: ${surface} !important;
+  --bg-tertiary: ${surface3} !important;
+  --main-surface-primary: ${bg} !important;
+  --main-surface-secondary: ${surface} !important;
+  --main-surface-tertiary: ${surface3} !important;
+  --message-surface: ${surface} !important;
+  --composer-surface: ${surface} !important;
+  --composer-surface-primary: ${surface} !important;
+  --sidebar-surface: ${bg} !important;
+  --sidebar-surface-primary: ${bg} !important;
+  --sidebar-surface-secondary: ${surface} !important;
+  --sidebar-surface-tertiary: ${surface3} !important;
+  --bg-elevated-primary: ${surface} !important;
+  --bg-elevated-secondary: ${surface3} !important;
+  --bg-secondary-surface: ${surface} !important;
+  --text-primary: ${fg} !important;
+  --text-secondary: ${muted} !important;
+  --text-tertiary: ${muted} !important;
+  --link: ${accent} !important;
+  --interactive-bg-primary-default: ${accent} !important;
+  --interactive-bg-primary-hover: ${accent} !important;
+}
+
+html,
+body,
+#__next {
+  background-color: ${bg} !important;
+  color: ${fg};
+}
+
+a,
+a:hover {
+  color: ${accent};
+}
+
+::selection {
+  background: ${accent};
+  color: ${bg};
+}
+
+:focus-visible {
+  outline-color: ${accent} !important;
+}
+
+button[data-testid="send-button"],
+button[aria-label="Send prompt"],
+button[aria-label="Send message"] {
+  background-color: ${accent} !important;
+  color: ${bg} !important;
+}
