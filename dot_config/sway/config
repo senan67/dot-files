@@ -302,10 +302,6 @@ bindsym $mod+Shift+m exec ~/.local/bin/ws-spotify --resume
 bindsym $mod+Shift+Alt+m exec ~/.local/bin/ws lofi-terminal
 
 # Window focus and swapping follow the standard workstation arrows.
-bindsym $mod+Left focus left
-bindsym $mod+Right focus right
-bindsym $mod+Up focus up
-bindsym $mod+Down focus down
 # Swap the focused window with the neighboring window in that direction.
 bindsym $mod+Shift+Left swap container with left
 bindsym $mod+Shift+Right swap container with right

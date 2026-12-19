@@ -73,7 +73,7 @@ case ${1:-menu} in
   commands) exec ws-center commands ;;
   superfile) exec ws-launch org.workstation.Superfile ghostty --class=org.workstation.Superfile --gtk-single-instance=false -e spf ;;
   lazydocker) exec ws-launch org.workstation.Lazydocker ghostty --class=org.workstation.Lazydocker --gtk-single-instance=false -e lazydocker ;;
-  tmux) exec ghostty -e tmux new-session -A -s main ;;
+  tmux) exec ws-launch --focus org.workstation.Tmux ghostty --class=org.workstation.Tmux --gtk-single-instance=false -e tmux new-session -A -s main ;;
   terminal) exec ghostty ;;
   herdr) exec ws-launch org.workstation.Herdr ghostty --class=org.workstation.Herdr --gtk-single-instance=false -e mise exec -- herdr ;;
   rex) exec ws-launch org.workstation.Rex ghostty --class=org.workstation.Rex --gtk-single-instance=false --title=Rex -e bash -c 'rex --help; exec "$SHELL" -i' ;;
