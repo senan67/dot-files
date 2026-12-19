@@ -6,6 +6,16 @@
   "content_scripts": [
     {
       "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "css": [
+        "browser.css"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
         "https://chatgpt.com/*",
         "https://chat.openai.com/*",
         "https://grok.com/*",

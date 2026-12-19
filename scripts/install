@@ -178,6 +178,22 @@ Categories=Network;
                 "Type=Application\nNoDisplay=true\nX-Workstation=true",
             ).replace("StartupWMClass=webapp-" + key, "StartupWMClass=" + appid)
             files[alias] = (hidden.encode(), 0o600)
+
+# Route the regular Chromium launcher through ws-launch so it receives the
+# active browser theme and uses the same profile as Workstation web apps.
+chromium_desktop = Path("/usr/share/applications/chromium.desktop")
+if chromium_desktop.is_file():
+    chromium_entry = chromium_desktop.read_text()
+    chromium_entry = chromium_entry.replace(
+        "Exec=/usr/bin/chromium",
+        f"Exec={home}/.local/bin/ws-launch --new chromium /usr/bin/chromium",
+    )
+    rel = Path(".local/share/applications/chromium.desktop")
+    tmp = b / rel.name
+    tmp.write_text(chromium_entry)
+    sp.run(["desktop-file-validate", tmp], check=True)
+    files[rel] = (chromium_entry.encode(), 0o600)
+
 for name, icon in {
     "Superfile": "system-file-manager",
     "Neovim": "nvim",

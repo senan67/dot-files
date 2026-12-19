@@ -534,6 +534,15 @@ chatgpt_css = Template(
     accent=accent,
 )
 save("workstation/chatgpt-theme/theme.css", chatgpt_css)
+font_family = selected_font.replace("\\", "\\\\").replace('"', '\\"')
+font_scale = fonts.current_size() / 13 * 100
+browser_css = f'''/* Follow the active Workstation font without changing icon glyphs. */
+html {{ font-size: {font_scale:.2f}% !important; }}
+body, body *:not(svg):not(svg *):not(i):not([role="img"]):not([aria-hidden="true"]):not([class*="icon"]):not([class*="Icon"]):not([class*="fa-"]) {{
+  font-family: "{font_family}", sans-serif !important;
+}}
+'''
+save("workstation/chatgpt-theme/browser.css", browser_css)
 webapps_css = Template(
     (CONFIG / "workstation/chatgpt-theme/webapps.css.in").read_text()
 ).substitute(
@@ -557,6 +566,43 @@ youtube_css = Template(
     accent=accent,
 )
 save("workstation/chatgpt-theme/youtube.css", youtube_css)
+# Chromium's browser frame (tabs, toolbar, and address bar) uses a theme
+# extension; page CSS cannot recolor that native browser chrome.
+def rgb_triplet(value):
+    return [int(value[index : index + 2], 16) for index in (1, 3, 5)]
+
+
+browser_theme = {
+    "manifest_version": 3,
+    "name": "Workstation Active Theme",
+    "version": "1.0.0",
+    "theme": {
+        "colors": {
+            "frame": rgb_triplet(surface),
+            "frame_inactive": rgb_triplet(bg),
+            "frame_incognito": rgb_triplet(surface),
+            "frame_incognito_inactive": rgb_triplet(bg),
+            "toolbar": rgb_triplet(bg),
+            "toolbar_button_icon": rgb_triplet(fg),
+            "toolbar_text": rgb_triplet(fg),
+            "tab_text": rgb_triplet(fg),
+            "tab_background_text": rgb_triplet(muted),
+            "omnibox_background": rgb_triplet(surface),
+            "omnibox_text": rgb_triplet(fg),
+            "bookmark_text": rgb_triplet(fg),
+            "ntp_background": rgb_triplet(bg),
+            "ntp_text": rgb_triplet(fg),
+            "ntp_link": rgb_triplet(accent),
+            "ntp_header": rgb_triplet(fg),
+            "button_background": rgb_triplet(accent),
+        },
+        "tints": {"buttons": [0.45, 0.35, 0.72]},
+    },
+}
+save(
+    "workstation/chromium-theme/manifest.json",
+    json.dumps(browser_theme, indent=2) + "\n",
+)
 note_targets = {}
 
 

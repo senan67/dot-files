@@ -49,6 +49,10 @@ def root():
 
 
 def apps():
+    managed_webapp_names = {
+        name.casefold()
+        for name, _url in json.loads((cfg / "apps.json").read_text()).values()
+    }
     return sorted(
         (
             app
@@ -56,6 +60,10 @@ def apps():
             if app.should_show()
             and app.get_id()
             and not app.get_id().startswith("webapp-")
+            and not (
+                app.get_id().casefold().startswith("chrome-")
+                and app.get_display_name().casefold() in managed_webapp_names
+            )
             and not any(
                 browser in app.get_id().casefold()
                 for browser in ("chromium", "waterfox")

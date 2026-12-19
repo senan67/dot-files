@@ -142,8 +142,9 @@ def main(app, *cmd):
         apps = json.loads((Path.home() / ".config/workstation/apps.json").read_text())
         url = apps[key][1]
         app = "webapp-" + key
-        profile = Path.home() / ".local/share/workstation/web" / key
-        profile.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # Keep one Chromium cookie/profile store for browser and web-app windows.
+        # Separate per-app profiles forced users to sign in to every service again.
+        profile = Path.home() / ".config/chromium"
         cmd = [
             "chromium",
             "--ozone-platform=wayland",
@@ -154,7 +155,10 @@ def main(app, *cmd):
             "--class=" + app,
             "--app=" + url,
         ]
-        extensions = [str(Path.home() / ".config/workstation/chatgpt-theme")]
+        extensions = [
+            str(Path.home() / ".config/workstation/chatgpt-theme"),
+            str(Path.home() / ".config/workstation/chromium-theme"),
+        ]
         if key == "youtube":
             blocker = Path.home() / ".local/share/workstation/extensions/ublock-origin-lite"
             installer = Path.home() / ".local/bin/ws-youtube-blocker-install"
@@ -173,7 +177,16 @@ def main(app, *cmd):
             + ",".join(extensions)
         )
     elif app.lower() in {"chromium", "chromium-browser"}:
-        profile = Path.home() / "snap/chromium/common/chromium"
+        profile = Path.home() / ".config/chromium"
+        extensions = [
+            Path.home() / ".config/workstation/chromium-theme",
+            Path.home() / ".config/workstation/chatgpt-theme",
+        ]
+        extensions = [
+            str(path) for path in extensions if (path / "manifest.json").is_file()
+        ]
+        if extensions:
+            cmd.append("--load-extension=" + ",".join(extensions))
     if force_new:
         cmd = new_command(cmd)
     cfg = Path.home() / ".config/workstation"

@@ -13,8 +13,7 @@ import time, json, sys
 
 cfg = Path.home() / ".config/workstation"
 sys.path.insert(0, str(cfg))
-from saver_scene import paint, clock
-from datetime import datetime
+from saver_scene import paint
 from fonts import current
 from theme_catalog import catalog
 
@@ -41,7 +40,6 @@ started = time.monotonic()
 def animate(area, ctx):
     w, h = area.get_allocated_width(), area.get_allocated_height()
     paint(ctx, w, h, *style, time.monotonic() - started)
-    clock(ctx, w, h, *style, datetime.now())
 
 
 def update():
