@@ -18,71 +18,71 @@
     },
     {
       "type": "os",
-      "keyColor": "#a7c080"
+      "keyColor": "#8aa070"
     },
     {
       "type": "host",
-      "keyColor": "#a7c080"
+      "keyColor": "#8aa070"
     },
     {
       "type": "kernel",
-      "keyColor": "#a7c080"
+      "keyColor": "#8aa070"
     },
     {
       "type": "uptime",
-      "keyColor": "#a7c080"
+      "keyColor": "#8aa070"
     },
     {
       "type": "packages",
-      "keyColor": "#a7c080"
+      "keyColor": "#8aa070"
     },
     {
       "type": "command",
       "key": "Shell",
       "text": "basename \"$SHELL\"",
-      "keyColor": "#a7c080"
+      "keyColor": "#8aa070"
     },
     {
       "type": "display",
-      "keyColor": "#a7c080"
+      "keyColor": "#8aa070"
     },
     {
       "type": "wm",
-      "keyColor": "#a7c080"
+      "keyColor": "#8aa070"
     },
     {
       "type": "command",
       "key": "Theme",
       "text": "cat \"$HOME/.local/state/workstation/current-theme\"",
-      "keyColor": "#a7c080"
+      "keyColor": "#8aa070"
     },
     {
       "type": "terminal",
-      "keyColor": "#a7c080"
+      "keyColor": "#8aa070"
     },
     {
       "type": "terminalfont",
-      "keyColor": "#a7c080"
+      "keyColor": "#8aa070"
     },
     {
       "type": "cpu",
-      "keyColor": "#a7c080"
+      "keyColor": "#8aa070"
     },
     {
       "type": "gpu",
-      "keyColor": "#a7c080"
+      "keyColor": "#8aa070"
     },
     {
       "type": "memory",
-      "keyColor": "#a7c080"
+      "keyColor": "#8aa070"
     },
     {
       "type": "disk",
-      "keyColor": "#a7c080"
+      "keyColor": "#8aa070"
     },
     {
       "type": "battery",
-      "keyColor": "#a7c080"
+      "keyColor": "#8aa070"
     },
     {
       "type": "break"

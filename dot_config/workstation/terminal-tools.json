@@ -2,81 +2,109 @@
   "tmux": {
     "name": "Tmux",
     "check": "tmux",
+    "icon": "tmux",
     "action": "tmux"
   },
   "herdr": {
     "name": "Herdr",
     "check": "herdr",
+    "icon": "utilities-terminal",
     "action": "herdr"
   },
   "rex": {
     "name": "Rex",
     "check": "rex",
+    "icon": "utilities-terminal",
     "action": "rex"
   },
   "superfile": {
     "name": "Superfile",
     "check": "spf",
+    "icon": "system-file-manager",
     "action": "superfile"
   },
   "lazydocker": {
     "name": "Lazydocker",
     "check": "lazydocker",
+    "icon": "docker",
     "action": "lazydocker"
   },
   "pi": {
     "name": "Pi coding agent",
     "check": "pi",
+    "icon": "utilities-terminal",
     "action": "pi"
   },
   "btop": {
     "name": "Btop",
     "check": "btop",
+    "icon": "btop",
     "argv": ["btop"]
   },
   "lazygit": {
     "name": "Lazygit",
     "check": "lazygit",
+    "icon": "git",
     "argv": ["lazygit"]
   },
   "nvim": {
     "name": "Neovim",
     "check": "nvim",
+    "icon": "nvim",
     "argv": ["nvim"]
   },
   "codex": {
     "name": "Codex CLI",
     "check": "codex",
+    "icon": "chatgpt",
     "argv": ["codex"]
   },
   "claude": {
     "name": "Claude CLI",
     "check": "claude",
+    "icon": "claude",
     "argv": ["claude"]
   },
   "opencode": {
     "name": "OpenCode",
     "check": "opencode",
+    "icon": "utilities-terminal",
     "argv": ["opencode"]
   },
   "copilot": {
     "name": "Copilot CLI",
     "check": "copilot",
+    "icon": "copilot",
     "argv": ["copilot"]
   },
   "ghui": {
     "name": "GitHub CLI UI",
     "check": "ghui",
+    "icon": "github",
     "argv": ["ghui"]
   },
   "k9s": {
     "name": "K9s",
     "check": "k9s",
+    "icon": "utilities-terminal",
     "argv": ["k9s"]
   },
   "yazi": {
     "name": "Yazi",
     "check": "yazi",
+    "icon": "system-file-manager",
     "argv": ["yazi"]
+  },
+  "gemini": {
+    "name": "Gemini CLI",
+    "check": "gemini",
+    "icon": "gemini",
+    "argv": ["gemini"]
+  },
+  "grok": {
+    "name": "Grok CLI",
+    "check": "grok",
+    "icon": "grok",
+    "argv": ["grok"]
   }
 }

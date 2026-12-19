@@ -860,6 +860,12 @@ try:
             raise RuntimeError("Editor settings changed during theme selection")
         write(destination(rel), data.encode())
         applied.append(rel)
+    if any(rel.startswith("icons/" + icon_theme + "/") for rel in pending):
+        run(
+            "gtk-update-icon-cache",
+            "--force",
+            str(HOME / ".local/share/icons" / icon_theme),
+        )
     for key, val in changes.items():
         run("gsettings", "set", schema, key, val)
     if needs_binding:

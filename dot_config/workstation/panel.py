@@ -520,6 +520,8 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
                     or hasattr(items[i][2], "get_icon")
                     or isinstance(items[i][2], tuple)
                     and items[i][2][0] == "web"
+                    or isinstance(items[i][2], tuple)
+                    and items[i][2][0] == "tool"
                 )
             ):
                 from appicons import launcher_icon

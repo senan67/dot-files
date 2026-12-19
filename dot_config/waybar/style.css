@@ -2,7 +2,7 @@
 @define-color surface #343f44;
 @define-color fg #d3c6aa;
 @define-color muted #828bb8;
-@define-color blue #a7c080;
+@define-color blue #8aa070;
 @define-color cyan #e69875;
 @define-color green #9ece6a;
 @define-color purple #e69875;
@@ -135,7 +135,7 @@ tooltip {
   font-weight: bold;
 }
 #custom-power {
-  background-color: alpha(#a7c080, 0.78);
+  background-color: alpha(#8aa070, 0.78);
   color: #000000;
 }
 #custom-battery.warning {

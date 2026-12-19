@@ -255,7 +255,7 @@ def menu(mode):
                     row for row in entries if row[0].casefold() != label.casefold()
                 ]
             keys[tool] = keys.get(tool) or keys.get("app:" + label.casefold(), "")
-            tools.append(("   " + label, "utilities-terminal", ("tool", tool)))
+            tools.append((label, "ws-tool-" + tool, ("tool", tool)))
         entries.extend(tools)
     keys["tmux"] = "Super+Alt+Enter"
     keys["Fonts"] = keys.get("fonts", "")

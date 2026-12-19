@@ -20,7 +20,7 @@ default_floating_border pixel 2
 gaps inner 4
 gaps outer 2
 
-client.focused #a7c080 #2d353b #d3c6aa #a7c080 #a7c080
+client.focused #8aa070 #2d353b #d3c6aa #8aa070 #8aa070
 client.focused_inactive #5f605c #343f44 #d3c6aa #5f605c #5f605c
 client.unfocused #343f44 #2d353b #a19a89 #343f44 #343f44
 client.urgent #f7768e #2d353b #d3c6aa #f7768e #f7768e

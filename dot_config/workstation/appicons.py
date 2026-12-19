@@ -1,13 +1,40 @@
-"""Build application icons from installed artwork without modifying the originals."""
+"""Build palette-colored app icons while retaining each icon's silhouette."""
 
 import base64
 import io
 import json
 import re
+from collections import deque
 from pathlib import Path
 
 from gi.repository import Gio
 from PIL import Image
+
+
+def _palette_color(value, bg, accent, fg):
+    """Map source colors to the theme's paper, accent, and shaded accent roles."""
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+        return value
+    rgb = tuple(int(value[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    lightness = max(rgb) * 0.45 + sum(rgb) / 3 * 0.55
+    if lightness >= 0.88:
+        return fg
+    if lightness <= 0.12:
+        return bg
+    # Keep light/dark structure for depth while moving all hues into the theme.
+    amount = max(0.18, min(0.82, lightness))
+    base = tuple(int(accent[i : i + 2], 16) for i in (1, 3, 5))
+    paper = tuple(int(fg[i : i + 2], 16) for i in (1, 3, 5))
+    mapped = tuple(round(c * amount + p * (1 - amount)) for c, p in zip(base, paper))
+    return "#" + "".join(f"{c:02x}" for c in mapped)
+
+
+def _themed_svg(svg, bg, accent, fg):
+    return re.sub(
+        r"#[0-9a-fA-F]{6}",
+        lambda match: _palette_color(match.group(), bg, accent, fg),
+        svg,
+    )
 
 
 def themed_icons(config, bg, accent, fg):
@@ -46,16 +73,76 @@ def themed_icons(config, bg, accent, fg):
                 source / "web-browser.svg",
             )
         paths["ws-web-" + key] = path
+    tools = json.loads((config / "workstation/terminal-tools.json").read_text())
+    tool_art = {
+        "codex": "chatgpt",
+        "claude": "claude",
+        "copilot": "copilot",
+        "gemini": "gemini",
+        "grok": "grok",
+        "ghui": "github",
+    }
+    for tool, spec in tools.items():
+        icon = spec.get("icon")
+        if icon:
+            image = local / "webapps" / (tool_art.get(tool, icon) + ".png")
+            candidates = [source / (icon + ".svg"), image]
+            if tool == "copilot":
+                copilot = sorted(
+                    (Path.home() / ".cache/copilot/pkg/linux-x64").glob(
+                        "*/assets/copilot.svg"
+                    )
+                )
+                if copilot:
+                    candidates.insert(1, copilot[-1])
+            paths["ws-tool-" + tool] = next((p for p in candidates if p.is_file()), candidates[-1])
     for name, path in paths.items():
         if not path.is_file():
             continue
         if path.suffix == ".svg":
-            # Preserve the artist's colors so brand and app icons stay recognizable.
-            yield name, path.read_text()
+            yield name, _themed_svg(path.read_text(), bg, accent, fg)
             continue
         try:
             with Image.open(path) as source_image:
                 image = source_image.convert("RGBA")
+            # Remove a white square around transparent brand artwork (not the
+            # white details inside the logo) using a border-connected flood fill.
+            px = image.load()
+            queue = deque()
+            for x in range(image.width):
+                queue.extend(((x, 0), (x, image.height - 1)))
+            for y in range(image.height):
+                queue.extend(((0, y), (image.width - 1, y)))
+            seen = set()
+            while queue:
+                x, y = queue.popleft()
+                if (x, y) in seen:
+                    continue
+                seen.add((x, y))
+                r, g, b, a = px[x, y]
+                if a and min(r, g, b) > 242 and max(r, g, b) - min(r, g, b) < 12:
+                    px[x, y] = (r, g, b, 0)
+                    if x:
+                        queue.append((x - 1, y))
+                    if x + 1 < image.width:
+                        queue.append((x + 1, y))
+                    if y:
+                        queue.append((x, y - 1))
+                    if y + 1 < image.height:
+                        queue.append((x, y + 1))
+            # Recolor visible pixels into the palette while preserving alpha and
+            # luminance detail, so transparent brand marks stay sharp and legible.
+            pixels = []
+            for r, g, b, a in image.getdata():
+                if not a:
+                    pixels.append((r, g, b, a))
+                    continue
+                lum = (r * 0.2126 + g * 0.7152 + b * 0.0722) / 255
+                color = fg if lum > 0.88 else bg if lum < 0.12 else _palette_color(
+                    "#%02x%02x%02x" % (r, g, b), bg, accent, fg
+                )
+                pixels.append((*tuple(int(color[i:i+2], 16) for i in (1, 3, 5)), a))
+            image.putdata(pixels)
             buf = io.BytesIO()
             image.save(buf, "PNG")
         except OSError:
