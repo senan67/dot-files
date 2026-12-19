@@ -89,7 +89,9 @@ def style(rel, data, name, old=DEFAULT, size=None):
                 + "</family><prefer><family>"
                 + escape(name)
                 + "</family></prefer></alias>"
-                for generic in ("sans-serif", "monospace")
+                # Keep the chosen font for terminal/code text, while allowing
+                # browser pages to retain their intended sans/serif typography.
+                for generic in ("monospace",)
             )
             + "</fontconfig>\n"
         )

@@ -71,6 +71,12 @@
   --color-opac-gd-1: ${surface} !important;
   --color-opac-gd-2: ${surface3} !important;
   --color-brand: ${accent} !important;
+  --color-twitter-black: ${bg} !important;
+  --color-twitter-black-900: ${bg} !important;
+  --color-twitter-black-800: ${surface} !important;
+  --color-twitter-black-700: ${surface3} !important;
+  --color-twitter-text: ${fg} !important;
+  --color-twitter-text-secondary: ${muted} !important;
 }
 
 html,

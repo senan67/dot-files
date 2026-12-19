@@ -535,9 +535,8 @@ chatgpt_css = Template(
     accent=accent,
 )
 save("workstation/chatgpt-theme/theme.css", chatgpt_css)
-font_family = selected_font.replace("\\", "\\\\").replace('"', '\\"')
 font_scale = fonts.current_size() / 13 * 100
-browser_css = f'''/* Follow the active Workstation font without changing icon glyphs. */
+browser_css = f'''/* Keep each website's typeface while following the workstation size and palette. */
 html {{ font-size: {font_scale:.2f}% !important; }}
 html, body {{
   color-scheme: {"light" if light else "dark"} !important;
@@ -546,7 +545,6 @@ html, body {{
   scrollbar-color: {accent} {surface};
 }}
 body, body *:not(svg):not(svg *):not(i):not([role="img"]):not([aria-hidden="true"]):not([class*="icon"]):not([class*="Icon"]):not([class*="fa-"]) {{
-  font-family: "{font_family}", sans-serif !important;
   color: {fg} !important;
   border-color: {surface3} !important;
 }}
@@ -557,6 +555,15 @@ header, nav, footer, aside, [role="dialog"], [role="menu"], [role="search"], [ro
 #rcnt, #center_col, #rso, #botstuff, #appbar, #searchform, .RNNXgb {{
   background-color: transparent !important;
 }}
+body:has([data-testid="primaryColumn"]) {{ background-color: {bg} !important; }}
+[data-testid="primaryColumn"] {{ background-color: {bg} !important; }}
+[data-testid="sidebarColumn"] {{ background-color: {surface} !important; }}
+[data-testid="cellInnerDiv"], [data-testid="tweet"] {{ background-color: {surface} !important; }}
+[data-testid="primaryColumn"] > div, [data-testid="sidebarColumn"] > div,
+[data-testid="sidebarColumn"] [data-testid="trend"],
+[data-testid="sidebarColumn"] [data-testid="card.wrapper"] {{ background-color: {surface} !important; }}
+[data-testid="cellInnerDiv"] > div, [data-testid="tweet"] > div {{ background-color: transparent !important; }}
+[data-testid="tweetButtonInline"], [data-testid="SideNav_NewTweet_Button"] {{ background-color: {accent} !important; color: {bg} !important; }}
 body a:not(svg):not(svg *):not(i):not([role="img"]):not([aria-hidden="true"]):not([class*="icon"]):not([class*="Icon"]):not([class*="fa-"]), body [role="link"] {{ color: {accent} !important; }}
 input, textarea, select, [contenteditable="true"], [role="combobox"], [role="searchbox"], [role="textbox"] {{
   color-scheme: {"light" if light else "dark"} !important;
