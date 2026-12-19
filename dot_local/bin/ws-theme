@@ -342,7 +342,7 @@ if (papirus / "folder-green.svg").exists():
         f"""[Icon Theme]
 Name={icon_theme}
 Inherits={parent},hicolor
-Directories=scalable/places,scalable/apps
+Directories=scalable/places,scalable/apps,64x64/places,64x64/mimetypes,64x64/devices,scalable/actions,scalable/status
 
 [scalable/apps]
 Size=128
@@ -357,6 +357,41 @@ MinSize=16
 MaxSize=512
 Type=Scalable
 Context=Places
+
+[64x64/mimetypes]
+Size=64
+MinSize=16
+MaxSize=64
+Type=Scalable
+Context=MimeTypes
+
+[64x64/places]
+Size=64
+MinSize=16
+MaxSize=64
+Type=Scalable
+Context=Places
+
+[64x64/devices]
+Size=64
+MinSize=16
+MaxSize=64
+Type=Scalable
+Context=Devices
+
+[scalable/actions]
+Size=16
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Actions
+
+[scalable/status]
+Size=16
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Status
 """,
     )
     for suffix in (
@@ -379,6 +414,10 @@ Context=Places
                 .replace("#60924b", blend(accent, bg, 0.32))
             )
             save(folder + f"/scalable/places/folder{suffix}.svg", svg)
+            # GTK and Nautilus also request these names from the Applications
+            # context. Override Papirus's tiny white symbolic aliases with the
+            # same full-size, palette-colored artwork used by Places.
+            save(folder + f"/scalable/apps/folder{suffix}.svg", svg)
     desktop = (
         (papirus / "user-green-desktop.svg")
         .read_text()
@@ -387,8 +426,41 @@ Context=Places
     )
     for label in ("desktop", "user-desktop"):
         save(folder + "/scalable/places/" + label + ".svg", desktop)
-    from appicons import themed_icons
+        save(folder + "/scalable/apps/" + label + ".svg", desktop)
+    from appicons import themed_icons, themed_svg, themed_symbolic_svg
 
+    for category, source in (
+        ("places", Path("/usr/share/icons/Papirus/64x64/places")),
+        ("mimetypes", Path("/usr/share/icons/Papirus/64x64/mimetypes")),
+        ("devices", Path("/usr/share/icons/Papirus/64x64/devices")),
+    ):
+        for icon in source.glob("*.svg"):
+            if category == "places" and icon.name.startswith(("folder-green", "user-green")):
+                continue
+            save(
+                folder + f"/64x64/{category}/{icon.name}",
+                themed_svg(icon.read_text(), bg, accent, fg),
+            )
+    for category in ("actions", "status"):
+        source = Path("/usr/share/icons/Papirus/16x16") / category
+        for icon in source.glob("*.svg"):
+            save(
+                folder + f"/scalable/{category}/{icon.name}",
+                themed_symbolic_svg(icon.read_text(), accent, fg),
+            )
+
+    for name in (
+        "text-x-script",
+        "text-x-generic",
+        "application-x-shellscript",
+        "application-x-executable",
+    ):
+        source = Path("/usr/share/icons/Papirus/64x64/mimetypes") / (name + ".svg")
+        if source.is_file():
+            save(
+                folder + "/64x64/mimetypes/" + name + ".svg",
+                themed_svg(source.read_text(), bg, accent, fg),
+            )
     for key, svg in themed_icons(CONFIG, bg, accent, fg):
         save(folder + "/scalable/apps/" + key + ".svg", svg)
 note_targets = {}

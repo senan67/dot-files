@@ -29,12 +29,24 @@ def _palette_color(value, bg, accent, fg):
     return "#" + "".join(f"{c:02x}" for c in mapped)
 
 
-def _themed_svg(svg, bg, accent, fg):
+def themed_svg(svg, bg, accent, fg):
     return re.sub(
         r"#[0-9a-fA-F]{6}",
         lambda match: _palette_color(match.group(), bg, accent, fg),
         svg,
     )
+
+
+def themed_symbolic_svg(svg, accent, fg):
+    """Tint toolbar/status glyphs with the theme accent and paper highlights."""
+    def color(match):
+        value = match.group()
+        rgb = tuple(int(value[i : i + 2], 16) for i in (1, 3, 5))
+        if min(rgb) >= 238 and max(rgb) - min(rgb) <= 12:
+            return fg
+        return accent
+
+    return re.sub(r"#[0-9a-fA-F]{6}", color, svg)
 
 
 def themed_icons(config, bg, accent, fg):
@@ -100,7 +112,7 @@ def themed_icons(config, bg, accent, fg):
         if not path.is_file():
             continue
         if path.suffix == ".svg":
-            yield name, _themed_svg(path.read_text(), bg, accent, fg)
+            yield name, themed_svg(path.read_text(), bg, accent, fg)
             continue
         try:
             with Image.open(path) as source_image:
