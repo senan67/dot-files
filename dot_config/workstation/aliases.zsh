@@ -1,6 +1,15 @@
 alias wsm='ws settings'
 alias wkeys='ws shortcuts'
 alias wref='ws commands'
+aliashelp() {
+    if (( $+commands[ws] )); then
+        ws commands
+    elif (( $+commands[fzf] )); then
+        alias | fzf --height=90% --prompt='Search aliases > ' --header='Zsh | Shortcut and Full Command Reference'
+    else
+        alias
+    fi
+}
 alias services='systemctl --failed'
 alias userlogs='journalctl --user -b -p warning'
 alias bootlogs='journalctl -b -p err'
@@ -49,6 +58,22 @@ alias fprocess='ps -eo pid,comm,%cpu,%mem --sort=-%cpu | fzf'
 alias ffiles='fdfind --type f --hidden --exclude .git | fzf --preview "batcat --color=always --line-range=:120 {}"'
 alias worktrees='git worktree list'
 alias reviewdiff='git diff | delta'
+alias glog='git log --oneline --decorate -20'
+alias gdiff='git diff'
+alias ghprs='gh pr list'
+alias ghissues='gh issue list'
+alias dockerpsa='docker ps -a'
+alias dockerimages='docker images'
+alias dockerlogs='docker logs --tail=100'
+alias composeconfig='docker compose config'
+alias kctxcurrent='kubectl config current-context'
+alias kget='kubectl get'
+alias kdescribe='kubectl describe'
+alias klogs='kubectl logs --tail=100'
+alias kservices='kubectl get services -A'
+alias tfworkspace='terraform workspace show'
+alias tfproviders='terraform providers'
+alias ansiblehosts='ansible-inventory --list'
 
 autoload -Uz add-zsh-hook
 _workstation_palette() {

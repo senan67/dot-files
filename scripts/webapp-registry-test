@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Exercise fresh web-app registration without touching the real profile."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "dot_local/bin/ws-webapp"
+
+with tempfile.TemporaryDirectory() as temp:
+    home = Path(temp)
+    config = home / ".config/workstation"
+    config.mkdir(parents=True)
+    (config / "apps.json").write_text(json.dumps({"github": ["GitHub", "https://github.com/"]}))
+    state = home / ".local/state/workstation"
+    state.mkdir(parents=True)
+    (state / "current-theme").write_text("Breakwater\n")
+    bindir = home / ".local/bin"
+    bindir.mkdir(parents=True)
+    theme = bindir / "ws-theme"
+    theme.write_text("#!/bin/sh\nprintf '%s\\n' \"$1\" > \"$HOME/theme-called\"\n")
+    theme.chmod(0o755)
+    validator = home / "desktop-file-validate"
+    validator.write_text("#!/bin/sh\nexit 0\n")
+    validator.chmod(0o755)
+    env = {**os.environ, "HOME": str(home), "XDG_CONFIG_HOME": str(home / ".config"), "PATH": f"{home}:{os.environ['PATH']}"}
+
+    def call(*args, ok=True):
+        result = subprocess.run([str(SCRIPT), *args], env=env, capture_output=True, text=True)
+        assert (result.returncode == 0) == ok, (args, result.stdout, result.stderr)
+        return result
+
+    call("add", "proton-mail", "Proton Mail", "https://mail.proton.me/inbox")
+    apps = json.loads((config / "apps.json").read_text())
+    assert apps["proton-mail"] == ["Proton Mail", "https://mail.proton.me/inbox"]
+    assert (config / "apps.json").read_bytes().endswith(b"\n")
+    desktop = home / ".local/share/applications/webapp-proton-mail.desktop"
+    assert desktop.is_file()
+    assert "--web proton-mail" in desktop.read_text()
+    assert (home / "theme-called").read_text() == "Breakwater\n"
+
+    call("add", "proton-mail", "Duplicate", "https://other.example/", ok=False)
+    call("add", "other", "Other", "https://mail.proton.me/settings", ok=False)
+    call("add", "bad-url", "Bad URL", "javascript:alert(1)", ok=False)
+    call("add", "bad-url", "Bad URL", "https:///missing-host", ok=False)
+    assert "proton-mail" in json.loads((config / "apps.json").read_text())
+    call("remove", "../proton-mail", ok=False)
+    assert desktop.is_file()
+    call("remove", "proton-mail")
+    assert "proton-mail" not in json.loads((config / "apps.json").read_text())
+    assert not desktop.exists()
+    assert (home / "theme-called").read_text() == "Breakwater\n"
+
+print("Web-app registry add/remove, validation, shortcut and theme refresh passed")

@@ -592,6 +592,11 @@ site_marker = f'''(() => {{
 }})();
 '''
 save("workstation/chatgpt-theme/site-marker.js", site_marker)
+# WhatsApp's translucent surfaces use comma-delimited RGB custom properties.
+def rgb_triplet(value):
+    return [int(value[index : index + 2], 16) for index in (1, 3, 5)]
+
+
 webapps_css = Template(
     (CONFIG / "workstation/chatgpt-theme/webapps.css.in").read_text()
 ).substitute(
@@ -603,6 +608,8 @@ webapps_css = Template(
     fg=fg,
     muted=muted,
     accent=accent,
+    surface_rgb=", ".join(map(str, rgb_triplet(surface))),
+    surface3_rgb=", ".join(map(str, rgb_triplet(blend(surface, bg, 0.28)))),
 )
 save("workstation/chatgpt-theme/webapps.css", webapps_css)
 youtube_css = Template(
@@ -618,10 +625,6 @@ youtube_css = Template(
 save("workstation/chatgpt-theme/youtube.css", youtube_css)
 # Chromium's browser frame (tabs, toolbar, and address bar) uses a theme
 # extension; page CSS cannot recolor that native browser chrome.
-def rgb_triplet(value):
-    return [int(value[index : index + 2], 16) for index in (1, 3, 5)]
-
-
 browser_theme = {
     "manifest_version": 3,
     "name": "Workstation Active Theme",

@@ -29,6 +29,10 @@ case ${1:-menu} in
     shift
     exec ws-plugin "$@"
     ;;
+  webapp)
+    shift
+    exec ws-webapp "$@"
+    ;;
   clipboard | picker | record | dictate | camera) exec ws-capture "$@" ;;
   screenrecord) exec ws-capture record --menu ;;
   capture) exec ws-center capture ;;

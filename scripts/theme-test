@@ -110,8 +110,8 @@ assert "html[data-workstation-gmail] [data-workstation-email-banner]" in css
 assert 'body:has([gh="tl"]) .aeN [role="link"]:not([aria-current="page"])' in css, f"{name}: Gmail sidebar foreground missing"
 assert 'body:has([gh="tl"]) .hP *' in css, f"{name}: Gmail subject foreground missing"
 assert 'html[data-workstation-webapp="web.whatsapp.com"] body > #app' in css, f"{name}: WhatsApp logged-out shell missing"
-assert 'html[data-workstation-webapp="web.whatsapp.com"] #app :is([role="main"]' in css, f"{name}: WhatsApp QR login panel missing"
-for selector in ("--gm3-sys-color-primary:", "html:has(#side) #app", "tw-core-button-label-text", "#search .MjjYud", '[role="gridcell"]', '[role="complementary"]', 'html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [role="region"]'):
+assert 'html[data-workstation-webapp="web.whatsapp.com"] .landing-main' in css, f"{name}: WhatsApp QR login panel missing"
+for selector in ("--gm3-sys-color-primary:", "--background-default:", "--intro-background:", "--WDS-systems-bubble-surface-incoming:", "--WDS-systems-bubble-surface-outgoing-RGB:", "body.dark.original *", ".landing-wrapper", ".landing-main", "html:has(#side) #app", "tw-core-button-label-text", "#search .MjjYud", '[role="gridcell"]', '[role="complementary"]', 'html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [role="region"]', 'html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] aside', '[data-testid="news_sidebar"]', '[data-testid="trend"]', '[data-testid="trendItem"]', '[data-testid="typeaheadEmptySearch"]', '[id^="typeaheadDropdown"]', '[data-testid="TypeaheadListItem"]', 'aside[aria-label*="Who to follow"]', 'div[aria-label*="Trending now"]', 'form[role="search"] + div'):
     assert selector in css, f"{name}: missing webapp theming hook {selector}"
 assert "color-scheme: light !important" in css if colors["light"] else "color-scheme: dark !important" in css
 assert "${" not in css, f"{name}: unresolved webapp theme variable"

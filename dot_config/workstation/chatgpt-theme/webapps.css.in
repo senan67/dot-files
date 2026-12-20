@@ -204,13 +204,72 @@ html:has([data-testid="rootless-pane"]) [data-testid="rootless-pane"] {
   color: ${fg} !important;
 }
 
-/* WhatsApp and Twitch publish their design tokens on their app shells. */
+/* WhatsApp's current design-token names are used by both its QR login page
+   and chat UI. Keep its QR image and branded logo untouched. */
 /* WhatsApp's logged-out QR screen has no #side yet, so theme that login
-   shell separately. Keep the QR image and its logo untouched. */
+   shell separately. */
 html[data-workstation-webapp="web.whatsapp.com"] body,
 html[data-workstation-webapp="web.whatsapp.com"] body > #app,
 html[data-workstation-webapp="web.whatsapp.com"] #app > div {
   background-color: ${bg} !important;
+  color: ${fg} !important;
+}
+
+html[data-workstation-webapp="web.whatsapp.com"] #app,
+html[data-workstation-webapp="web.whatsapp.com"] body,
+html[data-workstation-webapp="web.whatsapp.com"] body.dark.original *,
+html[data-workstation-webapp="web.whatsapp.com"] body.dark:not(.original) * {
+  --background-default: ${bg} !important;
+  --search-container-background: ${surface} !important;
+  --drawer-background-deep: ${bg} !important;
+  --panel-background-deeper: ${bg} !important;
+  --compose-input-background: ${surface3} !important;
+  --compose-input-border: ${surface3} !important;
+  --conversation-header-border: ${surface3} !important;
+  --conversation-panel-border: ${surface3} !important;
+  --dropdown-background: ${surface} !important;
+  --intro-background: ${surface} !important;
+  --reactions-panel-background-color: ${surface} !important;
+  --primary: ${accent} !important;
+  --primary-strong: ${fg} !important;
+  --secondary: ${muted} !important;
+  --text-primary: ${fg} !important;
+  --text-secondary: ${muted} !important;
+  --icon: ${fg} !important;
+  --border-default: ${surface3} !important;
+  --WDS-background-wash-inset: ${surface} !important;
+  --WDS-background-wash-inset-RGB: ${surface_rgb} !important;
+  --WDS-background-wash-plain: ${bg} !important;
+  --WDS-background-elevated-wash-inset: ${surface} !important;
+  --WDS-surface-default: ${bg} !important;
+  --WDS-surface-emphasized: ${surface} !important;
+  --WDS-surface-elevated-default: ${surface} !important;
+  --WDS-surface-elevated-emphasized: ${surface3} !important;
+  --WDS-content-deemphasized: ${muted} !important;
+  --WDS-content-action-default: ${accent} !important;
+  --WDS-content-disabled: ${muted} !important;
+  --WDS-systems-chat-background-wallpaper: ${bg} !important;
+  --WDS-systems-chat-surface-composer: ${surface} !important;
+  --WDS-systems-chat-surface-tray: ${surface} !important;
+  --WDS-systems-bubble-surface-system: ${surface} !important;
+  --WDS-systems-bubble-surface-incoming: ${surface} !important;
+  --WDS-systems-bubble-surface-incoming-RGB: ${surface_rgb} !important;
+  --WDS-systems-bubble-surface-outgoing: ${surface3} !important;
+  --WDS-systems-bubble-surface-outgoing-RGB: ${surface3_rgb} !important;
+}
+
+html[data-workstation-webapp="web.whatsapp.com"] .landing-wrapper {
+  background-color: ${bg} !important;
+  color: ${fg} !important;
+}
+
+html[data-workstation-webapp="web.whatsapp.com"] .landing-main {
+  background-color: ${surface} !important;
+  border-color: ${surface3} !important;
+  color: ${fg} !important;
+}
+
+html[data-workstation-webapp="web.whatsapp.com"] .landing-wrapper :is(.landing-title, h1, h2, p, span, label, a) {
   color: ${fg} !important;
 }
 
@@ -397,11 +456,39 @@ html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] > div,
 html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] section,
 html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [role="region"],
 html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [role="complementary"],
+html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] aside,
+html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [aria-label],
 html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [data-testid*="card"],
+html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [data-testid="news_sidebar"],
+html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [data-testid="trend"],
+html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [data-testid="trendItem"],
 html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [data-testid*="trend"],
+html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [data-testid*="trend"] > div,
+html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [data-testid*="whoToFollow"],
+html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] aside[aria-label*="Who to follow"],
+html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] form[role="search"] + div,
+html:has([data-testid="sidebarColumn"]) [data-testid="typeaheadEmptySearch"],
+html:has([data-testid="sidebarColumn"]) [id^="typeaheadDropdown"],
+html:has([data-testid="sidebarColumn"]) [data-testid="TypeaheadListItem"],
+html:has([data-testid="sidebarColumn"]) div[aria-label*="Trending now"],
 html:has([data-testid="sidebarColumn"]) [data-testid="tweetTextarea_0"] {
   background-color: ${surface} !important;
   border-color: ${surface3} !important;
+  color: ${fg} !important;
+}
+
+html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] :is([role="region"], [role="complementary"], aside, [aria-label], [data-testid*="card"], [data-testid*="trend"]) *:not(svg):not(svg *):not(img):not(video) {
+  color: ${fg} !important;
+}
+
+html:has([data-testid="sidebarColumn"]) :is(form[role="search"], form[role="search"] input, [role="listbox"], [role="option"], [role="dialog"], [data-testid="typeaheadEmptySearch"], [id^="typeaheadDropdown"], [data-testid="TypeaheadListItem"]) {
+  background-color: ${surface} !important;
+  border-color: ${surface3} !important;
+  color: ${fg} !important;
+}
+
+html:has([data-testid="sidebarColumn"]) :is([data-testid="typeaheadEmptySearch"], [id^="typeaheadDropdown"], [data-testid="TypeaheadListItem"]) *:not(svg):not(svg *):not(img) {
+  color: ${fg} !important;
 }
 
 /* GitHub's current Primer variables keep its cards and composer in palette. */

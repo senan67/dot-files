@@ -9,5 +9,12 @@ rows, commands = alias_rows((root / "dot_config/workstation/aliases.zsh").read_t
 assert len(rows) == len(commands) > 0
 assert any("kpods  ·  DevOps  ·  kubectl get pods -A" in row[0] for row in rows)
 assert any("gitgraph  ·  DevOps  ·  git log" in row[0] for row in rows)
+assert any("klogs  ·  DevOps  ·  kubectl logs --tail=100" in row[0] for row in rows)
+assert any("tfworkspace  ·  DevOps  ·  terraform workspace show" in row[0] for row in rows)
+assert any("dockerlogs  ·  DevOps  ·  docker logs --tail=100" in row[0] for row in rows)
 assert commands[0] and rows[0][0].split("  ·  ")[0]
+aliases = (root / "dot_config/workstation/aliases.zsh").read_text()
+assert "aliashelp() {" in aliases and "ws commands" in aliases
+assert "elif (( $+commands[fzf] )); then" in aliases
+assert "alias | fzf --height=90%" in aliases
 print(f"Searchable alias entries passed for {len(rows)} commands")

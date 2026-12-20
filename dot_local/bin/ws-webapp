@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Register and remove themed Chromium web-app shortcuts."""
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+from urllib.parse import urlsplit, urlunsplit
+
+
+HOME = Path.home()
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config")) / "workstation"
+APPS = CONFIG / "apps.json"
+DESKTOPS = HOME / ".local/share/applications"
+BIN = HOME / ".local/bin"
+
+
+def fail(message):
+    raise SystemExit(message)
+
+
+def read_apps():
+    try:
+        data = json.loads(APPS.read_text())
+    except (OSError, json.JSONDecodeError) as error:
+        fail(f"Cannot read web-app registry {APPS}: {error}")
+    if not isinstance(data, dict):
+        fail("Web-app registry must be a JSON object")
+    for key, value in data.items():
+        if not isinstance(key, str) or not isinstance(value, list) or len(value) != 2:
+            fail("Web-app registry contains an invalid entry")
+    return data
+
+
+def atomic_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".apps-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            json.dump(value, stream, indent=2, ensure_ascii=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+    finally:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+
+
+def normalize_url(value):
+    try:
+        parts = urlsplit(value)
+        port = parts.port
+    except (ValueError, AttributeError):
+        fail("URL is malformed")
+    if parts.scheme.lower() not in {"http", "https"} or not parts.hostname:
+        fail("Use a valid HTTP or HTTPS URL")
+    if parts.username or parts.password:
+        fail("URLs must not contain usernames or passwords")
+    host = parts.hostname.encode("idna").decode("ascii").lower().rstrip(".")
+    if not host or any(ch.isspace() for ch in host):
+        fail("URL host is invalid")
+    netloc = host
+    if port is not None:
+        netloc += f":{port}"
+    return urlunsplit((parts.scheme.lower(), netloc, parts.path or "/", parts.query, parts.fragment)), host
+
+
+def write_desktop(key, name):
+    path = DESKTOPS / f"webapp-{key}.desktop"
+    data = (
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        f"Name={name}\n"
+        f"Icon=ws-web-{key}\n"
+        f'Exec="{BIN / "ws-launch"}" --new --web {key}\n'
+        f"StartupWMClass=webapp-{key}\n"
+        "Categories=Network;\n"
+        "X-Workstation=true\n"
+    )
+    DESKTOPS.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".webapp-", dir=DESKTOPS, text=True)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            stream.write(data)
+        os.chmod(temporary, 0o600)
+        subprocess.run(["desktop-file-validate", temporary], check=True)
+        os.replace(temporary, path)
+    finally:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+
+
+def refresh_theme():
+    theme = (HOME / ".local/state/workstation/current-theme").read_text().strip()
+    subprocess.run([str(BIN / "ws-theme"), theme], check=True)
+
+
+def main(args):
+    if len(args) == 4 and args[0] == "add":
+        _, key, name, raw_url = args
+        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", key):
+            fail("Use a lowercase app key such as proton-mail")
+        if not name.strip() or any(ch in name for ch in "\r\n"):
+            fail("App name must be a single non-empty line")
+        url, host = normalize_url(raw_url)
+        apps = read_apps()
+        if key in apps:
+            fail(f"Web app key already exists: {key}")
+        if any(urlsplit(item[1]).hostname and urlsplit(item[1]).hostname.lower() == host for item in apps.values()):
+            fail(f"A web app for {host} is already registered")
+        apps[key] = [name.strip(), url]
+        atomic_json(APPS, apps)
+        write_desktop(key, name.strip())
+        refresh_theme()
+        print(f"Added {name.strip()} ({host}); shortcut and active theme updated.")
+        return
+    if len(args) == 2 and args[0] == "remove":
+        _, key = args
+        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", key):
+            fail("Use a lowercase app key such as proton-mail")
+        apps = read_apps()
+        if key not in apps:
+            fail(f"No registered web app named {key}")
+        apps.pop(key)
+        atomic_json(APPS, apps)
+        (DESKTOPS / f"webapp-{key}.desktop").unlink(missing_ok=True)
+        refresh_theme()
+        print(f"Removed {key}; active theme and web-app registry updated.")
+        return
+    fail("Usage: ws webapp add <key> <name> <https-url> | ws webapp remove <key>")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

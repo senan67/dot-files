@@ -34,6 +34,8 @@ The install backs up replaced settings in `~/.local/state/workstation-backups/`.
 
 To choose a different set of web apps later, remove `~/.local/state/workstation/webapps.json` and run `./install.sh` again. The setup prompt will appear again.
 
+To add another site without rerunning the installer, use `ws webapp add <key> <name> <https-url>`, for example `ws webapp add proton-mail 'Proton Mail' https://mail.proton.me/`. The command validates the URL, registers the origin for the theme extension, creates a launcher shortcut, and regenerates the active theme stylesheets. Remove an entry with `ws webapp remove <key>`. Web apps use the shared Chromium profile; sign in through the site.
+
 ## What gets installed
 
 The package lists are in `packages.apt` and `packages.external`. They include the desktop, web-app runtime, VS Code, Ghostty, developer tools, screenshot tools, and JetBrains Mono Nerd Font. The web app choices include Gmail, Outlook, GitHub, ChatGPT, Claude, Gemini, Calendar, and other sites.
