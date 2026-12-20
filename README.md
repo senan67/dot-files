@@ -2,27 +2,41 @@
 
 This folder sets up a dark Ubuntu desktop. It installs Sway, the apps in `packages.apt`, an isolated web-app runtime, and matching fonts and colors.
 
-## Set up a new Ubuntu computer
+## Install on a new computer
 
-1. Open this folder in Terminal.
-2. Run:
+This installer currently supports Ubuntu 26.04. Run it from this folder as your normal user. Do not start it with `sudo`.
+
+1. Preview the source checks:
+
+   ```sh
+   ./install.sh --check
+   ```
+
+2. Install packages and apply the dotfiles:
 
    ```sh
    ./install.sh --packages
    ```
 
-3. Type the numbers of the web apps you want. Press Enter to skip them. This only makes shortcuts; it never asks for or stores passwords.
+3. Choose web-app shortcuts when prompted, or press Enter to skip them. This saves only the selected app names; browser sign-in happens later.
 4. When setup finishes, log out. Choose **Sway** on the login screen and sign in.
-5. Open Terminal and run `scripts/bootstrap` once.
-6. Open the shortcuts you chose and sign in to each site there. GitHub CLI sign-in uses `gh auth login` if you need it.
+5. Open Terminal and run the one-time desktop setup:
 
-To choose different web apps later, remove `~/.local/state/workstation/webapps.json`, then run `./install.sh` again.
+   ```sh
+   scripts/bootstrap
+   ```
 
-The install backs up settings it replaces in `~/.local/state/workstation-backups/`. Packages come from Ubuntu or the app maker's signed package source. Web apps open in their own windows and profiles.
+6. Open the shortcuts you chose and sign in to each site. If you use Docker, log out and back in once more so the new `docker` group membership takes effect.
+
+`--packages` uses `sudo` for APT and Snap. It installs Ubuntu packages, Chromium, two Go command-line apps, and JetBrains Mono Nerd Font. It also adds signed package sources from Microsoft (VS Code), Docker, Kubernetes, and HashiCorp (Terraform). The exact package lists are in [`packages.apt`](packages.apt) and [`packages.external`](packages.external).
+
+The install backs up replaced settings in `~/.local/state/workstation-backups/`. The desktop bootstrap applies the selected theme, refreshes desktop entries and MIME defaults, starts the workstation session, and runs diagnostics. Web apps open in separate browser windows with a shared Chromium profile. The workstation palette applies to every HTTP and HTTPS page and is pushed to open tabs when changed. A user-session watcher refreshes themed app icons when desktop entries are installed or updated. Passwords are not collected or stored.
+
+To choose a different set of web apps later, remove `~/.local/state/workstation/webapps.json` and run `./install.sh` again. The setup prompt will appear again.
 
 ## What gets installed
 
-The package lists are in `packages.apt` and `packages.external`. They include the desktop, web-app runtime, VS Code, Ghostty, developer tools, screenshot tools, and JetBrains Mono Nerd Font. The web app choices include Gmail, Outlook, Proton Mail, GitHub, ChatGPT, Claude, Gemini, Calendar, and other sites.
+The package lists are in `packages.apt` and `packages.external`. They include the desktop, web-app runtime, VS Code, Ghostty, developer tools, screenshot tools, and JetBrains Mono Nerd Font. The web app choices include Gmail, Outlook, GitHub, ChatGPT, Claude, Gemini, Calendar, and other sites.
 
 ## Everyday keys
 

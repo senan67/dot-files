@@ -31,6 +31,24 @@
   --bg-elevated-primary: ${surface} !important;
   --bg-elevated-secondary: ${surface3} !important;
   --bg-secondary-surface: ${surface} !important;
+  /* ChatGPT's newer token layer is separate from the older surface names. */
+  --token-bg-primary: ${bg} !important;
+  --token-bg-secondary: ${surface} !important;
+  --token-bg-tertiary: ${surface3} !important;
+  --token-main-surface-primary: ${bg} !important;
+  --token-main-surface-secondary: ${surface} !important;
+  --token-main-surface-tertiary: ${surface3} !important;
+  --token-sidebar-surface-primary: ${bg} !important;
+  --token-sidebar-surface-secondary: ${surface} !important;
+  --token-sidebar-surface-tertiary: ${surface3} !important;
+  --token-composer-surface-primary: ${surface} !important;
+  --token-text-primary: ${fg} !important;
+  --token-text-secondary: ${muted} !important;
+  --color-surface: ${bg} !important;
+  --color-surface-secondary: ${surface} !important;
+  --color-background-panel: ${surface} !important;
+  --color-background-composer-primary: ${surface} !important;
+  --color-text-primary: ${fg} !important;
   --text-primary: ${fg} !important;
   --text-secondary: ${muted} !important;
   --text-tertiary: ${muted} !important;
@@ -41,9 +59,45 @@
 
 html,
 body,
-#__next {
+#__next,
+#root {
   background-color: ${bg} !important;
   color: ${fg};
+}
+
+/* ChatGPT paints its large regions with utility classes. Set the actual
+   surfaces as well as their variables so a stale/default black utility does
+   not cover the generated palette. Keep transcript text and media untouched. */
+:is(html.dark, html.light) .bg-token-main-surface-primary,
+:is(html.dark, html.light) .bg-token-main-surface-secondary,
+:is(html.dark, html.light) .bg-token-main-surface-tertiary,
+:is(html.dark, html.light) .bg-token-bg-secondary-surface,
+:is(html.dark, html.light) .bg-surface-primary,
+:is(html.dark, html.light) .bg-\(--main-surface-primary\),
+:is(html.dark, html.light) #thread,
+:is(html.dark, html.light) main {
+  background-color: ${bg} !important;
+}
+
+:is(html.dark, html.light) .bg-token-sidebar-surface-primary,
+:is(html.dark, html.light) .bg-token-sidebar-surface-secondary,
+:is(html.dark, html.light) .bg-token-sidebar-surface-tertiary,
+:is(html.dark, html.light) [data-testid="stage-slideover-sidebar"],
+:is(html.dark, html.light) #stage-slideover-sidebar,
+:is(html.dark, html.light) nav[aria-label="Chat history"] {
+  background-color: ${surface} !important;
+}
+
+:is(html.dark, html.light) [data-testid="composer"],
+:is(html.dark, html.light) #thread-bottom-container,
+:is(html.dark, html.light) #thread-bottom-container > div,
+:is(html.dark, html.light) .bg-token-composer-surface-primary,
+:is(html.dark, html.light) [class*="composer"] [contenteditable="true"] {
+  background-color: ${surface} !important;
+}
+
+:is(html.dark, html.light) #thread-bottom-container::after {
+  background: linear-gradient(transparent, ${bg}) !important;
 }
 
 a,

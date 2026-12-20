@@ -142,6 +142,10 @@ tooltip {
   background-color: alpha($block_audio, 0.78);
   color: $ink_audio;
 }
+#custom-bell.stopped {
+  background-color: alpha($block_alert, 0.9);
+  color: $ink_alert;
+}
 #custom-battery.critical,
 #custom-network.disconnected,
 #pulseaudio.muted:not(.mic),

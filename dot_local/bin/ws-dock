@@ -20,20 +20,29 @@ def app_key(node):
         "google-chrome-stable",
     ):
         return "chromium"
+    # Chromium on Wayland can report a hostname based app_id even when the
+    # launcher requested --class=webapp-twitch. Normalize both forms so the
+    # dock resolves the webapp desktop entry and its Twitch icon.
+    if folded == "webapp-twitch" or "twitch.tv" in folded:
+        return "webapp-twitch"
     terminal_ids = {
         "ghostty",
         "com.mitchellh.ghostty",
-        "org.workstation.About",
-        "org.workstation.Cliamp",
-        "org.workstation.Neovim",
-        "org.workstation.Btop",
-        "org.workstation.Lazygit",
-        "org.workstation.Lazydocker",
-        "org.workstation.Superfile",
-        "org.workstation.AIUsage",
+        "org.workstation.about",
+        "org.workstation.cliamp",
+        "org.workstation.aiusage",
     }
-    if app in terminal_ids or app.startswith("org.workstation.Project"):
+    if folded in terminal_ids or folded.startswith("org.workstation.project"):
         return "ghostty"
+    if folded.startswith("org.workstation."):
+        tool = folded.removeprefix("org.workstation.")
+        tool = {"neovim": "nvim"}.get(tool, tool)
+        if tool in {
+            "herdr", "rex", "tmux", "superfile", "lazydocker", "btop",
+            "lazygit", "nvim", "codex", "claude", "opencode", "copilot",
+            "ghui", "k9s", "yazi", "gemini", "grok", "pi",
+        }:
+            return "tool:" + tool
     pid = node.get("pid")
     if pid:
         try:
@@ -185,6 +194,13 @@ def main():
             if key:
                 cache[key.lower()] = (icon, app.get_display_name())
                 desktop_entries[key.lower()] = app.get_id()
+    tool_catalog = json.loads(
+        (Path.home() / ".config/workstation/terminal-tools.json").read_text()
+    )
+    for tool, spec in tool_catalog.items():
+        key = "tool:" + tool
+        cache[key] = (Gio.ThemedIcon.new("ws-tool-" + tool), spec["name"])
+        desktop_entries[key] = key
     state = {}
     workspace = None
     recent = {}
@@ -578,6 +594,10 @@ def main():
                 return launch(["ghostty", "--gtk-single-instance=false"])
             identity = desktop_entries.get(app.lower())
             if identity:
+                if identity.startswith("tool:"):
+                    return launch(
+                        [Path.home() / ".local/bin/ws-center", "tool", identity.removeprefix("tool:")]
+                    )
                 return launch(
                     [
                         Path.home() / ".local/bin/ws-launch",

@@ -194,17 +194,8 @@ pages = {
     ],
     "Learn": [
         ("󰌌   Shortcuts", "Shortcuts"),
-        ("󰋖   Launcher help", "Help"),
         ("󰂺   Read guide", "guide"),
         ("󰆍   Shell commands", "aliashelp"),
-    ],
-    "Help": [
-        ("Calculate    12 * (8 + 2)", "Workstation"),
-        ("Convert    12 km to mi", "Workstation"),
-        ("Currency    50 USD to LKR", "Workstation"),
-        ("Clock    time London", "Workstation"),
-        ("Quicklinks    choose a link, then type", "Quicklinks"),
-        ("Back    Esc or empty Backspace", "Workstation"),
     ],
     "System": [
         ("󰍹   System information", "about"),
@@ -227,8 +218,9 @@ pages = {
         ("Shut down", ["systemctl", "poweroff"]),
     ],
     "Power": [
-        ("󰌪   Battery saver", ["ws-power-profile", "power-saver"]),
+        ("   Performance", ["ws-power-profile", "performance"]),
         ("󰾅   Balanced power", ["ws-power-profile", "balanced"]),
+        ("󰌪   Battery saver", ["ws-power-profile", "power-saver"]),
         ("󰌾   Lock", "lock"),
         ("󰒲   Suspend", "suspend"),
         ("󰍃   Log out", "Confirm log out"),

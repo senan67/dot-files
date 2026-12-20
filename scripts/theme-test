@@ -6,6 +6,9 @@ echo "$HOME"
 export XDG_RUNTIME_DIR="$HOME" XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
 scripts/install --offline
 mkdir -p "$HOME"/{.pi/agent,.claude,.config/herdr,.config/opencode}
+mkdir -p "$HOME/.local/state/workstation"
+printf 'Workstation Matrix Font\n' >"$HOME/.local/state/workstation/font"
+printf '17\n' >"$HOME/.local/state/workstation/font-size"
 printf 'onboarding = false\n' >"$HOME/.config/herdr/config.toml"
 printf '{"unrelated":123}\n' >"$HOME/.pi/agent/settings.json"
 trap 'rm -rf -- "$HOME"' EXIT
@@ -29,12 +32,95 @@ chmod +x "$HOME/mock/"{swaymsg,gsettings}
 ln -s swaymsg "$HOME/mock/pkill"
 export PATH="$HOME/mock:$HOME/.local/bin:$PATH"
 ws-theme --list >"$HOME/themes"
+python3 - "$HOME" <<'PY'
+import base64
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+home = Path(sys.argv[1])
+manifest = json.loads(Path("dot_config/workstation/chatgpt-theme/manifest.json").read_text())
+assert manifest["version"]
+global_css = next(script for script in manifest["content_scripts"] if "http://*/*" in script["matches"])
+assert {"browser.css", "webapps.css"} <= set(global_css["css"])
+assert "site-marker.js" in global_css["js"]
+gmail = next(script for script in manifest["content_scripts"] if "gmail-theme.js" in script.get("js", []))
+assert gmail["all_frames"] and gmail["run_at"] == "document_start"
+host = json.loads((home/".config/chromium/NativeMessagingHosts/org.workstation.theme.json").read_text())
+key = base64.b64decode(manifest["key"])
+extension_id = "".join(chr(ord("a") + n) for byte in hashlib.sha256(key).digest()[:16] for n in (byte >> 4, byte & 15))
+assert host["allowed_origins"] == [f"chrome-extension://{extension_id}/"]
+assert Path(host["path"]).name == "ws-theme-native-host"
+watch = Path("dot_config/systemd/user/ws-app-theme-refresh.path").read_text()
+service = Path("dot_config/systemd/user/ws-app-theme-refresh.service").read_text()
+for directory in ("/usr/share/applications", "/var/lib/snapd/desktop/applications", "%h/.local/share/applications"):
+    assert f"PathChanged={directory}" in watch
+assert "ws-app-theme-refresh.service" in watch and "ws-app-theme-refresh" in service
+print("Verified all-page extension, Gmail frames, bridge ID and app install watcher")
+PY
 while IFS= read -r n; do
   ws-theme "$n" </dev/null
   for version in 3 4; do
-    grep -Fxq 'gtk-font-name = JetBrainsMono Nerd Font 13' "$XDG_CONFIG_HOME/gtk-$version.0/settings.ini"
+    grep -Fxq 'gtk-font-name = Workstation Matrix Font 17' "$XDG_CONFIG_HOME/gtk-$version.0/settings.ini"
   done
-  grep -q 'font-size: 13pt' "$XDG_CONFIG_HOME/waybar/style.css"
+  grep -q 'font-size: 17pt' "$XDG_CONFIG_HOME/waybar/style.css"
+  grep -q 'font-size: 141.67% !important' "$XDG_CONFIG_HOME/workstation/chatgpt-theme/browser.css"
+  grep -Fq 'font-family: "Workstation Matrix Font", monospace !important' "$XDG_CONFIG_HOME/workstation/chatgpt-theme/browser.css"
+  python3 - "$n" "$XDG_CONFIG_HOME/waybar/style.css" <<'PY'
+import json
+import re
+import sys
+from pathlib import Path
+
+name, rendered = sys.argv[1:]
+colors = json.loads(Path("dot_config/workstation/palettes.json").read_text())[name]
+css = Path(rendered).read_text()
+match = re.search(r"(?m)^@define-color muted (#[0-9a-fA-F]{6});$", css)
+assert match, f"{name}: generated muted color missing"
+
+def luminance(value):
+    channels = [int(value[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in channels]
+    return sum(v * weight for v, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+def contrast(first, second):
+    high, low = sorted((luminance(first), luminance(second)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+muted = match.group(1)
+for surface in (colors["bg"], colors["surface"]):
+    ratio = contrast(muted, surface)
+    assert ratio >= 4.5, f"{name}: muted text contrast {ratio:.2f}:1 on {surface}"
+PY
+  python3 - "$n" "$XDG_CONFIG_HOME/workstation/chatgpt-theme/webapps.css" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+name, rendered = sys.argv[1:]
+colors = json.loads(Path("dot_config/workstation/palettes.json").read_text())[name]
+css = Path(rendered).read_text()
+for color in (colors["bg"], colors["surface"], colors["fg"], colors["accent"]):
+    assert color.lower() in css.lower(), f"{name}: webapp palette color {color} missing"
+assert "--workstation-muted:" in css, f"{name}: muted webapp token missing"
+assert 'html[data-workstation-webapp]' in css, f"{name}: supported-app fallback surface missing"
+assert "html:has(main)" not in css, f"{name}: generic main selector must not theme unrelated sites"
+assert "html[data-workstation-gmail] [data-workstation-email-banner]" in css
+assert 'body:has([gh="tl"]) .aeN [role="link"]:not([aria-current="page"])' in css, f"{name}: Gmail sidebar foreground missing"
+assert 'body:has([gh="tl"]) .hP *' in css, f"{name}: Gmail subject foreground missing"
+assert 'html[data-workstation-webapp="web.whatsapp.com"] body > #app' in css, f"{name}: WhatsApp logged-out shell missing"
+assert 'html[data-workstation-webapp="web.whatsapp.com"] #app :is([role="main"]' in css, f"{name}: WhatsApp QR login panel missing"
+for selector in ("--gm3-sys-color-primary:", "html:has(#side) #app", "tw-core-button-label-text", "#search .MjjYud", '[role="gridcell"]', '[role="complementary"]', 'html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [role="region"]'):
+    assert selector in css, f"{name}: missing webapp theming hook {selector}"
+assert "color-scheme: light !important" in css if colors["light"] else "color-scheme: dark !important" in css
+assert "${" not in css, f"{name}: unresolved webapp theme variable"
+marker = Path(rendered).with_name("site-marker.js").read_text()
+for _name, url in json.loads(Path("dot_config/workstation/apps.json").read_text()).values():
+    host = url.split("//", 1)[1].split("/", 1)[0].lower()
+    assert json.dumps(host) in marker, f"{name}: missing supported webapp marker for {host}"
+PY
+  XDG_CONFIG_HOME="$XDG_CONFIG_HOME" node scripts/theme-extension-test.js >/dev/null
   jq -e '.theme=="workstation" and .unrelated==123' "$HOME/.pi/agent/settings.json" >/dev/null
   jq -e '.theme=="custom:workstation"' "$HOME/.claude/settings.json" >/dev/null
   jq -e '.theme=="workstation"' "$HOME/.config/opencode/tui.json" >/dev/null

@@ -11,7 +11,7 @@ if state.exists():
     raise SystemExit(0)
 
 groups = {
-    "Email and Google": ["gmail", "outlook", "protonmail", "calendar", "maps", "photos"],
+    "Email and Google": ["gmail", "outlook", "calendar", "maps", "photos"],
     "AI helpers": ["chatgpt", "claude", "gemini", "grok"],
     "Work and learning": ["github", "udemy"],
     "Other sites": ["youtube", "whatsapp", "x", "twitch"],

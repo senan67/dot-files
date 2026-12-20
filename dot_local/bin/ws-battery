@@ -3,6 +3,8 @@
 
 from pathlib import Path
 import json
+import shutil
+import subprocess as sp
 
 
 def read(root):
@@ -18,13 +20,62 @@ def read(root):
     cell = cells[0]
     level = int(value(cell / "capacity"))
     state = value(cell / "status")
+    profile = ""
+    profile_available = False
+    profile_tool = shutil.which("powerprofilesctl")
+    tlpctl = shutil.which("tlpctl")
+    candidates = []
+    if profile_tool:
+        candidates.append([profile_tool, "get"])
+    if tlpctl:
+        candidates.append([tlpctl, "get"])
+    for command in candidates:
+        try:
+            result = sp.run(command, capture_output=True, text=True, timeout=1)
+            if result.returncode == 0 and result.stdout.strip():
+                profile = result.stdout.strip()
+                profile_available = True
+                break
+        except (OSError, sp.TimeoutExpired):
+            continue
+    if not profile_available:
+        tlp = shutil.which("tlp-stat")
+        if tlp:
+            try:
+                result = sp.run([tlp, "-s"], capture_output=True, text=True, timeout=1)
+                if result.returncode == 0:
+                    tlp_state = mode = ""
+                    for line in result.stdout.splitlines():
+                        if "=" in line:
+                            key, value = (part.strip() for part in line.split("=", 1))
+                            if key.casefold() == "state":
+                                tlp_state = value.casefold()
+                            elif key.casefold() == "mode":
+                                mode = value.casefold()
+                    if tlp_state == "enabled":
+                        profile = {
+                            "ac": "tlp-ac",
+                            "bat": "tlp-battery",
+                            "battery": "tlp-battery",
+                        }.get(mode, "")
+                        profile_available = bool(profile)
+            except (OSError, sp.TimeoutExpired):
+                pass
     ac = any(
         value(p) == "1"
         for p in root.glob("*/online")
         if value(p.parent / "scope") != "Device"
     )
     charging = state == "Charging"
-    icon = "󰂄" if charging else "" if ac else ""[4 - min(4, (level + 12) // 25)]
+    plugged_not_charging = ac and state in ("Discharging", "Not charging")
+    battery_icon = ""[4 - min(4, (level + 12) // 25)]
+    icon = (
+        "󰂄 " + str(level) + "%"
+        if charging
+        else " " + str(level) + "%"
+        if ac
+        else battery_icon + " " + str(level) + "%"
+    )
     style = (
         "charging"
         if charging
@@ -36,8 +87,35 @@ def read(root):
         if level <= 25
         else "normal"
     )
-    label = "Charging" if charging else ("AC • " + state if ac else state)
-    return {"text": f"{icon} {level}%", "tooltip": label, "class": style}
+    label = (
+        "Charging · " + str(level) + "%"
+        if charging
+        else "Plugged in · not charging · " + str(level) + "%"
+        if plugged_not_charging
+        else "AC connected · " + state + " · " + str(level) + "%"
+        if ac
+        else state + " · " + str(level) + "%"
+    )
+    profile_labels = {
+        "power-saver": "Saver",
+        "balanced": "Balanced",
+        "performance": "Performance",
+        "tlp-ac": "TLP AC",
+        "tlp-battery": "TLP BAT",
+    }
+    profile_label = profile_labels.get(profile, "")
+    if profile_label:
+        icon += " · " + profile_label
+        label += "\nPower profile: " + profile_label
+    if profile in ("tlp-ac", "tlp-battery"):
+        label += "\nTLP power profile selected automatically"
+    elif not profile_available:
+        label += (
+            "\nPower profile service is not responding"
+            if profile_tool or tlpctl
+            else "\nInstall TLP 1.9+ with tlp-pd or power-profiles-daemon for profile switching"
+        )
+    return {"text": icon, "tooltip": label, "class": style}
 
 
 if __name__ == "__main__":

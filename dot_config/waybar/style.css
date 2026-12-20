@@ -141,6 +141,10 @@ tooltip {
   background-color: alpha(#d3b36e, 0.78);
   color: #000000;
 }
+#custom-bell.stopped {
+  background-color: alpha(#f7768e, 0.9);
+  color: #000000;
+}
 #custom-battery.critical,
 #custom-network.disconnected,
 #pulseaudio.muted:not(.mic),

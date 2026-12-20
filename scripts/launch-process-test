@@ -4,12 +4,23 @@
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
 launcher = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "dot_local/bin/ws-launch"
+is_chromium_process = runpy.run_path(str(launcher), run_name="ws_launch_test")[
+    "is_chromium_process"
+]
+assert not is_chromium_process(
+    "/usr/bin/python3",
+    [b"/usr/bin/python3", b"ws-launch", b"--new", b"chromium"],
+), "the launcher argument must not count as a running Chromium process"
+assert is_chromium_process(
+    "/usr/lib/chromium/chromium", [b"/usr/lib/chromium/chromium"]
+), "the Chromium executable must be recognized"
 
 with tempfile.TemporaryDirectory(prefix="ws-launch-process-") as folder:
     temp = Path(folder)
@@ -99,7 +110,13 @@ path.write_text(json.dumps(tree))
                 timeout=5,
             )
             assert result.returncode == 0, (name, result.stderr)
-            assert json.loads(arguments.read_text()) == ["--new-window"], name
+            launched_args = json.loads(arguments.read_text())
+            assert "--new-window" in launched_args, (name, launched_args)
+            if name == "chromium":
+                assert "--ozone-platform=wayland" in launched_args, launched_args
+                assert "--disable-vulkan" in launched_args, launched_args
+            else:
+                assert launched_args == ["--new-window"], (name, launched_args)
             if not no_ipc:
                 issued = [json.loads(line) for line in actions.read_text().splitlines()]
                 assert issued == [

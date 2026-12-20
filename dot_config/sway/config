@@ -124,6 +124,7 @@ include /etc/sway/config.d/*
 
 
 exec waybar
+exec_always ~/.local/bin/ws-wallpaper-restore
 
 # ==========================================
 # APPLICATION DOCK
@@ -177,8 +178,48 @@ bindsym $mod+Shift+Alt+e exec ~/.local/bin/ws-launch --new chromium /usr/bin/chr
 bindsym $mod+Shift+a exec ~/.local/bin/ws-launch --new --web chatgpt
 bindsym $mod+Shift+Alt+a exec ~/.local/bin/ws-launch --new --web grok
 bindsym $mod+Shift+g exec ~/.local/bin/ws-launch --new --web whatsapp
-bindsym $mod+Shift+Alt+g exec ~/.local/bin/ws-launch --new --web whatsapp
 bindsym $mod+Shift+Ctrl+g exec ~/.local/bin/ws-launch --new --web github
+bindsym $mod+Shift+Alt+c exec ~/.local/bin/ws-launch --new --web claude
+bindsym $mod+Shift+Alt+i exec ~/.local/bin/ws-launch --new --web gemini
+bindsym $mod+Shift+Alt+o exec ~/.local/bin/ws-launch --new --web outlook
+bindsym $mod+Shift+Alt+t exec ~/.local/bin/ws-launch --new --web twitch
+bindsym $mod+Shift+Alt+u exec ~/.local/bin/ws-launch --new --web udemy
+bindsym $mod+Shift+Alt+n exec ~/.local/bin/ws-launch --new nm-connection-editor gtk-launch nm-connection-editor.desktop
+bindsym $mod+Shift+Alt+r exec ~/.local/bin/ws-launch --new ai.storyteller.artcraft-launcher gtk-launch ai.storyteller.artcraft-launcher.desktop
+bindsym $mod+Shift+Alt+l exec ~/.local/bin/ws-launch --new blueman-manager gtk-launch blueman-manager.desktop
+bindsym $mod+Shift+Alt+w exec ~/.local/bin/ws-launch --new org.workstation.Camera gtk-launch org.workstation.Camera.desktop
+bindsym $mod+Shift+Alt+y exec ~/.local/bin/ws-launch --new org.gnome.Characters gtk-launch org.gnome.Characters.desktop
+bindsym $mod+Shift+Alt+q exec ~/.local/bin/ws-launch --new com.github.hluk.copyq gtk-launch com.github.hluk.copyq.desktop
+bindsym $mod+Shift+Alt+d exec ~/.local/bin/ws-launch --new ai.storyteller.deckcraft gtk-launch ai.storyteller.deckcraft.desktop
+bindsym $mod+Shift+Alt+k exec ~/.local/bin/ws-launch --new org.gnome.baobab gtk-launch org.gnome.baobab.desktop
+bindsym $mod+Shift+Alt+j exec ~/.local/bin/ws-launch --new org.gnome.DiskUtility gtk-launch org.gnome.DiskUtility.desktop
+bindsym $mod+Shift+Alt+v exec ~/.local/bin/ws-launch --new org.gnome.Papers gtk-launch org.gnome.Papers.desktop
+bindsym $mod+Shift+Alt+z exec ~/.local/bin/ws-launch --new ai.storyteller.gridcraft gtk-launch ai.storyteller.gridcraft.desktop
+bindsym $mod+Shift+Alt+p exec ~/.local/bin/ws-launch --new ai.storyteller.pdfcraft gtk-launch ai.storyteller.pdfcraft.desktop
+bindsym $mod+Shift+Alt+h exec ~/.local/bin/ws-launch --new ai.storyteller.wordcraft gtk-launch ai.storyteller.wordcraft.desktop
+bindsym $mod+Ctrl+Alt+a exec ~/.local/bin/ws-launch --new org.gnome.gitlab.somas.Apostrophe gtk-launch org.gnome.gitlab.somas.Apostrophe.desktop
+bindsym $mod+Ctrl+Alt+l exec ~/.local/bin/ws-launch --new org.gnome.clocks gtk-launch org.gnome.clocks.desktop
+bindsym $mod+Alt+e exec ~/.local/bin/ws-launch --new network.cycles.wdisplays gtk-launch network.cycles.wdisplays.desktop
+bindsym $mod+Alt+q exec ~/.local/bin/ws-launch --new org.gnome.font-viewer gtk-launch org.gnome.font-viewer.desktop
+bindsym $mod+Ctrl+Alt+i exec ~/.local/bin/ws-launch --new org.freedesktop.IBus.Setup gtk-launch org.freedesktop.IBus.Setup.desktop
+bindsym $mod+Ctrl+Alt+v exec ~/.local/bin/ws-launch --new org.gnome.Loupe gtk-launch org.gnome.Loupe.desktop
+bindsym $mod+Ctrl+Alt+u exec ~/.local/bin/ws-launch --new gnome-language-selector gtk-launch gnome-language-selector.desktop
+bindsym $mod+Ctrl+Alt+q exec ~/.local/bin/ws-launch --new libreoffice-calc gtk-launch libreoffice-calc.desktop
+bindsym $mod+Ctrl+Alt+r exec ~/.local/bin/ws-launch --new libreoffice-impress gtk-launch libreoffice-impress.desktop
+bindsym $mod+Ctrl+Alt+w exec ~/.local/bin/ws-launch --new libreoffice-writer gtk-launch libreoffice-writer.desktop
+bindsym $mod+Ctrl+Alt+o exec ~/.local/bin/ws-launch --new org.gnome.Logs gtk-launch org.gnome.Logs.desktop
+bindsym $mod+Ctrl+Alt+y exec ~/.local/bin/ws-launch --new mpv gtk-launch mpv.desktop
+bindsym $mod+Ctrl+Alt+x exec ~/.local/bin/ws-launch --new pinta gtk-launch pinta.desktop
+bindsym $mod+Ctrl+Alt+d exec ~/.local/bin/ws-launch --new system-config-printer gtk-launch system-config-printer.desktop
+bindsym $mod+Ctrl+Alt+h exec ~/.local/bin/ws-launch --new net.nokyan.Resources gtk-launch net.nokyan.Resources.desktop
+bindsym $mod+Ctrl+Alt+e exec ~/.local/bin/ws-launch --new org.gnome.Software gtk-launch org.gnome.Software.desktop
+bindsym $mod+Ctrl+Alt+k exec ~/.local/bin/ws-launch --new update-manager gtk-launch update-manager.desktop
+bindsym $mod+Ctrl+Alt+n exec ~/.local/bin/ws-launch --new org.gnome.Ptyxis gtk-launch org.gnome.Ptyxis.desktop
+bindsym $mod+Ctrl+Alt+z exec ~/.local/bin/ws-launch --new org.gnome.TextEditor gtk-launch org.gnome.TextEditor.desktop
+bindsym $mod+Alt+n exec ~/.local/bin/ws-launch --new org.pulseaudio.pavucontrol gtk-launch org.pulseaudio.pavucontrol.desktop
+bindsym $mod+Alt+w exec ~/.local/bin/ws-launch --new com.github.xournalpp.xournalpp gtk-launch com.github.xournalpp.xournalpp.desktop
+bindsym $mod+Alt+x exec ~/.local/bin/ws-launch --new texdoctk gtk-launch texdoctk.desktop
+bindsym $mod+Alt+u exec ~/.local/bin/ws-launch --new info gtk-launch info.desktop
 bindsym $mod+Shift+p exec ~/.local/bin/ws-launch --new --web photos
 bindsym $mod+Shift+s exec ~/.local/bin/ws-launch --new --web maps
 bindsym $mod+Shift+y exec ~/.local/bin/ws-launch --new --web youtube
@@ -281,6 +322,17 @@ bindsym Alt+Shift+XF86AudioPlay exec playerctl previous
 exec ~/.local/bin/ws-session
 exec_always ~/.local/bin/ws-minimize watch
 bindsym $mod+Alt+space exec ~/.local/bin/ws apps
+bindsym $mod+Alt+t exec ~/.local/bin/ws terminal-tools
+bindsym $mod+Alt+a exec ~/.local/bin/ws-center tool claude
+bindsym $mod+Alt+c exec ~/.local/bin/ws-center tool codex
+bindsym $mod+Alt+g exec ~/.local/bin/ws-center tool ghui
+bindsym $mod+Alt+k exec ~/.local/bin/ws-center tool copilot
+bindsym $mod+Alt+o exec ~/.local/bin/ws-center tool opencode
+bindsym $mod+Alt+p exec ~/.local/bin/ws-center tool pi
+bindsym $mod+Alt+i exec ~/.local/bin/ws-center tool gemini
+bindsym $mod+Alt+z exec ~/.local/bin/ws-center tool k9s
+bindsym $mod+Alt+y exec ~/.local/bin/ws-center tool yazi
+bindsym $mod+Alt+v exec ~/.local/bin/ws-center tool grok
 bindsym $mod+Ctrl+space exec ~/.local/bin/ws wallpaper
 bindsym $mod+slash exec ~/.local/bin/ws scale
 bindsym $mod+Ctrl+w exec ~/.local/bin/ws wallpaper
@@ -290,6 +342,15 @@ bindsym $mod+Shift+r exec ~/.local/bin/ws record
 bindsym Alt+Print exec ~/.local/bin/ws screenrecord
 bindsym $mod+Escape exec ~/.local/bin/ws power
 bindsym $mod+Ctrl+n exec ~/.local/bin/ws wifi
+bindsym $mod+F1 exec ~/.local/bin/ws about
+bindsym $mod+Shift+F1 exec ~/.local/bin/ws doctor
+bindsym $mod+Ctrl+F1 exec ~/.local/bin/ws recovery
+bindsym $mod+F2 exec ~/.local/bin/ws learn
+bindsym $mod+Shift+F2 exec ~/.local/bin/ws saver
+bindsym $mod+Ctrl+F2 exec ~/.local/bin/ws appearance
+bindsym $mod+Alt+F2 exec ~/.local/bin/ws networks
+bindsym $mod+Ctrl+Alt+F2 exec ~/.local/bin/ws configuration
+bindsym $mod+F3 exec ~/.local/bin/ws system
 for_window [app_id="^pavucontrol$"] floating enable
 for_window [window_type="dialog"] floating enable
 

@@ -1,13 +1,25 @@
 #!/usr/bin/python3
 """Deploy a finite file list and keep private, reversible snapshots."""
 
+import base64
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess as sp
+import sys
+import tempfile
 from pathlib import Path
-import json, os, re, shutil, subprocess as sp, sys, tempfile, hashlib
+from urllib.parse import urlsplit
 
 home = Path.home()
 os.umask(0o077)
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
+sys.path.insert(0, str(root / "dot_config/workstation"))
+import fonts
+
 state = home / ".local/state/workstation-backups"
 
 
@@ -76,6 +88,27 @@ for folder, dest in [("dot_config", ".config"), ("dot_local/bin", ".local/bin")]
                 source.read_bytes(),
                 0o700 if os.access(path, os.X_OK) else 0o600,
             )
+theme_manifest = json.loads(
+    Path("dot_config/workstation/chatgpt-theme/manifest.json").read_text()
+)
+public_key = base64.b64decode(theme_manifest["key"])
+extension_hash = hashlib.sha256(public_key).digest()[:16]
+extension_id = "".join(
+    chr(ord("a") + nibble)
+    for byte in extension_hash
+    for nibble in (byte >> 4, byte & 0x0F)
+)
+native_manifest = {
+    "name": "org.workstation.theme",
+    "description": "Instant workstation palette updates for open web apps",
+    "path": str(home / ".local/bin/ws-theme-native-host"),
+    "type": "stdio",
+    "allowed_origins": [f"chrome-extension://{extension_id}/"],
+}
+files[Path(".config/chromium/NativeMessagingHosts/org.workstation.theme.json")] = (
+    (json.dumps(native_manifest, indent=2) + "\n").encode(),
+    0o600,
+)
 for rel, extra in [
     (
         ".zshrc",
@@ -114,9 +147,6 @@ if '"errorLens.excludeBySource"' not in data:
     data = re.sub(r",\s*}$", "\n}", data)
 if shutil.which("json5"):
     sp.run(["json5"], input=data, text=True, stdout=sp.DEVNULL, check=True)
-sys.path.insert(0, str(root / "dot_config/workstation"))
-import fonts
-
 data = fonts.style("Code/User/settings.json", data, fonts.current())
 files[code] = (data.encode(), 0o600)
 if "--keyring" in sys.argv:
@@ -148,7 +178,10 @@ for key, (name, url) in apps.items():
         base = {
             "maps": "google-maps",
             "photos": "google-photos",
-            "twitch": "tc-twitch",
+            "calendar": "google-agenda",
+            "outlook": "ms-outlook",
+            "x": "twitter-x",
+            "twitch": "com.vinszent.GnomeTwitch",
         }.get(key, key)
         source = Path("/usr/share/icons/Papirus/64x64/apps") / (base + ".svg")
         if source.exists():
@@ -169,8 +202,6 @@ Categories=Network;
     sp.run(["desktop-file-validate", tmp], check=True)
     files[rel] = (data.encode(), 0o600)
     # Match Chromium's native Wayland identity without adding extra launchers.
-    from urllib.parse import urlsplit
-
     parts = urlsplit(url)
     for slug in {parts.path.replace("/", "_"), "_"}:
         appid = f"chrome-{parts.hostname}_{slug}-Default"
@@ -226,9 +257,6 @@ Keywords=webcam;camera;photo;
     0o600,
 )
 # Deployment must preserve the user's font and size selection.
-sys.path.insert(0, str(root / "dot_config/workstation"))
-import fonts
-
 for rel, (data, mode) in list(files.items()):
     if str(rel).startswith(".config/"):
         setting = str(rel).removeprefix(".config/")
@@ -255,3 +283,20 @@ except BaseException:
     restore(b)
     raise
 fonts.browser_profiles(fonts.current_size(), seed=True)
+unit_reload = sp.run(
+    ["systemctl", "--user", "daemon-reload"],
+    check=False,
+    capture_output=True,
+    text=True,
+)
+if unit_reload.returncode == 0:
+    unit_start = sp.run(
+        ["systemctl", "--user", "start", "ws-app-theme-refresh.path"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if unit_start.returncode:
+        print("Could not start the app-install theme watcher; it will retry at session start.", file=sys.stderr)
+else:
+    print("Could not reload user systemd units; the app-install theme watcher will retry at session start.", file=sys.stderr)

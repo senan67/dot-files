@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh workstation app icons after application changes
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/sleep 2
+ExecStart=%h/.local/bin/ws-app-theme-refresh
+TimeoutStartSec=2min

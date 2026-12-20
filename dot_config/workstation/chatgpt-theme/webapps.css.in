@@ -1,30 +1,116 @@
 :root {
   color-scheme: ${scheme} !important;
-  --background: ${bg} !important;
-  --background-primary: ${bg} !important;
-  --background-secondary: ${surface} !important;
-  --background-tertiary: ${surface3} !important;
-  --surface: ${surface} !important;
-  --surface-container: ${surface} !important;
-  --foreground: ${fg} !important;
-  --text-primary: ${fg} !important;
-  --text-secondary: ${muted} !important;
-  --accent: ${accent} !important;
-  --primary: ${accent} !important;
-  --border: ${surface3} !important;
-  --ring: ${accent} !important;
+  --workstation-background: ${bg} !important;
+  --workstation-surface: ${surface} !important;
+  --workstation-surface-raised: ${surface3} !important;
+  --workstation-foreground: ${fg} !important;
+  --workstation-muted: ${muted} !important;
+  --workstation-accent: ${accent} !important;
+}
+
+/* The extension marks only the configured webapp origins. */
+html[data-workstation-webapp], html[data-workstation-webapp] body {
+  color-scheme: ${scheme} !important;
+  background-color: ${bg} !important;
+  color: ${fg} !important;
+  scrollbar-color: ${accent} ${surface} !important;
+}
+
+html[data-workstation-webapp] a,
+html[data-workstation-webapp] a:hover {
+  color: ${accent} !important;
+}
+
+::selection {
+  background: ${accent} !important;
+  color: ${bg} !important;
+}
+
+/* Semantic app-shell fallback also covers sites with opaque, changing roots. */
+html[data-workstation-webapp] body > :is(#root, #app, [data-app-root]),
+html[data-workstation-webapp] main,
+html[data-workstation-webapp] [role="main"] {
+  background-color: ${bg} !important;
+  color: ${fg} !important;
+}
+
+html[data-workstation-webapp] :is(header, nav, aside, [role="navigation"], [role="complementary"], [role="toolbar"], [role="dialog"], [role="menu"]) {
+  background-color: ${surface} !important;
+  border-color: ${surface3} !important;
+  color: ${fg} !important;
+}
+
+/* Google Search keeps opaque result and AI Overview panels inside #search. */
+html:has(#gb) #search,
+html:has(#gb) #main,
+html:has(#gb) #center_col,
+html:has(#gb) #rhs,
+html:has(#gb) #appbar,
+html:has(#gb) #search .MjjYud,
+html:has(#gb) #search .kp-wholepage,
+html:has(#gb) #search [data-hveid] {
+  background-color: ${bg} !important;
+  color: ${fg} !important;
+  border-color: ${surface3} !important;
+}
+
+html:has(#gb) #search :is(.MjjYud h3, .VwiC3b, .lyLwlc, .hgKElc, .yDYNvb, .MUxGbd, .IsZvec) {
+  color: ${fg} !important;
+}
+
+html:has(#gb) #search a,
+html:has(#gb) #search a span {
+  color: ${accent} !important;
+}
+
+/* Google Workspace and Gemini use Material tokens across Calendar, Photos,
+   Maps and the shared account shell. */
+html:has(#gb) {
+  --mdc-theme-primary: ${accent} !important;
+  --mdc-theme-on-primary: ${bg} !important;
+  --mdc-theme-surface: ${surface} !important;
+  --mdc-theme-on-surface: ${fg} !important;
   --md-sys-color-primary: ${accent} !important;
-  --md-sys-color-on-surface: ${fg} !important;
+  --md-sys-color-on-primary: ${bg} !important;
   --md-sys-color-surface: ${bg} !important;
   --md-sys-color-surface-container: ${surface} !important;
   --md-sys-color-surface-container-high: ${surface3} !important;
+  --md-sys-color-on-surface: ${fg} !important;
+  --md-sys-color-on-surface-variant: ${muted} !important;
+  --md-sys-color-outline: ${surface3} !important;
   --gm3-sys-color-primary: ${accent} !important;
   --gm3-sys-color-on-primary: ${bg} !important;
-  --gm3-sys-color-on-surface: ${fg} !important;
   --gm3-sys-color-surface: ${bg} !important;
   --gm3-sys-color-surface-container: ${surface} !important;
   --gm3-sys-color-surface-container-high: ${surface3} !important;
+  --gm3-sys-color-on-surface: ${fg} !important;
+  --gm3-sys-color-on-surface-variant: ${muted} !important;
   --gm3-sys-color-outline: ${surface3} !important;
+}
+
+html:has(#gb) :is([role="main"], [role="grid"], [role="dialog"], [role="toolbar"]) {
+  background-color: ${surface} !important;
+  border-color: ${surface3} !important;
+  color: ${fg} !important;
+}
+
+/* Google Maps and Photos keep maps and photographs in media layers while
+   their surrounding search, navigation and detail panels use UI surfaces. */
+html:has(#gb) :is([role="navigation"], [role="complementary"], [role="search"], [role="dialog"]) {
+  background-color: ${surface} !important;
+  border-color: ${surface3} !important;
+  color: ${fg} !important;
+}
+
+/* Calendar and Gemini expose application landmarks and Material controls;
+   leave event colors and media intact while retheming their shell. */
+html:has(#gb) :is([role="gridcell"], [role="listbox"], [role="option"], [role="tablist"]) {
+  border-color: ${surface3} !important;
+  color: ${fg} !important;
+}
+
+/* GitHub Primer variables must not alter similarly named tokens elsewhere. */
+html[data-color-mode][data-light-theme][data-dark-theme] {
   --color-canvas-default: ${bg} !important;
   --color-canvas-subtle: ${surface} !important;
   --color-fg-default: ${fg} !important;
@@ -35,11 +121,20 @@
   --color-border-default: ${surface3} !important;
   --color-btn-primary-bg: ${accent} !important;
   --color-btn-primary-text: ${bg} !important;
+}
+
+/* Microsoft Fluent variables are limited to Outlook's app shell. */
+html:has([aria-label*="Outlook"]),
+html:has([data-app-section="Mail"]) {
   --neutralLighter: ${surface} !important;
   --neutralLight: ${surface3} !important;
   --neutralPrimary: ${fg} !important;
   --neutralSecondary: ${muted} !important;
   --themePrimary: ${accent} !important;
+}
+
+/* YouTube's player and navigation tokens stay inside its custom app root. */
+html:has(ytd-app) {
   --yt-spec-base-background: ${bg} !important;
   --yt-spec-general-background-a: ${bg} !important;
   --yt-spec-general-background-b: ${surface} !important;
@@ -47,18 +142,23 @@
   --yt-spec-text-primary: ${fg} !important;
   --yt-spec-text-secondary: ${muted} !important;
   --yt-spec-call-to-action: ${accent} !important;
+}
+
+/* Spotify keeps its own near-black surface colors unless these app tokens
+   are overridden as well. */
+html:has([data-testid="rootless-pane"]) {
   --color-background: ${bg} !important;
   --color-background-elevated: ${surface} !important;
   --color-text: ${fg} !important;
   --color-accent: ${accent} !important;
   --background-base: ${bg} !important;
-  --background-highlight: ${surface} !important;
+  --background-highlight: ${surface3} !important;
   --background-press: ${surface3} !important;
   --background-elevated-base: ${surface} !important;
   --background-tinted-base: ${surface} !important;
   --text-base: ${fg} !important;
   --text-subdued: ${muted} !important;
-  --essential-base: ${accent} !important;
+  --essential-base: ${fg} !important;
   --essential-bright-accent: ${accent} !important;
   --decorative-subdued: ${surface3} !important;
   --color-background-base: ${bg} !important;
@@ -71,34 +171,6 @@
   --color-opac-gd-1: ${surface} !important;
   --color-opac-gd-2: ${surface3} !important;
   --color-brand: ${accent} !important;
-  --color-twitter-black: ${bg} !important;
-  --color-twitter-black-900: ${bg} !important;
-  --color-twitter-black-800: ${surface} !important;
-  --color-twitter-black-700: ${surface3} !important;
-  --color-twitter-text: ${fg} !important;
-  --color-twitter-text-secondary: ${muted} !important;
-}
-
-html,
-body {
-  color-scheme: ${scheme} !important;
-  background-color: ${bg} !important;
-  color: ${fg};
-  scrollbar-color: ${accent} ${surface};
-}
-
-a {
-  color: ${accent};
-}
-
-::selection {
-  background: ${accent};
-  color: ${bg};
-}
-
-/* Spotify keeps its own near-black surface colors unless these app tokens
-   are overridden as well as the common browser color variables above. */
-html:has(body) {
   --spice-main: ${bg} !important;
   --spice-sidebar: ${surface} !important;
   --spice-player: ${surface} !important;
@@ -110,25 +182,86 @@ html:has(body) {
   --spice-highlight: ${surface3} !important;
 }
 
-.Root__top-container,
-.Root__nav-bar,
-.main-view-container,
-.main-view-container__scroll-node,
-.main-view-container__scroll-node-child,
-.Root__now-playing-bar,
-[data-testid="rootless-pane"],
-[data-testid="topbar"] {
+html:has([data-testid="rootless-pane"]) .Root__top-container,
+html:has([data-testid="rootless-pane"]) .Root__nav-bar,
+html:has([data-testid="rootless-pane"]) .main-view-container,
+html:has([data-testid="rootless-pane"]) .main-view-container__scroll-node,
+html:has([data-testid="rootless-pane"]) .main-view-container__scroll-node-child,
+html:has([data-testid="rootless-pane"]) .Root__now-playing-bar,
+html:has([data-testid="rootless-pane"]) [data-testid="rootless-pane"],
+html:has([data-testid="rootless-pane"]) [data-testid="topbar"] {
   background-color: ${bg} !important;
   color: ${fg} !important;
 }
 
-.Root__nav-bar,
-.Root__now-playing-bar,
-nav[aria-label] {
+html:has([data-testid="rootless-pane"]) .Root__nav-bar,
+html:has([data-testid="rootless-pane"]) .Root__now-playing-bar,
+html:has([data-testid="rootless-pane"]) nav[aria-label] {
   background-color: ${surface} !important;
 }
 
-[data-testid="rootless-pane"] {
+html:has([data-testid="rootless-pane"]) [data-testid="rootless-pane"] {
+  color: ${fg} !important;
+}
+
+/* WhatsApp and Twitch publish their design tokens on their app shells. */
+/* WhatsApp's logged-out QR screen has no #side yet, so theme that login
+   shell separately. Keep the QR image and its logo untouched. */
+html[data-workstation-webapp="web.whatsapp.com"] body,
+html[data-workstation-webapp="web.whatsapp.com"] body > #app,
+html[data-workstation-webapp="web.whatsapp.com"] #app > div {
+  background-color: ${bg} !important;
+  color: ${fg} !important;
+}
+
+html[data-workstation-webapp="web.whatsapp.com"] #app :is(main, [role="main"], [data-testid*="qr"], [data-testid*="login"], [data-testid*="pane"]),
+html[data-workstation-webapp="web.whatsapp.com"] #app :is(h1, h2, p, span, label, a) {
+  color: ${fg} !important;
+}
+
+html[data-workstation-webapp="web.whatsapp.com"] #app :is([role="main"], [data-testid*="qr"], [data-testid*="login"], [data-testid*="pane"]) {
+  background-color: ${surface} !important;
+  border-color: ${surface3} !important;
+}
+
+html:has(#side) #app {
+  --app-background: ${bg} !important;
+  --panel-background: ${surface} !important;
+  --conversation-panel-background: ${bg} !important;
+  --panel-header-background: ${surface} !important;
+  --compose-panel-background: ${surface} !important;
+  --compose-input-background: ${surface3} !important;
+  --incoming-background: ${surface} !important;
+  --outgoing-background: ${surface3} !important;
+  --text-primary: ${fg} !important;
+  --text-secondary: ${muted} !important;
+  --icon: ${fg} !important;
+  --border-default: ${surface3} !important;
+}
+
+html:has(#side) #side,
+html:has(#side) #main,
+html:has(#side) #app > div {
+  background-color: ${bg} !important;
+  color: ${fg} !important;
+  border-color: ${surface3} !important;
+}
+
+html:has([data-a-target="tw-core-button-label-text"]) #root,
+html:has([data-a-target="tw-core-button-label-text"]) #root > div {
+  --color-background-base: ${bg} !important;
+  --color-background-alt: ${surface} !important;
+  --color-background-accent: ${surface3} !important;
+  --color-text-base: ${fg} !important;
+  --color-text-alt: ${muted} !important;
+  --color-text-link: ${accent} !important;
+  --color-border-base: ${surface3} !important;
+  background-color: ${bg} !important;
+  color: ${fg} !important;
+}
+
+html:has([data-a-target="tw-core-button-label-text"]) :is(nav, aside, [role="navigation"], [role="dialog"]) {
+  background-color: ${surface} !important;
   color: ${fg} !important;
 }
 
@@ -138,7 +271,6 @@ body:has(a[href="#inbox"]) .aeF,
 body:has(a[href="#inbox"]) .aeN,
 body:has(a[href="#inbox"]) [role="main"] {
   background-color: ${bg} !important;
-  color: ${fg} !important;
 }
 
 body:has([gh="tl"]) .nH,
@@ -149,7 +281,6 @@ body:has([gh="tl"]) .Cp,
 body:has([gh="tl"]) .aKh,
 body:has([gh="tl"]) .aDP {
   background-color: ${bg} !important;
-  color: ${fg} !important;
 }
 
 body:has([gh="tl"]) .aeN .nH,
@@ -159,8 +290,23 @@ body:has([gh="tl"]) .Cp {
 }
 
 body:has([gh="tl"]) .nH,
-body:has([gh="tl"]) .nH * {
+body:has([gh="tl"]) .nH [role="navigation"],
+body:has([gh="tl"]) .nH [role="toolbar"],
+body:has([gh="tl"]) .nH .zA {
   border-color: ${surface3} !important;
+}
+
+/* Color Gmail's own navigation, toolbar, and inbox rows. */
+body:has([gh="tl"]) .nH [role="navigation"] *,
+body:has([gh="tl"]) .nH [role="toolbar"] *,
+body:has([gh="tl"]) .aeN [role="link"]:not([aria-current="page"]) *:not(svg):not(svg *):not(i):not([role="img"]):not([aria-hidden="true"]):not([class*="icon"]):not([class*="Icon"]),
+body:has([gh="tl"]) .nH .zA *:not(svg):not(svg *):not(i):not([role="img"]):not([aria-hidden="true"]):not([class*="icon"]):not([class*="Icon"]),
+body:has([gh="tl"]) .hP,
+body:has([gh="tl"]) .hP *:not(svg):not(svg *),
+body:has([gh="tl"]) .a3s .hP,
+body:has([gh="tl"]) .nH .gD,
+body:has([gh="tl"]) .nH .go {
+  color: ${fg} !important;
 }
 
 body:has(a[href="#inbox"]) .nH [role="main"],
@@ -168,13 +314,11 @@ body:has(a[href="#inbox"]) .nH .aKh,
 body:has(a[href="#inbox"]) .nH .aDP,
 body:has(a[href="#inbox"]) .nH .Cp {
   background-color: ${surface} !important;
-  color: ${fg} !important;
 }
 
-body:has(a[href="#inbox"]) .nH [role="main"] *,
-body:has(a[href="#inbox"]) .nH .aKh *,
-body:has(a[href="#inbox"]) .nH .aDP * {
-  color: ${fg} !important;
+body:has(a[href="#inbox"]) .nH [role="main"],
+body:has(a[href="#inbox"]) .nH .aKh,
+body:has(a[href="#inbox"]) .nH .aDP {
   border-color: ${surface3} !important;
 }
 
@@ -183,8 +327,85 @@ body:has(a[href="#inbox"]) .nH .zA:hover {
   background-color: ${surface} !important;
 }
 
+/* Gmail message bodies use a separate marker so sender-authored white panels
+   and backgrounds inherit the active workstation palette. */
+html[data-workstation-gmail],
+html[data-workstation-gmail] body {
+  background-color: ${bg} !important;
+  color: ${fg} !important;
+  color-scheme: ${scheme} !important;
+}
+
+body:has(.nH) .adn:has(.a3s),
+body:has(.nH) .gs:has(.a3s),
+body:has(.nH) .a3s,
+body[data-workstation-gmail-message] {
+  background-color: ${surface} !important;
+  background-image: none !important;
+  color: ${fg} !important;
+}
+
+body:has(.nH) .adn:has(.a3s) :not(img):not(video):not(canvas):not(svg):not(svg *):not(input):not(textarea):not(select):not([role="img"]):not([aria-hidden="true"]),
+body:has(.nH) .gs:has(.a3s) :not(img):not(video):not(canvas):not(svg):not(svg *):not(input):not(textarea):not(select):not([role="img"]):not([aria-hidden="true"]),
+body:has(.nH) .a3s :not(img):not(video):not(canvas):not(svg):not(svg *):not(input):not(textarea):not(select):not([role="img"]):not([aria-hidden="true"]),
+body[data-workstation-gmail-message] :not(img):not(video):not(canvas):not(svg):not(svg *):not(input):not(textarea):not(select):not([role="img"]):not([aria-hidden="true"]) {
+  background: transparent !important;
+  background-image: none !important;
+  color: ${fg} !important;
+}
+
+body:has(.nH) .a3s a,
+body:has(.nH) .a3s a *:not(img):not(svg):not(svg *),
+body[data-workstation-gmail-message] a,
+body[data-workstation-gmail-message] a *:not(img):not(svg):not(svg *) {
+  color: ${accent} !important;
+}
+
+/* Wide email mastheads are usually baked as white-backed logo images rather
+   than HTML backgrounds. Invert only banner-shaped images, never photos. */
+html[data-workstation-gmail] [data-workstation-email-banner] {
+  filter: ${banner_filter} !important;
+}
+
+/* X keeps its own black canvas even when the system palette is available.
+   Set tokens and replace only app chrome and feed cell surfaces. */
+html:has([data-testid="sidebarColumn"]) #react-root,
+html:has([data-testid="sidebarColumn"]) body,
+html:has([data-testid="sidebarColumn"]) #react-root > div,
+html:has([data-testid="sidebarColumn"]) [data-testid="primaryColumn"],
+html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] {
+  --color-background: ${bg} !important;
+  --color-background-primary: ${bg} !important;
+  --color-background-elevated: ${surface} !important;
+  --color-background-elevated-primary: ${surface} !important;
+  --color-background-elevated-secondary: ${surface3} !important;
+  --color-text: ${fg} !important;
+  --color-text-primary: ${fg} !important;
+  --color-text-secondary: ${muted} !important;
+  --color-border: ${surface3} !important;
+  background-color: ${bg} !important;
+  color: ${fg} !important;
+}
+
+html:has([data-testid="sidebarColumn"]) [data-testid="primaryColumn"] [data-testid="cellInnerDiv"],
+html:has([data-testid="sidebarColumn"]) [data-testid="primaryColumn"] > div {
+  background-color: ${bg} !important;
+  border-color: ${surface3} !important;
+}
+
+html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] > div,
+html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] section,
+html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [role="region"],
+html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [role="complementary"],
+html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [data-testid*="card"],
+html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [data-testid*="trend"],
+html:has([data-testid="sidebarColumn"]) [data-testid="tweetTextarea_0"] {
+  background-color: ${surface} !important;
+  border-color: ${surface3} !important;
+}
+
 /* GitHub's current Primer variables keep its cards and composer in palette. */
-html:has(body) {
+html[data-color-mode] {
   --bgColor-default: ${bg} !important;
   --bgColor-muted: ${surface} !important;
   --bgColor-inset: ${bg} !important;

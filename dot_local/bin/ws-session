@@ -5,6 +5,8 @@ exec 9>"$XDG_RUNTIME_DIR/ws-session.lock"
 flock -n 9 || exit 0
 export CLIPHIST_DB_PATH="$XDG_RUNTIME_DIR/workstation-clipboard.db"
 umask 077
+systemctl --user daemon-reload >/dev/null 2>&1 || true
+systemctl --user start ws-app-theme-refresh.path >/dev/null 2>&1 || true
 pids=()
 start() {
   "$@" 9>&- &
@@ -30,7 +32,7 @@ if command -v fxsound-linux >/dev/null 2>&1; then
   start "$HOME/.local/bin/ws-fxsound-start"
 fi
 start env XDG_CACHE_HOME="$XDG_RUNTIME_DIR" wl-paste --type text --watch cliphist store -max-items 100
-if command -v powerprofilesctl >/dev/null 2>&1; then
+if command -v powerprofilesctl >/dev/null 2>&1 || command -v tlpctl >/dev/null 2>&1; then
   start "$HOME/.local/bin/ws-power-profile" watch
 fi
 start swayidle timeout 60 "pgrep -u $UID -x 'gtklock|swaylock' >/dev/null || $HOME/.local/bin/ws-saver" resume "pkill -u $UID -f '^/usr/bin/python3 $HOME/.local/bin/ws-saver$' || true"

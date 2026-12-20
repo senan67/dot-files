@@ -150,7 +150,7 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         #panel.workstation {{padding:16px; border:1px solid {accent};}}
         #panel.workstation button:hover {{background:transparent;}}
         #panel.workstation button.active {{background:{surface};box-shadow:inset 3px 0 {accent};}}
-        #panel.workstation #keycap {{color:{fg};background:alpha({accent},0.10);padding:1px 7px;border-radius:0;}}
+        #panel #keycap {{color:{fg};background:alpha({accent},0.10);padding:1px 7px;border-radius:0;}}
         #panel.workstation entry image {{color:{muted};}}
         #panel.workstation #glyph {{font-family:"JetBrainsMono Nerd Font";font-size: 20px;}}
         #panel.workstation #caption {{font-weight:bold;}}
@@ -251,7 +251,6 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
             "Themes",
             "Wallpapers",
             "Shortcuts",
-            "Help",
             "Quicklinks",
         )
         style = panel.get_style_context()
@@ -595,20 +594,12 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
             if title == "Workstation" and not entry.get_text().strip():
                 hint = hint or "›"
             if hint:
-                if applications:
-                    hint = (
-                        hint.replace("Super", "◆")
-                        .replace("Shift", "⇧")
-                        .replace("Alt", "⌥")
-                        .replace("Ctrl", "⌃")
-                        .replace("Enter", "↵")
-                    )
                 hint_label = label(
                     hint,
-                    "keycap" if pages and "+" in hint and not applications else "hint",
+                    "keycap" if "+" in hint else "hint",
                     1,
                 )
-                hint_label.set_max_width_chars(16 if applications else 32)
+                hint_label.set_max_width_chars(24 if applications else 32)
                 hint_label.set_ellipsize(Pango.EllipsizeMode.END)
                 row.pack_end(hint_label, False, False, 0)
             btn.add(row)
@@ -660,10 +651,9 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
             "Workstation",
             "Applications",
             "Shortcuts",
-            "Help",
         ):
             matches[:] = menu_matches(items, words)
-        elif applications or (pages and words and title not in ("Shortcuts", "Help")):
+        elif applications or (pages and words and title != "Shortcuts"):
             matches[:] = app_matches(items, words)
         else:
             matches[:] = [
@@ -683,7 +673,6 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
             "Themes",
             "Wallpapers",
             "Shortcuts",
-            "Help",
             "Quicklinks",
         ):
             # Keep the search field steady while shrinking the painted panel.

@@ -1,0 +1,6 @@
+#!/usr/bin/python3
+"""Keep the notification-center button visible even before SwayNC starts."""
+
+import json
+
+print(json.dumps({"text": "", "tooltip": "Notifications · click to open history", "class": "ready"}))

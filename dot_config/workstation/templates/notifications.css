@@ -55,6 +55,16 @@
 .notification-default-action {
   box-shadow: none;
 }
+.notification {
+  color: $fg;
+  background: alpha($surface, 0.96);
+  border: 1px solid $accent;
+}
+.notification .notification-content,
+.notification .summary,
+.notification .body {
+  color: $fg;
+}
 .control-center .notification-row .notification-background .notification {
   background: alpha($surface, 0.86);
   border: none;

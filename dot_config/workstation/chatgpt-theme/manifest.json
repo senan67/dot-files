@@ -1,8 +1,23 @@
 {
   "manifest_version": 3,
   "name": "Workstation Theme for Web Apps",
-  "version": "1.3.0",
+  "version": "1.6.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArl8BYRo5gsIlUT1EnYe49+oWGPGnOAeYtU/3AyR4YfzQdfeEZBjb2EoBbJKwiBwgAjJxHDyYiGxOo5McTEFJSQ9lkOqkRvPZqX6Lg9qNY0Baj3hXc7hfk6+3+Cg1e2DV58wnB63dz8V5sD0mrby54Y1llK7wiv5XbQM6V92wC2WexlzY95sX7mPxlIZ+kbgOGItj0koYGrOF7c4zoihwX5YSLImHEWi6eN8HXeqwfhas0dh87YCZL+vQ6NtV9Vx+cIBYI77OqFNlPe7HAxeklJ5TwQKZkbXrqA9n5HzUxcWvVNpgPBy4d3ZGsiUpY01gq7MsguBUsVTufezc684IiQIDAQAB",
   "description": "Match supported web apps to the active workstation palette.",
+  "permissions": [
+    "alarms",
+    "nativeMessaging",
+    "scripting",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "theme-worker.js"
+  },
   "content_scripts": [
     {
       "matches": [
@@ -10,51 +25,54 @@
         "https://*/*"
       ],
       "css": [
-        "browser.css"
+        "browser.css",
+        "webapps.css"
+      ],
+      "js": [
+        "site-marker.js"
       ],
       "run_at": "document_start"
     },
     {
       "matches": [
-        "https://chatgpt.com/*",
-        "https://chat.openai.com/*",
-        "https://grok.com/*",
-        "https://www.grok.com/*",
-        "https://claude.ai/*",
-        "https://gemini.google.com/*",
         "https://www.youtube.com/*",
-        "https://youtube.com/*",
-        "https://github.com/*",
-        "https://mail.google.com/*",
-        "https://outlook.office.com/*",
-        "https://mail.proton.me/*",
-        "https://calendar.google.com/*",
-        "https://www.google.com/maps/*",
-        "https://maps.google.com/*",
-        "https://photos.google.com/*",
-        "https://web.whatsapp.com/*",
-        "https://open.spotify.com/*",
-        "https://www.twitch.tv/*",
-        "https://twitch.tv/*",
-        "https://www.udemy.com/*",
-        "https://udemy.com/*",
-        "https://x.com/*",
-        "https://accounts.google.com/*",
-        "https://login.microsoftonline.com/*"
+        "https://youtube.com/*"
       ],
-      "css": ["webapps.css"],
-      "run_at": "document_start"
-    },
-    {
-      "matches": ["https://www.youtube.com/*", "https://youtube.com/*"],
-      "css": ["youtube.css"],
-      "js": ["youtube.js"],
+      "css": [
+        "youtube.css"
+      ],
+      "js": [
+        "youtube.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*"],
-      "css": ["theme.css"],
-      "js": ["sync.js"],
+      "matches": [
+        "https://mail.google.com/*",
+        "https://mail.googleusercontent.com/*"
+      ],
+      "css": [
+        "webapps.css"
+      ],
+      "js": [
+        "gmail-theme.js"
+      ],
+      "all_frames": true,
+      "match_about_blank": true,
+      "match_origin_as_fallback": true,
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*"
+      ],
+      "css": [
+        "theme.css"
+      ],
+      "js": [
+        "sync.js"
+      ],
       "run_at": "document_start"
     }
   ]

@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""Check searchable CLI alias labels and copied command values."""
+from pathlib import Path
+import runpy
+
+root = Path(__file__).resolve().parents[1]
+alias_rows = runpy.run_path(str(root / "dot_local/bin/ws-center"))["alias_rows"]
+rows, commands = alias_rows((root / "dot_config/workstation/aliases.zsh").read_text())
+assert len(rows) == len(commands) > 0
+assert any("kpods  ·  DevOps  ·  kubectl get pods -A" in row[0] for row in rows)
+assert any("gitgraph  ·  DevOps  ·  git log" in row[0] for row in rows)
+assert commands[0] and rows[0][0].split("  ·  ")[0]
+print(f"Searchable alias entries passed for {len(rows)} commands")

@@ -24,6 +24,10 @@ def app_icon_name(app):
         return "ws-web-" + identity.removeprefix("webapp-")
     if identity.casefold() in {"chromium", "chromium-browser", "google-chrome"}:
         return "chromium"
+    if identity.casefold() == "texdoctk":
+        # TeXdoctk ships no application icon; use the matching TeX editor
+        # artwork instead of a generic executable tile.
+        return "texmaker"
     if isinstance(icon, Gio.FileIcon):
         identity = identity or Path(icon.get_file().get_path()).stem
         identity = re.sub(r"[^a-zA-Z0-9_.+-]+", "-", identity.removesuffix(".desktop"))
@@ -32,15 +36,10 @@ def app_icon_name(app):
 
 
 def _palette_color(value, bg, accent, fg):
-    """Keep artwork detail with accent shadows and brighter paper highlights."""
+    """Keep app-logo silhouettes while recoloring them with the active palette."""
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
         return value
     rgb = tuple(int(value[i : i + 2], 16) / 255 for i in (1, 3, 5))
-    # Saturated colors carry app identity (browser, mail, chat, creator tools).
-    # Recolor those only when they are effectively neutral; the old luminance
-    # mapping turned many unrelated logos into the same muddy accent tint.
-    if max(rgb) - min(rgb) >= max(rgb) * 0.18:
-        return value
     lightness = max(rgb) * 0.45 + sum(rgb) / 3 * 0.55
     if lightness <= 0.32:
         return accent
@@ -121,7 +120,10 @@ def themed_icons(config, bg, accent, fg):
         if not app.should_show() or not icon:
             continue
         if isinstance(icon, Gio.ThemedIcon):
-            names.add(icon.get_names()[0])
+            # Desktop files often provide a preferred name followed by aliases.
+            # Generate every alias in the active palette theme so GTK, Qt bridges,
+            # launchers, and docks all resolve the same themed artwork.
+            names.update(icon.get_names())
         elif isinstance(icon, Gio.FileIcon):
             path = icon.get_file().get_path()
             if path:
@@ -137,8 +139,10 @@ def themed_icons(config, bg, accent, fg):
         )
         # Gtk may return its generic executable fallback for an unknown name.
         # Don't cache that fallback over the real hicolor/vendor logo.
-        if info and info.get_filename() and Path(info.get_filename()).stem == name:
-            paths[name] = Path(info.get_filename())
+        if info and info.get_filename():
+            resolved = Path(info.get_filename())
+            if resolved.stem not in {"application-x-executable", "application-default-icon"}:
+                paths[name] = resolved
     paths.update(file_icons)
     for key in json.loads((config / "workstation/apps.json").read_text()):
         if not re.fullmatch("[a-z0-9-]+", key):
@@ -146,7 +150,13 @@ def themed_icons(config, bg, accent, fg):
         original = {
             "maps": "google-maps",
             "photos": "google-photos",
-            "twitch": "tc-twitch",
+            "calendar": "google-agenda",
+            "outlook": "ms-outlook",
+            "x": "twitter-x",
+            # Use the Papirus icon with Twitch's purple chat mark. The
+            # similarly named tc-twitch icon belongs to another app and can
+            # resolve to an unrelated settings-looking glyph in the dock.
+            "twitch": "com.vinszent.GnomeTwitch",
         }.get(key, key)
         path = source / (original + ".svg")
         if not path.exists():
@@ -172,6 +182,14 @@ def themed_icons(config, bg, accent, fg):
             custom = config / "workstation/icons" / (tool + ".svg")
             image = local / "webapps" / (tool_art.get(tool, icon) + ".png")
             candidates = [custom, source / (icon + ".svg"), image]
+            if tool == "herdr":
+                # The Herdr desktop app ships its official artwork separately
+                # from the CLI. Prefer that asset whenever the app is present.
+                official = (
+                    Path.home()
+                    / ".local/share/icons/hicolor/scalable/apps/herdr-app.svg"
+                )
+                candidates.insert(0, official)
             if tool == "copilot":
                 copilot = sorted(
                     (Path.home() / ".cache/copilot/pkg/linux-x64").glob(
@@ -186,6 +204,12 @@ def themed_icons(config, bg, accent, fg):
             continue
         if path.suffix == ".svg":
             svg = path.read_text()
+            # Papirus's twitter-x icon is already a clean high-contrast X
+            # brand mark. Recoloring its neutral layers collapses the logo
+            # against the active theme for pale palettes.
+            if name == "ws-web-x":
+                yield name, svg
+                continue
             yield name, (
                 themed_symbolic_svg(svg, accent, fg)
                 if "currentColor" in svg or "ColorScheme-Text" in svg

@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Regression checks for the desktop app icon install fast path."""
+
+import importlib.util
+from importlib.machinery import SourceFileLoader
+import json
+import os
+import tempfile
+from pathlib import Path
+
+script = Path("dot_local/bin/ws-app-theme-refresh")
+spec = importlib.util.spec_from_loader(
+    "app_icon_refresh", SourceFileLoader("app_icon_refresh", str(script))
+)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+with tempfile.TemporaryDirectory() as temporary:
+    root = Path(temporary)
+    home = root / "home"
+    config = home / ".config"
+    data_home = home / ".local/share"
+    papirus = root / "papirus/64x64/places"
+    papirus.mkdir(parents=True)
+    (papirus / "folder-green.svg").write_text("<svg/>")
+    palette = {
+        "bg": "#24283b",
+        "accent": "#7aa2f7",
+        "fg": "#c0caf5",
+        "light": False,
+    }
+    state = config / "workstation/active.json"
+    state.parent.mkdir(parents=True)
+    state.write_text(json.dumps(palette))
+    overlay = data_home / "icons/Palette-24283b-7aa2f7-dark"
+    overlay.mkdir(parents=True)
+    (overlay / "index.theme").write_text(
+        "[Icon Theme]\nInherits=Papirus-Dark,hicolor\n"
+    )
+
+    calls = []
+    generated = [("new-app", "<svg>palette icon</svg>")]
+    generator = lambda *args: generated
+    cache = lambda path: calls.append(path)
+    refresh = lambda: module.refresh(config, data_home, generator, cache, papirus, home)
+    assert refresh() == 1
+    icon = overlay / "scalable/apps/new-app.svg"
+    assert icon.read_text() == generated[0][1]
+    assert calls == [overlay]
+
+    # Identical output does not rewrite the file or rebuild the icon cache.
+    calls.clear()
+    assert refresh() == 0
+    assert not calls
+
+    # A changed palette icon is atomically replaced and triggers one cache update.
+    generated[:] = [("new-app", "<svg>new palette</svg>")]
+    assert refresh() == 1
+    assert icon.read_text() == generated[0][1]
+    assert calls == [overlay]
+
+print("app icon refresh fast path checks passed")

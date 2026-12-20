@@ -39,14 +39,17 @@ if ((EUID == 0)); then
   exit 1
 fi
 
+if [[ ${1:-} == --packages ]]; then
+  . /etc/os-release
+  if [[ ${ID:-} != ubuntu || ${VERSION_ID:-} != 26.04 ]]; then
+    echo 'Package installation currently requires Ubuntu 26.04.' >&2
+    exit 1
+  fi
+fi
+
 scripts/setup-webapps
 
 if [[ ${1:-} == --packages ]]; then
-  . /etc/os-release
-  if [[ $ID != ubuntu ]]; then
-    echo 'Package installation requires Ubuntu.' >&2
-    exit 1
-  fi
   scripts/provision --apply
 fi
 

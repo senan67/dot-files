@@ -61,6 +61,16 @@ def shortcuts(config):
         "ws projects": "Switch project",
         "ws settings": "Desktop settings",
         "ws notifications": "Notification center",
+        "swaync-client --skip-wait -a": "Notification center",
+        "ws about": "System information",
+        "ws doctor": "Diagnostics",
+        "ws system": "System & help",
+        "ws recovery": "Recovery",
+        "ws learn": "Guides & commands",
+        "ws appearance": "Appearance",
+        "ws networks": "VPN and networks",
+        "ws configuration": "Advanced",
+        "ws saver": "Preview ASCII screensaver",
         "ws picker": "Copy pixel color",
         "ws wallpaper": "Choose wallpaper",
         "ws clipboard": "Clipboard history",
@@ -133,6 +143,7 @@ def shortcuts(config):
             .replace("Return", "Enter")
             .replace("space", "Space")
             .replace("slash", "/")
+            .replace("comma", ",")
             .replace("BackSpace", "Backspace")
         )
         if kind == "code":

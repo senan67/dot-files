@@ -68,10 +68,9 @@
       "class<org.workstation.Superfile>": "  ",
       "class<org.workstation.Tmux>": "  ",
       "class<org.workstation.tmux>": "  ",
-      "class<org.workstation.Herdr>": "  ",
-      "class<org.workstation.Rex>": "  ",
-      "class<org.workstation.herdr>": " 󰭅 ",
-      "class<org.workstation.rex>": "  ",
+      "class<org.workstation.Herdr>": " 󰭅 ",
+      "class<org.workstation.Rex>": " R ",
+      "class<org.workstation.rex>": " R ",
       "class<org.workstation.pi>": " π ",
       "class<org.workstation.codex>": " 󰚩 ",
       "class<org.workstation.claude>": " 󰧑 ",
@@ -79,6 +78,7 @@
       "class<org.workstation.ghui>": "  ",
       "class<org.workstation.gemini>": " 󰫢 ",
       "class<org.workstation.grok>": " 󰊠 ",
+      "class<org.workstation.herdr>": " 󰭅 ",
       "class<org.workstation.opencode>": "  ",
       "class<org.workstation.k9s>": " 󰆧 ",
       "class<org.workstation.yazi>": "  ",
@@ -105,8 +105,6 @@
       "class<chrome-mail.google.com_.*>": "  ",
       "class<webapp-outlook>": "  ",
       "class<chrome-outlook.office.com_.*>": "  ",
-      "class<webapp-protonmail>": "  ",
-      "class<chrome-mail.proton.me_.*>": "  ",
       "class<webapp-calendar>": "  ",
       "class<chrome-calendar.google.com_.*>": "  ",
       "class<webapp-maps>": "  ",
@@ -147,7 +145,7 @@
       "org.workstation.(.*)": "$1",
       "webapp-(.*)": "$1",
       "com.microsoft.VSCode": "VS Code",
-      "code": "VS Code",
+      "code": "VS Code"
     }
   },
   "cpu": {
@@ -228,10 +226,10 @@
   "custom/bell": {
     "format": "{}",
     "on-click": "~/.local/bin/ws notifications",
-    "on-click-right": "swaync-client -d",
-    "exec": "swaync-client -s | jq --unbuffered -c '{text: ((if .dnd then \"\" else \"\" end) + (if .count > 0 then \" \" + (.count|tostring) else \"\" end)), tooltip: ((.count|tostring) + \" notifications • Right-click for Do Not Disturb\")}'",
+    "on-click-right": "~/.local/bin/ws notifications dnd",
+    "exec": "~/.local/bin/ws-notification-status",
     "return-type": "json",
-    "restart-interval": 3,
+    "interval": 3,
     "exec-on-event": false
   },
   "custom/power": {

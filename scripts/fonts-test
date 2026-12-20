@@ -21,6 +21,10 @@ with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
     state = root / "state/font"
     config = root / "config"
+    bridge = root / ".local/bin/ws-theme-native-host"
+    bridge.parent.mkdir(parents=True)
+    bridge.write_text("#!/bin/sh\nexit 0\n")
+    bridge.chmod(0o700)
     fixtures = {
         "ghostty/config": "font-family = JetBrainsMono Nerd Font\nfont-size = 13\n",
         "sway/config": "font pango:JetBrainsMono Nerd Font 13\n",
@@ -30,6 +34,13 @@ with tempfile.TemporaryDirectory() as directory:
         "waybar/style.css": "* {font-size: 13pt;}\n#clock {font-size: 56pt;}\n",
         "Code/User/settings.json": '{"editor.fontSize":13,"editor.fontFamily":"old"}',
         "fontconfig/conf.d/55-workstation.conf": "<fontconfig/>",
+        "workstation/chatgpt-theme/browser.css": '''html { font-size: 108.33% !important; }
+html { color-scheme: dark !important; scrollbar-color: #7aa2f7 #24283b; }
+body, body *:not(svg) {
+  font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace !important;
+}
+::selection { background: #7aa2f7 !important; color: #24283b !important; }
+''',
     }
     for rel, text in fixtures.items():
         file = config / rel
@@ -39,6 +50,7 @@ with tempfile.TemporaryDirectory() as directory:
         patch.object(fonts, "STATE", state),
         patch.object(fonts, "CONFIG", config),
         patch.object(fonts, "families", return_value=["DejaVu Sans Mono"]),
+        patch.object(fonts, "browser_profiles"),
         patch.object(fonts.sp, "run") as run,
         patch.dict(fonts.os.environ, {"SWAYSOCK": ""}),
     ):
@@ -62,7 +74,12 @@ with tempfile.TemporaryDirectory() as directory:
             "DejaVu Sans Mono"
             in (config / "fontconfig/conf.d/55-workstation.conf").read_text()
         )
-        assert run.call_count == 3  # GTK interface, document and monospace settings.
+        assert run.call_count == 4  # Three GTK settings plus live browser notification.
+        browser = (config / "workstation/chatgpt-theme/browser.css").read_text()
+        assert "font-size: 133.33% !important" in browser
+        assert 'font-family: "DejaVu Sans Mono", monospace !important' in browser
+        assert "color-scheme: dark !important" in browser
+        assert any(call.args[0][-1] == "--notify" for call in run.call_args_list)
         # A theme starts from its default font and size; the saved selection wins.
         result = fonts.style(
             "ghostty/config", fixtures["ghostty/config"], fonts.current()

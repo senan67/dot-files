@@ -27,6 +27,26 @@ def choose(title, rows, visible=None):
     return pick(title, rows, visible=visible)
 
 
+def alias_rows(text):
+    """Return searchable alias, category and complete command labels."""
+    groups = {
+        "DevOps": ("docker", "kubectl", "helm", "terraform", "ansible", "gh", "git"),
+        "Development": ("python", "pytest", "go", "npm", "node", "cargo", "make"),
+        "System": ("systemctl", "journalctl", "apt", "lsblk", "df", "ip", "ss", "cat", "free"),
+    }
+    rows, commands = [], []
+    for line in text.splitlines():
+        if not line.startswith("alias ") or "=" not in line:
+            continue
+        alias, value = line[6:].split("=", 1)
+        command = value.strip().strip("'\"")
+        first = command.split(maxsplit=1)[0] if command else ""
+        category = next((name for name, tools in groups.items() if first in tools), "Workflow")
+        rows.append((f"{alias}  ·  {category}  ·  {command}", ""))
+        commands.append(command)
+    return rows, commands
+
+
 def run(*args):
     os.execvp(str(args[0]), list(map(str, args)))
 
@@ -53,13 +73,16 @@ def apps():
         name.casefold()
         for name, _url in json.loads((cfg / "apps.json").read_text()).values()
     }
+    hidden_names = {"riff", "proton mail"}
+    hidden_ids = {"dev.diegovsky.riff", "proton-mail", "proton_mail"}
     result = sorted(
         (
             app
             for app in Gio.AppInfo.get_all()
             if app.should_show()
             and app.get_id()
-            and app.get_display_name().casefold() != "riff"
+            and app.get_display_name().strip().casefold() not in hidden_names
+            and app.get_id().removesuffix(".desktop").casefold() not in hidden_ids
             and not app.get_id().startswith("webapp-")
             and not (
                 app.get_id().casefold().startswith("chrome-")
@@ -122,6 +145,7 @@ sections = {
     "wallpapers": "Wallpapers",
     "power": "Power",
     "apps": "Applications",
+    "terminal-tools": "Terminal tools",
     "settings": "Settings",
     "display": "Display",
     "scale": "Display scale",
@@ -129,6 +153,12 @@ sections = {
     "emoji": "Emoji",
     "shortcuts": "Shortcuts",
     "links": "Quicklinks",
+    "appearance": "Appearance",
+    "networks": "Networks",
+    "configuration": "Configuration",
+    "system": "System",
+    "recovery": "Recovery",
+    "learn": "Learn",
     "fonts": "Fonts",
     "apply-font": "Apply font",
     "music": "Music",
@@ -192,10 +222,16 @@ def menu(mode):
             "ws applications": "webapps",
             "ws commands": "aliashelp",
         }.get(command, command.removeprefix("ws "))
+        if command.startswith("ws-center tool "):
+            cmd = command.rsplit(" ", 1)[-1]
         key = (
             key.replace("$mod", "Super").replace("space", "Space").replace("slash", "/")
+            .replace("comma", ",")
         )
         key = "+".join(i.upper() if len(i) == 1 else i for i in key.split("+"))
+        if command.startswith("swaync-client ") and "-a" in command.split():
+            keys["notifications"] = key
+            continue
         if cmd not in keys or len(key) < len(keys[cmd]):
             keys[cmd] = key
     start_apps = len(entries)
@@ -244,8 +280,6 @@ def menu(mode):
                 name,
                 icon_name
                 if icon_name
-                else "texmaker"
-                if name.casefold() == "texdoctk"
                 else "application-x-executable",
                 app,
             )
@@ -260,9 +294,48 @@ def menu(mode):
         label = (
             line.split("ws-launch ")[1].split()[0].split(",")[0].split(".")[-1].lower()
         )
-        keys["app:" + label] = "+".join(
+        shortcut = "+".join(
             v.upper() if len(v) == 1 else v for v in key.split("+")
         )
+        shortcut_key = "app:" + label
+        if shortcut_key not in keys or len(shortcut) < len(keys[shortcut_key]):
+            keys[shortcut_key] = shortcut
+    keys.update(
+        {
+            "app:advanced network configuration": keys.get("app:nm-connection-editor", ""),
+            "app:apostrophe": keys.get("app:apostrophe", ""),
+            "app:artcraft launcher": keys.get("app:artcraft-launcher", ""),
+            "app:bluetooth manager": keys.get("app:blueman-manager", ""),
+            "app:camera": keys.get("app:camera", ""),
+            "app:characters": keys.get("app:characters", ""),
+            "app:chromium web browser": keys.get("app:chromium", ""),
+            "app:clocks": keys.get("app:clocks", ""),
+            "app:copyq": keys.get("app:copyq", ""),
+            "app:deckcraft": keys.get("app:deckcraft", ""),
+            "app:disk usage analyzer": keys.get("app:baobab", ""),
+            "app:disks": keys.get("app:diskutility", ""),
+            "app:displays": keys.get("app:wdisplays", ""),
+            "app:document viewer": keys.get("app:papers", ""),
+            "app:font viewer": keys.get("app:font-viewer", ""),
+            "app:ibus preferences": keys.get("app:setup", ""),
+            "app:image viewer": keys.get("app:loupe", ""),
+            "app:language support": keys.get("app:gnome-language-selector", ""),
+            "app:libreoffice calc": keys.get("app:libreoffice-calc", ""),
+            "app:libreoffice impress": keys.get("app:libreoffice-impress", ""),
+            "app:libreoffice writer": keys.get("app:libreoffice-writer", ""),
+            "app:media player": keys.get("app:mpv", ""),
+            "app:pinta image editor": keys.get("app:pinta", ""),
+            "app:printers": keys.get("app:system-config-printer", ""),
+            "app:software updater": keys.get("app:update-manager", ""),
+            "app:terminal": keys.get("app:ptyxis", ""),
+            "app:text editor": keys.get("app:texteditor", ""),
+            "app:volume control": keys.get("app:multimedia-volume-control", ""),
+            "app:xournal++": keys.get("app:xournalpp", ""),
+            "app:gridcraft": keys.get("app:gridcraft", ""),
+            "app:pdfcraft": keys.get("app:pdfcraft", ""),
+            "app:wordcraft": keys.get("app:wordcraft", ""),
+        }
+    )
     if mode != "webapps":
         catalog = json.loads((cfg / "terminal-tools.json").read_text())
         tools = []
@@ -283,13 +356,6 @@ def menu(mode):
         entries.extend(tools)
     # Keep the Applications page to launchable apps and web apps. Menu actions
     # such as volume controls and saved folders belong in their named sections.
-    application_rows = [
-        row
-        for row in entries[start_apps:]
-        if hasattr(row[2], "get_icon")
-        or row[2] == "lazydocker"
-        or (isinstance(row[2], tuple) and row[2][0] == "web")
-    ]
     keys["tmux"] = "Super+Alt+Enter"
     keys["Fonts"] = keys.get("fonts", "")
     keys["keyhelp"] = "Super+K"
@@ -308,6 +374,23 @@ def menu(mode):
             "app:riseup-vpn": keys.get("app:riseup-vpn", ""),
         }
     )
+    # Resolve application hints using the same desktop IDs and executable names
+    # accepted by launch(), then add the visible app name as a final alias.
+    for app in applications:
+        identity = app.get_id().removesuffix(".desktop").casefold()
+        aliases = [identity, identity.rsplit(".", 1)[-1], app.get_display_name().casefold()]
+        executable = Path(app.get_executable() or "").name.casefold()
+        if executable:
+            aliases.append(executable)
+        startup_class = app.get_startup_wm_class()
+        if startup_class:
+            aliases.append(startup_class.casefold())
+        shortcut = next(
+            (keys["app:" + alias] for alias in aliases if keys.get("app:" + alias)),
+            "",
+        )
+        if shortcut:
+            keys.setdefault("app:" + app.get_display_name().casefold(), shortcut)
     for i, (name, icon, obj) in enumerate(entries):
         command = (
             obj
@@ -333,6 +416,16 @@ def menu(mode):
             keys[command] = keys.get("app:riseup-vpn", "Super+Shift+U")
         if keys.get(command):
             entries[i] = (name + "\t" + keys[command], icon, obj)
+    application_rows = [
+        row
+        for row in entries[start_apps:]
+        if hasattr(row[2], "get_icon")
+        or row[2] == "lazydocker"
+        or (
+            isinstance(row[2], tuple)
+            and row[2][0] in ("web", "tool")
+        )
+    ]
     if mode == "webapps":
         obj = entries[choose("Web apps", [(a, b) for a, b, _ in entries])][2]
     else:
@@ -341,10 +434,43 @@ def menu(mode):
         from appkeys import extra
 
         book = {}
+        power_profile = ""
+        power_profiles = set()
+        try:
+            result = sp.run(
+                ["ws-power-profile", "status"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+            if result.returncode == 0:
+                power_profile = result.stdout.strip()
+        except (OSError, sp.TimeoutExpired):
+            pass
+        try:
+            result = sp.run(
+                ["ws-power-profile", "available"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+            if result.returncode == 0:
+                power_profiles = set(result.stdout.split())
+        except (OSError, sp.TimeoutExpired):
+            pass
         seen = {row[0].split("\t")[0].split("   ")[-1].casefold() for row in entries}
         for page, rows in pages.items():
             section = []
             for label, target in rows:
+                if (
+                    page == "Power"
+                    and isinstance(target, list)
+                    and target[:1] == ["ws-power-profile"]
+                    and len(target) > 1
+                    and target[1:2] != ["status"]
+                    and target[1] not in power_profiles
+                ):
+                    continue
                 if isinstance(target, str):
                     command = next(
                         (mode for mode, page in sections.items() if page == target),
@@ -366,6 +492,14 @@ def menu(mode):
                     "shortcuts": "keyhelp",
                 }.get(command, command)
                 hint = keys.get(command, "") if "\t" not in label else ""
+                if (
+                    page == "Power"
+                    and isinstance(target, list)
+                    and len(target) > 1
+                    and target[0] == "ws-power-profile"
+                    and target[1] == power_profile
+                ):
+                    hint = "Active"
                 if isinstance(target, str) and (
                     target.startswith(("audio ", "brightness ", "music-"))
                     or target in ("lofi-radio", "lofi-stop", "night")
@@ -378,7 +512,6 @@ def menu(mode):
                     and not page.startswith("Confirm ")
                     and page
                     not in (
-                        "Help",
                         "Workstation",
                         "Power",
                         "Fonts",
@@ -455,6 +588,15 @@ def menu(mode):
             )
             operations.append(("Remove plugin", "", invoke("remove")))
             book[detail] = (operations, None)
+        plugin_list.append(
+            (
+                "Install plugin from repository URL",
+                "",
+                ["ws-plugin", "add", "{input}"],
+            )
+        )
+        if installed:
+            plugin_list.append(("Update all plugins", "", ["ws-plugin", "update-all"]))
         book["Plugins"] = (plugin_list, None)
         book["Applications"] = (app_rows, None)
         book["Terminal tools"] = (
@@ -925,15 +1067,9 @@ def main(mode):
     if mode == "projects":
         projects()
     if mode == "commands":
-        commands = []
-        for line in (cfg / "aliases.zsh").read_text().splitlines():
-            if line.startswith("alias ") and "=" in line:
-                key, value = line[6:].split("=", 1)
-                commands.append((key, value.strip("'")))
-        index = choose(
-            "Copy command", [("   " + cmd + "\t" + key, "") for key, cmd in commands]
-        )
-        sp.run(["wl-copy", commands[index][1]], check=True)
+        rows, commands = alias_rows((cfg / "aliases.zsh").read_text())
+        index = choose(f"CLI aliases · {len(rows)}", rows)
+        sp.run(["wl-copy", commands[index]], check=True)
         return
     if mode == "functionhelp":
         names = set()

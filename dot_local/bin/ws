@@ -32,7 +32,7 @@ case ${1:-menu} in
   clipboard | picker | record | dictate | camera) exec ws-capture "$@" ;;
   screenrecord) exec ws-capture record --menu ;;
   capture) exec ws-center capture ;;
-  menu | apps | links | profiles | profile-tools | projects | functionhelp | toolhelp | status | benchmark | doctor | update | preview-updates | refresh-rates | security | validate | apply | ai | docker | devops | kubernetes | backup | rollback | restore) exec ws-center "${1:-menu}" ;;
+  menu | apps | terminal-tools | links | profiles | profile-tools | projects | functionhelp | toolhelp | status | benchmark | doctor | update | preview-updates | refresh-rates | security | validate | apply | ai | docker | devops | kubernetes | backup | rollback | restore | recovery | learn | appearance | networks | configuration | system) exec ws-center "${1:-menu}" ;;
   theme)
     shift
     exec ws-theme "$@"
@@ -109,11 +109,13 @@ case ${1:-menu} in
     exec systemd-run --user --quiet --collect --unit=ws-lofi "$HOME/.local/bin/ws-lofi" play
     ;;
   notifications)
-    stamp="$run/ws-notifications-loaded"
-    if [[ ${XDG_CONFIG_HOME:-$HOME/.config}/swaync/config.json -nt $stamp || ${XDG_CONFIG_HOME:-$HOME/.config}/swaync/style.css -nt $stamp ]]; then
-      swaync-client -R && swaync-client -rs && touch "$stamp"
+    systemctl --user start swaync.service >/dev/null 2>&1 || true
+    if [[ ${2:-} == dnd ]]; then
+      exec swaync-client --skip-wait --toggle-dnd
     fi
-    swaync-client -t
+    swaync-client --skip-wait -R >/dev/null 2>&1 || true
+    swaync-client --skip-wait -rs >/dev/null 2>&1 || true
+    exec swaync-client --skip-wait --open-panel
     ;;
   desktop)
     if swaymsg -t get_workspaces | jq -e 'any(.[]; .focused and .name=="Desktop")' >/dev/null; then

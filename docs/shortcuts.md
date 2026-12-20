@@ -16,10 +16,10 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Super + Right                   | Focus right                                 |
 | Super + Up                      | Focus up                                    |
 | Super + Down                    | Focus down                                  |
-| Super + Shift + Left            | Swap window left                            |
-| Super + Shift + Right           | Swap window right                           |
-| Super + Shift + Up              | Swap window up                              |
-| Super + Shift + Down            | Swap window down                            |
+| Super + Alt + Left              | Swap window left                            |
+| Super + Alt + Right             | Swap window right                           |
+| Super + Alt + Up                | Swap window up                              |
+| Super + Alt + Down              | Swap window down                            |
 | Super + F                       | Toggle fullscreen                           |
 | Super + Alt + F                 | Maximize with bars or restore               |
 | Super + Ctrl + F                | Toggle fullscreen                           |
@@ -37,7 +37,7 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Super + Ctrl + Print            | Save area or window                         |
 | Ctrl + Print                    | Copy full screen                            |
 | Shift + Print                   | Save full screen                            |
-| Super + Alt + comma             | Dismiss latest notification                 |
+| Super + Alt + ,                 | Dismiss latest notification                 |
 | Super + D                       | Ws-dock-toggle                              |
 | Super + Alt + D                 | Show desktop or return                      |
 | 3 fingers • left                | Next workspace                              |
@@ -47,6 +47,62 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Super + Shift + L               | Open Lazygit                                |
 | Super + Shift + F               | Open Nautilus                               |
 | Super + Shift + T               | Open Btop                                   |
+| Super + Shift + Enter           | Open chromium                               |
+| Super + Shift + B               | Open chromium                               |
+| Super + Shift + Alt + B         | Open chromium                               |
+| Super + Shift + C               | Open Calendar                               |
+| Super + Shift + E               | Open Gmail                                  |
+| Super + Shift + Alt + E         | Open chromium                               |
+| Super + Shift + A               | Open ChatGPT                                |
+| Super + Shift + Alt + A         | Open Grok                                   |
+| Super + Shift + G               | Open WhatsApp                               |
+| Super + Shift + Ctrl + G        | Open GitHub                                 |
+| Super + Shift + Alt + C         | Open Claude                                 |
+| Super + Shift + Alt + I         | Open Gemini                                 |
+| Super + Shift + Alt + O         | Open Outlook Mail                           |
+| Super + Shift + Alt + T         | Open Twitch                                 |
+| Super + Shift + Alt + U         | Open Udemy                                  |
+| Super + Shift + Alt + N         | Open nm-connection-editor                   |
+| Super + Shift + Alt + R         | Open artcraft-launcher                      |
+| Super + Shift + Alt + L         | Open blueman-manager                        |
+| Super + Shift + Alt + W         | Open Camera                                 |
+| Super + Shift + Alt + Y         | Open Characters                             |
+| Super + Shift + Alt + Q         | Open copyq                                  |
+| Super + Shift + Alt + D         | Open deckcraft                              |
+| Super + Shift + Alt + K         | Open baobab                                 |
+| Super + Shift + Alt + J         | Open DiskUtility                            |
+| Super + Shift + Alt + V         | Open Papers                                 |
+| Super + Shift + Alt + Z         | Open gridcraft                              |
+| Super + Shift + Alt + P         | Open pdfcraft                               |
+| Super + Shift + Alt + H         | Open wordcraft                              |
+| Super + Ctrl + Alt + A          | Open Apostrophe                             |
+| Super + Ctrl + Alt + L          | Open clocks                                 |
+| Super + Alt + E                 | Open wdisplays                              |
+| Super + Alt + Q                 | Open font-viewer                            |
+| Super + Ctrl + Alt + I          | Open Setup                                  |
+| Super + Ctrl + Alt + V          | Open Loupe                                  |
+| Super + Ctrl + Alt + U          | Open gnome-language-selector                |
+| Super + Ctrl + Alt + Q          | Open libreoffice-calc                       |
+| Super + Ctrl + Alt + R          | Open libreoffice-impress                    |
+| Super + Ctrl + Alt + W          | Open libreoffice-writer                     |
+| Super + Ctrl + Alt + O          | Open Logs                                   |
+| Super + Ctrl + Alt + Y          | Open mpv                                    |
+| Super + Ctrl + Alt + X          | Open pinta                                  |
+| Super + Ctrl + Alt + D          | Open system-config-printer                  |
+| Super + Ctrl + Alt + H          | Open Resources                              |
+| Super + Ctrl + Alt + E          | Open Software                               |
+| Super + Ctrl + Alt + K          | Open update-manager                         |
+| Super + Ctrl + Alt + N          | Open Ptyxis                                 |
+| Super + Ctrl + Alt + Z          | Open TextEditor                             |
+| Super + Alt + N                 | Open pavucontrol                            |
+| Super + Alt + W                 | Open xournalpp                              |
+| Super + Alt + X                 | Open texdoctk                               |
+| Super + Alt + U                 | Open info                                   |
+| Super + Shift + P               | Open Google Photos                          |
+| Super + Shift + S               | Open Google Maps                            |
+| Super + Shift + Y               | Open YouTube                                |
+| Super + Shift + X               | Open X                                      |
+| Super + Shift + Alt + X         | Open chromium                               |
 | Super + Shift + V               | Open VSCode                                 |
 | Super + Shift + O               | Open Obsidian                               |
 | Super + Space                   | Workstation menu                            |
@@ -98,7 +154,20 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Next                            | Next track                                  |
 | Prev                            | Previous track                              |
 | Stop                            | Stop player                                 |
+| Alt + Play                      | Media • next                                |
+| Alt + Shift + Play              | Media • previous                            |
 | Super + Alt + Space             | Applications                                |
+| Super + Alt + T                 | Ws terminal-tools                           |
+| Super + Alt + A                 | Ws-center tool claude                       |
+| Super + Alt + C                 | Ws-center tool codex                        |
+| Super + Alt + G                 | Ws-center tool ghui                         |
+| Super + Alt + K                 | Ws-center tool copilot                      |
+| Super + Alt + O                 | Ws-center tool opencode                     |
+| Super + Alt + P                 | Ws-center tool pi                           |
+| Super + Alt + I                 | Ws-center tool gemini                       |
+| Super + Alt + Z                 | Ws-center tool k9s                          |
+| Super + Alt + Y                 | Ws-center tool yazi                         |
+| Super + Alt + V                 | Ws-center tool grok                         |
 | Super + Ctrl + Space            | Choose wallpaper                            |
 | Super + /                       | Display scale                               |
 | Super + Ctrl + W                | Choose wallpaper                            |
@@ -108,12 +177,25 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Alt + Print                     | Recording options or stop recording         |
 | Super + Escape                  | Power menu                                  |
 | Super + Ctrl + N                | Wi-Fi menu                                  |
+| Super + F1                      | System information                          |
+| Super + Shift + F1              | Diagnostics                                 |
+| Super + Ctrl + F1               | Recovery                                    |
+| Super + F2                      | Guides & commands                           |
+| Super + Shift + F2              | Preview ASCII screensaver                   |
+| Super + Ctrl + F2               | Appearance                                  |
+| Super + Alt + F2                | VPN and networks                            |
+| Super + Ctrl + Alt + F2         | Advanced                                    |
+| Super + F3                      | System & help                               |
 | Super + I                       | Next input language                         |
 | Super + K                       | Shortcut reference                          |
 | Super + P                       | Switch project                              |
 | Super + Print                   | Copy pixel color                            |
 | Super + Shift + M               | Resume Spotify in background                |
 | Super + Shift + Alt + M         | Ws lofi-terminal                            |
+| Super + Shift + Left            | Ws-window-swap left                         |
+| Super + Shift + Right           | Ws-window-swap right                        |
+| Super + Shift + Up              | Ws-window-swap up                           |
+| Super + Shift + Down            | Ws-window-swap down                         |
 | Super + Shift + W               | Markdown writer                             |
 | Super + Ctrl + D                | Display settings                            |
 | Super + Ctrl + C                | Capture menu                                |
@@ -132,7 +214,7 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Super + Shift + minus           | Resize shrink height 5 ppt                  |
 | Super + Shift + equal           | Resize grow height 5 ppt                    |
 | Super + Ctrl + A                | Sound controls                              |
-| Super + Shift + Alt + F         | Open Nautilus                               |
+| Super + Shift + Alt + F         | Ws-file-here                                |
 | Alt + BrightnessUp              | Ws brightness 1%+                           |
 | Alt + BrightnessDown            | Ws brightness 1%-                           |
 | Alt + RaiseVolume               | Ws audio 1%+                                |
@@ -182,10 +264,10 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Super + Shift + Ctrl + Down     | Move container to output down               |
 | Ctrl + Alt + Tab                | Focus output right                          |
 | Ctrl + Alt + Shift + Tab        | Focus output left                           |
-| Super + comma                   | Swaync-client --skip-wait -a                |
-| Super + Shift + comma           | Swaync-client --skip-wait -c                |
-| Super + Ctrl + comma            | Swaync-client --skip-wait -t                |
-| Super + Shift + Alt + comma     | Swaync-client --skip-wait -op               |
-| Super + Ctrl + Alt + comma      | Swaync-client --skip-wait -d                |
+| Super + ,                       | Notification center                         |
+| Super + Shift + ,               | Swaync-client --skip-wait -c                |
+| Super + Ctrl + ,                | Swaync-client --skip-wait -t                |
+| Super + Shift + Alt + ,         | Swaync-client --skip-wait -op               |
+| Super + Ctrl + Alt + ,          | Swaync-client --skip-wait -d                |
 | Super + Scroll Up               | Previous workspace                          |
 | Super + Scroll Down             | Next workspace                              |

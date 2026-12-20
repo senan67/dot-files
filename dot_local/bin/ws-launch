@@ -4,6 +4,7 @@ import json
 import os
 import re
 from pathlib import Path
+import socket
 import subprocess as sp
 import sys
 import time
@@ -94,6 +95,110 @@ def restore_tabs(profile):
         return
 
 
+def is_chromium_process(executable, argv):
+    names = {"chromium", "chromium-browser", "chrome", "google-chrome", "brave"}
+    executable_name = Path(executable).name.removesuffix(" (deleted)").lower()
+    argv0 = os.fsdecode(argv[0]) if argv and argv[0] else ""
+    return executable_name in names or Path(argv0).name.lower() in names
+
+
+def chromium_running():
+    """Fail closed if a Chromium process is active or /proc is incomplete."""
+    try:
+        processes = list(Path("/proc").iterdir())
+    except OSError:
+        return True
+    for process in processes:
+        if not process.name.isdecimal():
+            continue
+        try:
+            if process.stat().st_uid != os.getuid():
+                continue
+            executable = os.readlink(process / "exe")
+            argv = (process / "cmdline").read_bytes().split(b"\0")
+            # The launcher itself has a positional argument named "chromium".
+            # Check only exe/argv[0], never arbitrary arguments.
+            if is_chromium_process(executable, argv):
+                return True
+        except FileNotFoundError:
+            # The process exited while /proc was being scanned.
+            continue
+        except OSError:
+            # Hidden or unreadable process state means it is unsafe to clean.
+            return True
+    return False
+
+
+def clean_stale_chromium_profile(profile):
+    """Remove stale Chromium singleton symlinks only when their PID is dead."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if not runtime:
+        return
+    guard_path = Path(runtime) / "ws-chromium-profile-cleanup.lock"
+    try:
+        guard = guard_path.open("w")
+    except OSError:
+        return
+    with guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        _clean_stale_chromium_profile(profile)
+
+
+def _clean_stale_chromium_profile(profile):
+    lock = profile / "SingletonLock"
+    if not lock.is_symlink():
+        return
+    try:
+        target = os.readlink(lock)
+        host, separator, raw_pid = target.rpartition("-")
+        if not separator or host != socket.gethostname():
+            return
+        pid = int(raw_pid)
+    except (OSError, ValueError):
+        return
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        pass
+    except OSError:
+        return
+    else:
+        return
+
+    # A stale symlink is not enough: avoid touching the profile whenever any
+    # Chromium-family process owned by this user is alive or cannot be checked.
+    if chromium_running():
+        return
+
+    stale = {}
+    for name in ("SingletonLock", "SingletonCookie", "SingletonSocket"):
+        path = profile / name
+        if path.is_symlink():
+            try:
+                stale[name] = os.readlink(path)
+            except OSError:
+                return
+    # Recheck the PID and every symlink immediately before unlinking to avoid
+    # racing a browser that started after the scan.
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        pass
+    except OSError:
+        return
+    else:
+        return
+    if chromium_running():
+        return
+    for name, old_target in stale.items():
+        path = profile / name
+        try:
+            if path.is_symlink() and os.readlink(path) == old_target:
+                path.unlink()
+        except OSError:
+            return
+
+
 def desktop_command(identity):
     """Use explicit window flags for editors and browsers; retain other desktop entries."""
     from gi.repository import GioUnix
@@ -152,9 +257,9 @@ def main(app, *cmd):
         if key == "spotify":
             return main(
                 "--new" if force_new else "--focus",
-                "spotify,com.spotify.Client",
+                "spotify_spotify,spotify,com.spotify.Client",
                 "ws-spotify",
-            )  # Previously loaded Sway binding
+            )
         apps = json.loads((Path.home() / ".config/workstation/apps.json").read_text())
         url = apps[key][1]
         app = "webapp-" + key
@@ -164,12 +269,13 @@ def main(app, *cmd):
         cmd = [
             "chromium",
             "--ozone-platform=wayland",
+            # Chromium's Wayland + Vulkan path is broken on this setup and
+            # exits before it creates a window, leaving ws-launch to time out.
+            "--disable-vulkan",
             "--no-first-run",
             "--no-default-browser-check",
             "--password-store=gnome-libsecret",
             "--user-data-dir=" + str(profile),
-            "--force-dark-mode",
-            "--enable-features=WebContentsForceDark",
             "--class=" + app,
             "--app=" + url,
         ]
@@ -196,7 +302,10 @@ def main(app, *cmd):
         )
     elif app.lower() in {"chromium", "chromium-browser"}:
         profile = Path.home() / ".config/chromium"
-        cmd.extend(("--force-dark-mode", "--enable-features=WebContentsForceDark"))
+        cmd.extend((
+            "--ozone-platform=wayland",
+            "--disable-vulkan",
+        ))
         extensions = [
             Path.home() / ".config/workstation/chromium-theme",
             Path.home() / ".config/workstation/chatgpt-theme",
@@ -209,6 +318,8 @@ def main(app, *cmd):
         ]
         if extensions:
             cmd.append("--load-extension=" + ",".join(extensions))
+    if "profile" in locals():
+        clean_stale_chromium_profile(profile)
     if force_new:
         cmd = new_command(cmd)
     cfg = Path.home() / ".config/workstation"
@@ -217,6 +328,10 @@ def main(app, *cmd):
     from window_actions import focus_command, focused_workspace, workspace_of
 
     ids = app.lower().split(",")
+    if app.lower() in {"chromium", "chromium-browser", "google-chrome"}:
+        # Chromium reports different app IDs across Ubuntu builds and launch
+        # modes; the same browser window must match each supported package name.
+        ids.extend(("chromium", "chromium-browser", "chrome", "google-chrome"))
     if set(ids) & {"code", "com.microsoft.vscode"}:
         ids.extend(("code", "com.microsoft.vscode"))
     if app.startswith("webapp-") and "url" in locals():

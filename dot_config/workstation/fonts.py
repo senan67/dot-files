@@ -236,6 +236,37 @@ def browser_profiles(size, seed=False, family=None):
                 continue
 
 
+def update_browser_theme(name, size):
+    """Update the live page stylesheet and ask the extension to reapply it."""
+    stylesheet = CONFIG / "workstation/chatgpt-theme/browser.css"
+    if not stylesheet.is_file() or stylesheet.is_symlink():
+        return
+    data = stylesheet.read_text()
+    data, size_changes = re.subn(
+        r"(?m)^(html\s*\{\s*font-size:\s*)[0-9.]+%\s*(!important;\s*\})$",
+        lambda match: match[1] + f"{size / 12 * 100:.2f}% " + match[2],
+        data,
+        count=1,
+    )
+    data, family_changes = re.subn(
+        r'(?m)^(body, body \*[^\n]*\{\s*font-family:\s*)[^;]+(!important;\s*\})$',
+        lambda match: match[1] + json.dumps(name) + ", monospace " + match[2],
+        data,
+        count=1,
+    )
+    if not size_changes or not family_changes:
+        return
+    if data != stylesheet.read_text():
+        write(stylesheet, data)
+    bridge = CONFIG.parent / ".local/bin/ws-theme-native-host"
+    if bridge.is_file() and os.access(bridge, os.X_OK):
+        try:
+            sp.run([str(bridge), "--notify"], timeout=0.5, check=False,
+                   stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        except (OSError, sp.TimeoutExpired):
+            pass
+
+
 def apply(name, size=None):
     size = current_size() if size is None else size
     if not isinstance(size, int) or not 8 <= size <= 32:
@@ -265,6 +296,7 @@ def apply(name, size=None):
             write(file, changes[file][0])
         raise
     browser_profiles(size, family=name)
+    update_browser_theme(name, size)
     for key in ("font-name", "document-font-name", "monospace-font-name"):
         try:
             sp.run(
