@@ -62,6 +62,24 @@ html[data-workstation-webapp="www.google.com"] #search [data-hveid] {
   border-color: ${surface3} !important;
 }
 
+html[data-workstation-webapp="www.google.com"] :is(#gb, #hdtb, #hdtb-msb, #hdtbSum, #appbar, #searchform, #tsf, #leftnav, #leftnavc) {
+  background-color: ${surface} !important;
+  color: ${fg} !important;
+  border-color: ${surface3} !important;
+}
+
+html[data-workstation-webapp="www.google.com"] :is(#gb, #hdtb, #searchform, #tsf) :is(input, textarea, [role="combobox"]) {
+  background-color: ${surface} !important;
+  color: ${fg} !important;
+  border-color: ${surface3} !important;
+  caret-color: ${accent} !important;
+}
+
+html[data-workstation-webapp="www.google.com"] :is(#gb, #hdtb) :is(a, button, [role="button"], [role="tab"]) {
+  background-color: ${surface} !important;
+  color: ${fg} !important;
+}
+
 html[data-workstation-webapp="www.google.com"] :is(#fbar, #footer, #fsl, #fsr, #footcnt, footer, [role="contentinfo"]) :not(img):not(svg):not(svg *):not(canvas):not(video) {
   color: ${fg} !important;
 }

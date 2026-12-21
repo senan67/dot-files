@@ -149,6 +149,8 @@ for selector in (
     "tw-core-button-label-text",
     'html[data-workstation-webapp="www.google.com"] #fbar',
     'html[data-workstation-webapp="www.google.com"] [role="contentinfo"]',
+    'html[data-workstation-webapp="www.google.com"] :is(#gb, #hdtb, #hdtb-msb, #hdtbSum, #appbar, #searchform, #tsf, #leftnav, #leftnavc)',
+    'html[data-workstation-webapp="www.google.com"] :is(#gb, #hdtb, #searchform, #tsf) :is(input, textarea, [role="combobox"])',
     'html[data-workstation-webapp="www.google.com"] :is(#fbar, #footer, #fsl, #fsr, #footcnt, footer, [role="contentinfo"]) :not(img):not(svg):not(svg *):not(canvas):not(video)',
     'html[data-workstation-webapp="www.google.com"] #search .MjjYud',
     'html[data-workstation-webapp="www.google.com"] #search :is(button, g-button, [role="button"], [role="link"])',
