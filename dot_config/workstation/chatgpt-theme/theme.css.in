@@ -94,9 +94,17 @@ body,
 :is(html.dark, html.light) .bg-token-composer-surface-primary,
 :is(html.dark, html.light) [class*="composer"] [contenteditable="true"] {
   background-color: ${surface} !important;
+  color: ${fg} !important;
 }
 
-:is(html.dark, html.light) #thread-bottom-container::after {
+:is(html.dark, html.light) :is(#composer-background, #prompt-textarea, [id*="composer"], [data-testid="composer"], [contenteditable="true"], form:has([contenteditable="true"]), form:has(textarea), div:has(> [data-testid="composer"]), div:has(> #prompt-textarea), div:has(> [contenteditable="true"])) {
+  background-color: ${surface} !important;
+  color: ${fg} !important;
+  border-color: ${surface3} !important;
+}
+
+:is(html.dark, html.light) :is(#thread-bottom-container, #thread-bottom-container > div, [data-testid="composer"])::before,
+:is(html.dark, html.light) :is(#thread-bottom-container, #thread-bottom-container > div, [data-testid="composer"])::after {
   background: linear-gradient(transparent, ${bg}) !important;
 }
 

@@ -611,6 +611,18 @@ html:has([data-testid="sidebarColumn"]) :is([data-testid="typeaheadEmptySearch"]
 
 :is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) :is([data-testid="composer"], #thread-bottom-container, #thread-bottom-container > div, .bg-token-composer-surface-primary, [class*="composer"] [contenteditable="true"]) {
   background-color: ${surface} !important;
+  color: ${fg} !important;
+}
+
+:is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) :is(#composer-background, #prompt-textarea, [id*="composer"], [data-testid="composer"], [contenteditable="true"], form:has([contenteditable="true"]), form:has(textarea), div:has(> [data-testid="composer"]), div:has(> #prompt-textarea), div:has(> [contenteditable="true"])) {
+  background-color: ${surface} !important;
+  color: ${fg} !important;
+  border-color: ${surface3} !important;
+}
+
+:is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) :is(#thread-bottom-container, #thread-bottom-container > div, [data-testid="composer"])::before,
+:is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) :is(#thread-bottom-container, #thread-bottom-container > div, [data-testid="composer"])::after {
+  background: linear-gradient(transparent, ${bg}) !important;
 }
 
 :is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) a,

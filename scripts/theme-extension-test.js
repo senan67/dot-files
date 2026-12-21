@@ -7,6 +7,7 @@ import vm from "node:vm";
 const root = new URL("../dot_config/workstation/chatgpt-theme/", import.meta.url);
 const worker = await readFile(new URL("theme-worker.js", root), "utf8");
 const generatedDir = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "workstation/chatgpt-theme");
+const marker = await readFile(join(generatedDir, "site-marker.js"), "utf8");
 const cssFiles = new Map(
   await Promise.all(
     ["browser.css", "webapps.css", "theme.css", "youtube.css"].map(async (name) => [
@@ -15,6 +16,22 @@ const cssFiles = new Map(
     ]),
   ),
 );
+for (const [host, expected] of [["google.com", "www.google.com"], ["www.google.com", "www.google.com"]]) {
+  const attrs = new Map();
+  vm.runInNewContext(marker, {
+    location: { hostname: host },
+    document: { documentElement: { setAttribute: (name, value) => attrs.set(name, value) } },
+  });
+  assert.equal(attrs.get("data-workstation-webapp"), expected, `${host} must resolve to the Google theme marker`);
+}
+{
+  const attrs = new Map();
+  vm.runInNewContext(marker, {
+    location: { hostname: "unregistered.example" },
+    document: { documentElement: { setAttribute: (name, value) => attrs.set(name, value) } },
+  });
+  assert.equal(attrs.has("data-workstation-webapp"), false, "unregistered sites must remain unmarked");
+}
 const calls = { insert: [], remove: [], execute: [] };
 const stored = { lastWorkstationThemeCss: "old-css", lastWorkstationThemeInjectionMode: "old" };
 let storageWrites = 0;

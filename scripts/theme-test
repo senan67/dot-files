@@ -157,6 +157,8 @@ for selector in (
     'html[data-workstation-webapp="www.google.com"] #search a[href*="/search?"]',
     'html[data-workstation-webapp="www.google.com"] #rhs :not(img):not(svg):not(svg *):not(canvas):not(video)',
     'html[data-workstation-webapp="www.google.com"] #rhs :is(div, section):has(button, g-button, [role="button"])',
+    ':is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) :is(#composer-background, #prompt-textarea, [id*="composer"], [data-testid="composer"], [contenteditable="true"], form:has([contenteditable="true"]), form:has(textarea), div:has(> [data-testid="composer"]), div:has(> #prompt-textarea), div:has(> [contenteditable="true"]))',
+    ':is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) :is(#thread-bottom-container, #thread-bottom-container > div, [data-testid="composer"])::before',
     '[role="gridcell"]',
     '[role="complementary"]',
     'html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [role="region"]',
@@ -188,6 +190,7 @@ for version, gtk in (("GTK3", gtk3), ("GTK4", gtk4)):
 assert ".places-sidebar row:selected" in gtk3, f"{name}: GTK3 file chooser sidebar selection hook missing"
 assert "listview row:selected" in gtk4, f"{name}: GTK4 file chooser list selection hook missing"
 marker = Path(rendered).with_name("site-marker.js").read_text()
+assert '"google.com": "www.google.com"' in marker, f"{name}: Google bare-host alias is missing"
 apps = json.loads((Path(rendered).parents[1] / "apps.json").read_text())
 for _name, url in apps.values():
     host = url.split("//", 1)[1].split("/", 1)[0].lower()

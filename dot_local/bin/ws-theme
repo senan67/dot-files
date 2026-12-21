@@ -585,9 +585,11 @@ app_hosts = sorted(
         if (parts := urlsplit(url)).hostname
     }
 )
+host_aliases = {"google.com": "www.google.com"} if "www.google.com" in app_hosts else {}
 site_marker = f'''(() => {{
   const supportedHosts = new Set({json.dumps(app_hosts)});
-  const host = location.hostname.toLowerCase();
+  const hostAliases = {json.dumps(host_aliases)};
+  const host = hostAliases[location.hostname.toLowerCase()] || location.hostname.toLowerCase();
   if (!supportedHosts.has(host)) return;
   const mark = () => {{
     if (!document.documentElement) return false;
