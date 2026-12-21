@@ -9,15 +9,18 @@ const worker = await readFile(new URL("theme-worker.js", root), "utf8");
 const generatedDir = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "workstation/chatgpt-theme");
 const cssFiles = new Map(
   await Promise.all(
-    ["browser.css", "webapps.css"].map(async (name) => [
+    ["browser.css", "webapps.css", "theme.css", "youtube.css"].map(async (name) => [
       name,
       await readFile(join(generatedDir, name), "utf8"),
     ]),
   ),
 );
 const calls = { insert: [], remove: [], execute: [] };
+let storageWrites = 0;
 let generation = "initial";
 let onMessage;
+let holdFirstUpdate = false;
+let heldFirstResponses = [];
 const port = {
   onMessage: { addListener: (listener) => (onMessage = listener) },
   onDisconnect: { addListener() {} },
@@ -27,14 +30,23 @@ const tabs = [
   { id: 2, url: "http://internal.test/app" },
   { id: 3, url: "https://mail.google.com/mail/u/0/#inbox" },
   { id: 4, url: "chrome://settings/" },
+  { id: 5, url: "https://www.youtube.com/watch?v=test" },
+  { id: 6, url: "https://chatgpt.com/" },
 ];
 const context = {
   setTimeout,
   clearTimeout,
-  fetch: async (url) => ({
-    ok: true,
-    text: async () => `${cssFiles.get(String(url).split("/").at(-1)) ?? ""}\n/* ${generation} */`,
-  }),
+  fetch: async (url) => {
+    const requestedGeneration = generation;
+    const response = () => ({
+      ok: true,
+      text: async () => `${cssFiles.get(String(url).split("/").at(-1)) ?? ""}\n/* ${requestedGeneration} */`,
+    });
+    if (holdFirstUpdate && requestedGeneration === "first-update") {
+      return new Promise((resolve) => heldFirstResponses.push(() => resolve(response())));
+    }
+    return response();
+  },
   chrome: {
     runtime: {
       getURL: (name) => `chrome-extension://test/${name}`,
@@ -45,7 +57,7 @@ const context = {
     storage: {
       local: {
         get: async () => ({ lastWorkstationThemeCss: "old-css", lastWorkstationThemeInjectionMode: "old" }),
-        set: async () => {},
+        set: async () => { storageWrites += 1; },
       },
     },
     tabs: { query: async () => tabs },
@@ -63,21 +75,34 @@ const context = {
 
 vm.runInNewContext(worker, context, { filename: "theme-worker.js" });
 assert.equal(typeof onMessage, "function", "native theme listener was not registered");
-await new Promise((resolve) => setTimeout(resolve, 30));
+for (let attempt = 0; storageWrites < 1 && attempt < 100; attempt += 1) {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+assert.equal(storageWrites, 1, "startup refresh must finish before update ordering is tested");
 calls.insert.length = 0;
 calls.remove.length = 0;
 calls.execute.length = 0;
+holdFirstUpdate = true;
 generation = "first-update";
 onMessage({ type: "theme-changed" });
+for (let attempt = 0; heldFirstResponses.length < 4 && attempt < 30; attempt += 1) {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+assert.equal(heldFirstResponses.length, 4, "the first update must start all stylesheet reads");
 generation = "latest-update";
 onMessage({ type: "theme-changed" });
+for (const release of heldFirstResponses) release();
+holdFirstUpdate = false;
 await new Promise((resolve) => setTimeout(resolve, 30));
 
-assert.equal(calls.insert.length, 6, "serialized updates must refresh every HTTP(S) tab per pass");
+assert.equal(calls.insert.length, 10, "serialized updates must refresh every HTTP(S) tab per pass");
 assert.ok(calls.insert.every((call) => call.css.includes("--workstation-background:")));
-assert.ok(calls.insert.slice(-3).every((call) => call.css.includes("latest-update")), "the last pass must use the newest generated CSS");
+assert.ok(calls.insert.slice(0, 5).every((call) => call.css.includes("first-update")), "the delayed first pass must use its captured stylesheet generation");
+assert.ok(calls.insert.slice(-5).every((call) => call.css.includes("latest-update")), "the last pass must use the newest generated CSS");
 assert.equal(calls.insert.some((call) => call.tabId === 4), false, "browser-internal pages must be skipped");
 assert.ok(calls.insert.some((call) => call.target?.tabId === 3 && call.target.allFrames));
+assert.ok(calls.insert.filter((call) => call.tabId === 5).every((call) => call.css.includes("--yt-spec-base-background:")), "open YouTube tabs must receive YouTube's palette stylesheet");
+assert.ok(calls.insert.filter((call) => call.tabId === 6).every((call) => call.css.includes("--main-surface-primary:")), "open ChatGPT tabs must receive ChatGPT's palette stylesheet");
 assert.ok(calls.execute.some((call) => call.target?.tabId === 1 && call.files?.includes("site-marker.js")));
 assert.ok(calls.execute.some((call) => call.target?.tabId === 3 && call.target.allFrames));
 console.log("Theme extension refresh updates arbitrary HTTP/HTTPS tabs and all Gmail frames");

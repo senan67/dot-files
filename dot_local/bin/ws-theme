@@ -259,9 +259,13 @@ popover, menu, tooltip {{
     background-color: alpha({surface},0.94);
 }}
 
-selection, row:selected {{
-    background-color: {selection};
-    color: {fg};
+selection, row:selected,
+.view:selected, .view:selected:focus,
+treeview.view:selected, treeview.view:selected:focus,
+.sidebar row:selected, .navigation-sidebar row:selected,
+.places-sidebar row:selected, placessidebar.sidebar row:selected {{
+    background-color: {selection} !important;
+    color: {fg} !important;
 }}
 
 button, entry, headerbar, popover, decoration {{
@@ -312,9 +316,16 @@ popover > contents, .navigation-sidebar row {{
     border-radius: 0;
 }}
 
-.navigation-sidebar row:selected {{
-    background-color: {selection};
-    color: {fg};
+.navigation-sidebar row:selected,
+.sidebar row:selected,
+.places-sidebar row:selected,
+placessidebar.sidebar row:selected,
+listview row:selected,
+gridview child:selected,
+treeview.view:selected,
+.view:selected {{
+    background-color: {selection} !important;
+    color: {fg} !important;
 }}
 """
 
