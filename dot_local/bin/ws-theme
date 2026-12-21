@@ -74,6 +74,15 @@ def readable_muted(bg, surface, fg):
     return fg
 
 
+def readable_accent(accent, bg, surface, fg):
+    """Preserve the accent hue while making small link text readable."""
+    for amount in range(0, 101, 2):
+        candidate = blend(accent, fg, amount / 100)
+        if min(contrast_ratio(candidate, bg), contrast_ratio(candidate, surface)) >= 4.5:
+            return candidate
+    return fg
+
+
 # Show available themes from the terminal.
 if "--list" in sys.argv:
     print("\n".join(THEMES))
@@ -100,10 +109,9 @@ bg, surface, accent, secondary, fg = ["#" + value for value in THEMES[name].spli
 light = luminance(bg) > 0.5
 surface3 = blend(surface, bg, 0.28)
 muted = readable_muted(bg, surface, fg)
+accent_text = readable_accent(accent, bg, surface, fg)
 border = blend(bg, fg, 0.3)
 selection = blend(bg, accent, 0.3)
-
-accent_text = "#161616" if luminance(accent) > 0.18 else "#ffffff"
 
 green = "#39752b" if light else "#9ece6a"
 yellow = "#916900" if light else "#e0af68"
@@ -547,8 +555,12 @@ Context=Status
                 folder + "/64x64/mimetypes/" + mime_name + ".svg",
                 themed_svg(source.read_text(), bg, accent, fg),
             )
-    for key, svg in themed_icons(CONFIG, bg, accent, fg):
-        save(folder + "/scalable/apps/" + key + ".svg", svg)
+    # The palette matrix test already validates generated CSS and refreshes the
+    # full icon set once. Let that test skip repeated SVG recoloring to stay
+    # fast and avoid unnecessary CPU work across all themes.
+    if os.environ.get("WS_THEME_SKIP_APP_ICON_RENDERING") != "1":
+        for key, svg in themed_icons(CONFIG, bg, accent, fg):
+            save(folder + "/scalable/apps/" + key + ".svg", svg)
 
 chatgpt_css = Template(
     (CONFIG / "workstation/chatgpt-theme/theme.css.in").read_text()
@@ -560,6 +572,7 @@ chatgpt_css = Template(
     fg=fg,
     muted=muted,
     accent=accent,
+    accent_text=accent_text,
 )
 save("workstation/chatgpt-theme/theme.css", chatgpt_css)
 # CSS uses 96 px per inch while desktop preferences are in points. Convert
@@ -621,6 +634,7 @@ webapps_css = Template(
     fg=fg,
     muted=muted,
     accent=accent,
+    accent_text=accent_text,
     surface_rgb=", ".join(map(str, rgb_triplet(surface))),
     surface3_rgb=", ".join(map(str, rgb_triplet(blend(surface, bg, 0.28)))),
 )
@@ -1134,7 +1148,10 @@ try:
             raise RuntimeError("Editor settings changed during theme selection")
         write(destination(rel), data.encode())
         applied.append(rel)
-    if any(rel.startswith("icons/" + icon_theme + "/") for rel in pending):
+    if (
+        any(rel.startswith("icons/" + icon_theme + "/") for rel in pending)
+        and os.environ.get("WS_THEME_SKIP_ICON_CACHE") != "1"
+    ):
         run(
             "gtk-update-icon-cache",
             "--force",

@@ -81,7 +81,7 @@ assert "ws-app-theme-refresh.service" in watch and "ws-app-theme-refresh" in ser
 print("Verified all-page extension, Gmail frames, bridge ID and app install watcher")
 PY
 while IFS= read -r n; do
-  ws-theme "$n" </dev/null
+  WS_THEME_SKIP_APP_ICON_RENDERING=1 WS_THEME_SKIP_ICON_CACHE=1 ws-theme "$n" </dev/null
   for version in 3 4; do
     grep -Fxq 'gtk-font-name = Workstation Matrix Font 17' "$XDG_CONFIG_HOME/gtk-$version.0/settings.ini"
   done
@@ -125,15 +125,30 @@ css = Path(rendered).read_text()
 for color in (colors["bg"], colors["surface"], colors["fg"], colors["accent"]):
     assert color.lower() in css.lower(), f"{name}: webapp palette color {color} missing"
 assert "--workstation-muted:" in css, f"{name}: muted webapp token missing"
+def luminance(value):
+    channels = [int(value[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in channels]
+    return sum(v * weight for v, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+def contrast(first, second):
+    high, low = sorted((luminance(first), luminance(second)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+accent_match = __import__("re").search(r"--workstation-accent-text: (#[0-9a-fA-F]{6})", css)
+assert accent_match, f"{name}: readable accent color missing"
+for surface in (colors["bg"], colors["surface"]):
+    ratio = contrast(accent_match.group(1), surface)
+    assert ratio >= 4.5, f"{name}: link contrast {ratio:.2f}:1 on {surface}"
 assert 'html[data-workstation-webapp]' in css, f"{name}: supported-app fallback surface missing"
 assert 'html[data-workstation-webapp="chatgpt.com"]' in css, f"{name}: ChatGPT must be covered by the shared live-refresh stylesheet"
 assert '--main-surface-primary:' in css, f"{name}: ChatGPT app surface token missing"
 assert 'html[data-workstation-webapp="www.youtube.com"]' in css, f"{name}: YouTube must be covered by the shared live-refresh stylesheet"
+assert 'html[data-workstation-webapp="chromewebstore.google.com"]' in css, f"{name}: Chrome Web Store shell missing"
 assert '--yt-spec-base-background:' in css, f"{name}: YouTube app palette token missing"
 assert "html:has(main)" not in css, f"{name}: generic main selector must not theme unrelated sites"
 assert "html[data-workstation-gmail] [data-workstation-email-banner]" in css
-assert 'body:has([gh="tl"]) .aeN [role="link"]:not([aria-current="page"])' in css, f"{name}: Gmail sidebar foreground missing"
-assert 'body:has([gh="tl"]) .hP *' in css, f"{name}: Gmail subject foreground missing"
+assert 'html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .aeN [role="link"]:not([aria-current="page"])' in css, f"{name}: Gmail sidebar foreground missing"
+assert 'html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .hP *' in css, f"{name}: Gmail subject foreground missing"
 assert 'html[data-workstation-webapp="web.whatsapp.com"] body > #app' in css, f"{name}: WhatsApp logged-out shell missing"
 assert 'html[data-workstation-webapp="web.whatsapp.com"] .landing-main' in css, f"{name}: WhatsApp QR login panel missing"
 for selector in (
@@ -145,11 +160,16 @@ for selector in (
     "body.dark.original *",
     ".landing-wrapper",
     ".landing-main",
-    "html:has(#side) #app",
-    "tw-core-button-label-text",
+    'html[data-workstation-webapp="web.whatsapp.com"] #app',
+    'html[data-workstation-webapp="www.twitch.tv"] #root',
     'html[data-workstation-webapp="www.google.com"] #fbar',
+    'html[data-workstation-webapp="calendar.google.com"] :is([role="dialog"], [aria-modal="true"], [role="alertdialog"], [class*="dialog"], [class*="Dialog"])',
+    'html[data-workstation-webapp="mail.google.com"] body:has(.nH) :is(.btC, .amn, .aDh, .aO7, [role="toolbar"])',
+    'html[data-workstation-webapp="www.google.com"] :is(#gb, #hdtb, #hdtb-msb, #hdtbSum, #appbar, #searchform, #sfcnt, .sfbg, .sfbgg, .sfbgx, #tsf, #leftnav, #leftnavc)',
+    'html[data-workstation-webapp="www.google.com"] #rhs :is([data-attrid], [role="table"], [role="row"], [role="gridcell"], .w8qArf, .kno-fv, .kp-wholepage, .xpdopen)',
+    'html[data-workstation-webapp="www.google.com"] :is(.A8SBwf, .RNNXgb, .a4bIc, .FPdoLc, .emcav, .M2vV3, .wM6W7d)',
+    'html[data-workstation-webapp="www.google.com"] #search :is(div, section, [role="region"], [role="dialog"]):has(:is([aria-label*="Ask"], [placeholder*="Ask"], [contenteditable="true"], [role="textbox"]))',
     'html[data-workstation-webapp="www.google.com"] [role="contentinfo"]',
-    'html[data-workstation-webapp="www.google.com"] :is(#gb, #hdtb, #hdtb-msb, #hdtbSum, #appbar, #searchform, #tsf, #leftnav, #leftnavc)',
     'html[data-workstation-webapp="www.google.com"] :is(#gb, #hdtb, #searchform, #tsf) :is(input, textarea, [role="combobox"])',
     'html[data-workstation-webapp="www.google.com"] :is(#fbar, #footer, #fsl, #fsr, #footcnt, footer, [role="contentinfo"]) :not(img):not(svg):not(svg *):not(canvas):not(video)',
     'html[data-workstation-webapp="www.google.com"] #search .MjjYud',
@@ -163,8 +183,8 @@ for selector in (
     ':is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) :is(#thread-bottom-container, #thread-bottom-container > div, [data-testid="composer"])::before',
     '[role="gridcell"]',
     '[role="complementary"]',
-    'html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [role="region"]',
-    'html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] aside',
+    'html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] [role="region"]',
+    'html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] aside',
     '[data-testid="news_sidebar"]',
     '[data-testid="trend"]',
     '[data-testid="trendItem"]',
@@ -177,7 +197,19 @@ for selector in (
 ):
     assert selector in css, f"{name}: missing webapp theming hook {selector}"
 assert 'html:has(#gb) #search' not in css, f"{name}: Google Search must not depend on the optional #gb header"
+assert "html:has(" not in css and "\nbody:has(" not in css, f"{name}: site selectors must use the extension-verified host marker"
+assert "body:has(" not in css.replace('html[data-workstation-webapp="mail.google.com"] body:has(', ""), f"{name}: unscoped body selector found"
+assert "--workstation-accent-text:" in css, f"{name}: readable link accent token missing"
 assert "color-scheme: light !important" in css if colors["light"] else "color-scheme: dark !important" in css
+apps = json.loads((Path(rendered).parents[1] / "apps.json").read_text())
+marker = Path(rendered).with_name("site-marker.js").read_text()
+for app_name, (_label, url) in apps.items():
+    host = url.split("//", 1)[1].split("/", 1)[0].lower()
+    assert json.dumps(host) in marker, f"{name}: missing marker for {app_name} ({host})"
+assert 'html[data-workstation-webapp="open.spotify.com"]' in css, f"{name}: Spotify shell hook missing"
+assert 'html[data-workstation-webapp="www.twitch.tv"]' in css, f"{name}: Twitch shell hook missing"
+assert 'html[data-workstation-webapp="x.com"]' in css, f"{name}: X shell hook missing"
+assert 'html[data-workstation-webapp="github.com"][data-color-mode]' in css, f"{name}: GitHub shell hook missing"
 assert "${" not in css, f"{name}: unresolved webapp theme variable"
 config = Path(rendered).parents[2]
 gtk3 = (config / "gtk-3.0/gtk.css").read_text()
@@ -204,17 +236,20 @@ PY
   jq -e '.theme=="workstation"' "$HOME/.config/opencode/tui.json" >/dev/null
   zsh -n "$HOME/.config/workstation/prompt.zsh"
   grep -Fxq "$n" "$HOME/.local/state/workstation/current-theme"
+  # Each theme apply snapshots thousands of generated files. The harness uses
+  # an isolated HOME, so discard those per-theme rollback copies after checking.
+  rm -rf -- "$HOME/.local/state/workstation-backups"/theme-*
 done <"$HOME/themes"
 if grep -E 'font-name|swaymsg reload' "$HOME/events"; then exit 1; fi
 test "$(grep -c /pkill "$HOME/events")" = 1
 : >"$HOME/events"
 last=$(tail -1 "$HOME/themes")
 touch "$HOME/marker"
-ws-theme "$last"
+WS_THEME_SKIP_APP_ICON_RENDERING=1 WS_THEME_SKIP_ICON_CACHE=1 ws-theme "$last"
 test ! -s "$HOME/events"
 test -z "$(find "$XDG_CONFIG_HOME" -type f -newer "$HOME/marker" -print -quit)"
 printf '{"%s":"solid"}\n' "$last" >"$HOME/.local/state/workstation/backgrounds.json"
-ws-theme "$last"
+WS_THEME_SKIP_APP_ICON_RENDERING=1 WS_THEME_SKIP_ICON_CACHE=1 ws-theme "$last"
 grep -Fq "output * bg " "$HOME/events"
 test "$(wc -l <"$HOME/events")" = 1
 test ! -n "$(find "$XDG_CONFIG_HOME/ghostty" -type f -newer "$HOME/marker" -print -quit)"

@@ -20,7 +20,7 @@ if Gdk.Display.get_default() is None:
     Gtk.IconTheme.get_default = staticmethod(lambda: theme)
 
 
-def check(page, items, pages):
+def check(page, items, pages, cleanup=None):
     palette = json.loads((cfg / "active.json").read_text())
     rows = pages["Applications"][0]
     failed = [

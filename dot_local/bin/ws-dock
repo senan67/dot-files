@@ -175,32 +175,50 @@ def main():
     colors()
     cache = {}
     desktop_entries = {}
-    for app in sorted(Gio.AppInfo.get_all(), key=lambda app: app.should_show()):
-        if not app.get_id():
-            continue
-        executable = (app.get_executable() or "").strip('"')
-        keys = [
-            app.get_id().removesuffix(".desktop"),
-            executable,
-            Path(executable).name,
-        ]
-        if isinstance(app, GioUnix.DesktopAppInfo) and app.get_startup_wm_class():
-            keys.append(app.get_startup_wm_class())
-        icon = app.get_icon()
-        if isinstance(icon, Gio.FileIcon):
-            icon_name = app_icon_name(app)
-            icon = Gio.ThemedIcon.new(icon_name) if icon_name else None
-        for key in keys:
-            if key:
-                cache[key.lower()] = (icon, app.get_display_name())
-                desktop_entries[key.lower()] = app.get_id()
     tool_catalog = json.loads(
         (Path.home() / ".config/workstation/terminal-tools.json").read_text()
     )
-    for tool, spec in tool_catalog.items():
-        key = "tool:" + tool
-        cache[key] = (Gio.ThemedIcon.new("ws-tool-" + tool), spec["name"])
-        desktop_entries[key] = key
+
+    def rebuild_app_cache():
+        cache.clear()
+        desktop_entries.clear()
+        for app in sorted(Gio.AppInfo.get_all(), key=lambda item: item.should_show()):
+            if not app.get_id():
+                continue
+            executable = (app.get_executable() or "").strip('"')
+            keys = [app.get_id().removesuffix(".desktop"), executable, Path(executable).name]
+            if isinstance(app, GioUnix.DesktopAppInfo) and app.get_startup_wm_class():
+                keys.append(app.get_startup_wm_class())
+            icon = app.get_icon()
+            if isinstance(icon, Gio.FileIcon):
+                icon_name = app_icon_name(app)
+                icon = Gio.ThemedIcon.new(icon_name) if icon_name else None
+            for key in keys:
+                if key:
+                    cache[key.lower()] = (icon, app.get_display_name())
+                    desktop_entries[key.lower()] = app.get_id()
+        for tool, spec in tool_catalog.items():
+            key = "tool:" + tool
+            cache[key] = (Gio.ThemedIcon.new("ws-tool-" + tool), spec["name"])
+            desktop_entries[key] = key
+
+    rebuild_app_cache()
+    app_cache_timer = 0
+
+    def app_info_changed(_monitor):
+        nonlocal app_cache_timer
+        if app_cache_timer:
+            GLib.source_remove(app_cache_timer)
+        app_cache_timer = GLib.timeout_add(300, refresh_app_cache)
+
+    def refresh_app_cache():
+        nonlocal app_cache_timer
+        app_cache_timer = 0
+        rebuild_app_cache()
+        return GLib.SOURCE_REMOVE
+
+    app_info_monitor = Gio.AppInfoMonitor.get()
+    app_info_monitor.connect("changed", app_info_changed)
     state = {}
     workspace = None
     recent = {}

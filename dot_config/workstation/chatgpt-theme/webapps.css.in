@@ -1,4 +1,4 @@
-:root {
+html[data-workstation-webapp] {
   color-scheme: ${scheme} !important;
   --workstation-background: ${bg} !important;
   --workstation-surface: ${surface} !important;
@@ -6,6 +6,7 @@
   --workstation-foreground: ${fg} !important;
   --workstation-muted: ${muted} !important;
   --workstation-accent: ${accent} !important;
+  --workstation-accent-text: ${accent_text} !important;
 }
 
 /* The extension marks only the configured webapp origins. */
@@ -18,10 +19,11 @@ html[data-workstation-webapp], html[data-workstation-webapp] body {
 
 html[data-workstation-webapp] a,
 html[data-workstation-webapp] a:hover {
-  color: ${accent} !important;
+  color: ${accent_text} !important;
 }
 
-::selection {
+html[data-workstation-webapp] ::selection,
+html[data-workstation-webapp]::selection {
   background: ${accent} !important;
   color: ${bg} !important;
 }
@@ -62,10 +64,24 @@ html[data-workstation-webapp="www.google.com"] #search [data-hveid] {
   border-color: ${surface3} !important;
 }
 
-html[data-workstation-webapp="www.google.com"] :is(#gb, #hdtb, #hdtb-msb, #hdtbSum, #appbar, #searchform, #tsf, #leftnav, #leftnavc) {
+html[data-workstation-webapp="www.google.com"] :is(#gb, #hdtb, #hdtb-msb, #hdtbSum, #appbar, #searchform, #sfcnt, .sfbg, .sfbgg, .sfbgx, #tsf, #leftnav, #leftnavc) {
   background-color: ${surface} !important;
   color: ${fg} !important;
   border-color: ${surface3} !important;
+}
+
+/* Responsive Google Search layouts use class wrappers around the search
+   field and autocomplete list. */
+html[data-workstation-webapp="www.google.com"] :is(.A8SBwf, .RNNXgb, .a4bIc, .FPdoLc, .emcav, .M2vV3, .wM6W7d) {
+  background-color: ${surface} !important;
+  border-color: ${surface3} !important;
+  color: ${fg} !important;
+}
+
+html[data-workstation-webapp="www.google.com"] :is(.RNNXgb, .A8SBwf) :is(input, textarea, [role="combobox"]) {
+  background-color: ${surface} !important;
+  color: ${fg} !important;
+  caret-color: ${accent} !important;
 }
 
 html[data-workstation-webapp="www.google.com"] :is(#gb, #hdtb, #searchform, #tsf) :is(input, textarea, [role="combobox"]) {
@@ -85,7 +101,7 @@ html[data-workstation-webapp="www.google.com"] :is(#fbar, #footer, #fsl, #fsr, #
 }
 
 html[data-workstation-webapp="www.google.com"] :is(#fbar, #footer, #fsl, #fsr, #footcnt, footer, [role="contentinfo"]) a {
-  color: ${accent} !important;
+  color: ${accent_text} !important;
 }
 
 /* Search's AI overview and expandable result panels use white button wells
@@ -104,8 +120,23 @@ html[data-workstation-webapp="www.google.com"] #search [aria-expanded] {
 
 html[data-workstation-webapp="www.google.com"] #search :is(div, section):has(button, g-button, [role="button"]) {
   background-color: ${surface} !important;
+  background-image: none !important;
   color: ${fg} !important;
   border-color: ${surface3} !important;
+}
+
+html[data-workstation-webapp="www.google.com"] #search :is(div, section, [role="region"], [role="dialog"]):has(:is([aria-label*="Ask"], [placeholder*="Ask"], [contenteditable="true"], [role="textbox"])) {
+  background-color: ${surface} !important;
+  background-image: none !important;
+  color: ${fg} !important;
+  border-color: ${surface3} !important;
+}
+
+html[data-workstation-webapp="www.google.com"] #search :is([aria-label*="Ask"], [placeholder*="Ask"], [contenteditable="true"], [role="textbox"], textarea) {
+  background-color: ${surface} !important;
+  background-image: none !important;
+  color: ${fg} !important;
+  caret-color: ${accent} !important;
 }
 
 html[data-workstation-webapp="www.google.com"] #search :not(img):not(svg):not(svg *):not(canvas):not(video) {
@@ -127,12 +158,28 @@ html[data-workstation-webapp="www.google.com"] #rhs :is([data-hveid], [role="but
 
 html[data-workstation-webapp="www.google.com"] #rhs :is(div, section):has(button, g-button, [role="button"]) {
   background-color: ${surface} !important;
+  background-image: none !important;
   border-color: ${surface3} !important;
+}
+
+/* Knowledge panels and AI overview cards use attribute based rows and a
+   white fade at the truncated summary edge. Recolor the semantic rows and
+   remove only the fade decoration, leaving logos and images untouched. */
+html[data-workstation-webapp="www.google.com"] #rhs :is([data-attrid], [role="table"], [role="row"], [role="gridcell"], .w8qArf, .kno-fv, .kp-wholepage, .xpdopen) {
+  background-color: ${surface} !important;
+  background-image: none !important;
+  border-color: ${surface3} !important;
+  color: ${fg} !important;
+}
+
+html[data-workstation-webapp="www.google.com"] #rhs :is(div, section):has(button)::before,
+html[data-workstation-webapp="www.google.com"] #rhs :is(div, section):has(button)::after {
+  background-image: none !important;
 }
 
 html[data-workstation-webapp="www.google.com"] #search a,
 html[data-workstation-webapp="www.google.com"] #search a span {
-  color: ${accent} !important;
+  color: ${accent_text} !important;
 }
 
 html[data-workstation-webapp="www.google.com"] #search a[href*="/search?"] {
@@ -142,7 +189,7 @@ html[data-workstation-webapp="www.google.com"] #search a[href*="/search?"] {
 
 /* Google Workspace and Gemini use Material tokens across Calendar, Photos,
    Maps and the shared account shell. */
-html:has(#gb) {
+:is(html[data-workstation-webapp="www.google.com"], html[data-workstation-webapp="mail.google.com"], html[data-workstation-webapp="calendar.google.com"], html[data-workstation-webapp="photos.google.com"], html[data-workstation-webapp="gemini.google.com"], html[data-workstation-webapp="chromewebstore.google.com"]) {
   --mdc-theme-primary: ${accent} !important;
   --mdc-theme-on-primary: ${bg} !important;
   --mdc-theme-surface: ${surface} !important;
@@ -165,7 +212,31 @@ html:has(#gb) {
   --gm3-sys-color-outline: ${surface3} !important;
 }
 
-html:has(#gb) :is([role="main"], [role="grid"], [role="dialog"], [role="toolbar"]) {
+html[data-workstation-webapp="chromewebstore.google.com"] :is(main, [role="main"], [role="tabpanel"], [role="list"], [role="grid"]) {
+  background-color: ${bg} !important;
+  color: ${fg} !important;
+}
+
+html[data-workstation-webapp="chromewebstore.google.com"] :is(main, [role="main"]) :is([role="article"], [role="listitem"], [role="region"], [role="tabpanel"]) {
+  background-color: ${surface} !important;
+  border-color: ${surface3} !important;
+  color: ${fg} !important;
+}
+
+html[data-workstation-webapp="calendar.google.com"] :is([role="dialog"], [aria-modal="true"], [role="alertdialog"], [class*="dialog"], [class*="Dialog"]) {
+  background-color: ${surface} !important;
+  background-image: none !important;
+  border-color: ${surface3} !important;
+  color: ${fg} !important;
+}
+
+html[data-workstation-webapp="calendar.google.com"] :is([role="dialog"], [aria-modal="true"], [role="alertdialog"], [class*="dialog"], [class*="Dialog"]) :is(h1, h2, h3, p, span, label, button, [role="button"]) {
+  background-color: ${surface} !important;
+  border-color: ${surface3} !important;
+  color: ${fg} !important;
+}
+
+:is(html[data-workstation-webapp="www.google.com"], html[data-workstation-webapp="mail.google.com"], html[data-workstation-webapp="calendar.google.com"], html[data-workstation-webapp="photos.google.com"], html[data-workstation-webapp="gemini.google.com"], html[data-workstation-webapp="chromewebstore.google.com"]) :is([role="main"], [role="grid"], [role="dialog"], [role="toolbar"]) {
   background-color: ${surface} !important;
   border-color: ${surface3} !important;
   color: ${fg} !important;
@@ -173,7 +244,7 @@ html:has(#gb) :is([role="main"], [role="grid"], [role="dialog"], [role="toolbar"
 
 /* Google Maps and Photos keep maps and photographs in media layers while
    their surrounding search, navigation and detail panels use UI surfaces. */
-html:has(#gb) :is([role="navigation"], [role="complementary"], [role="search"], [role="dialog"]) {
+:is(html[data-workstation-webapp="www.google.com"], html[data-workstation-webapp="mail.google.com"], html[data-workstation-webapp="calendar.google.com"], html[data-workstation-webapp="photos.google.com"], html[data-workstation-webapp="gemini.google.com"], html[data-workstation-webapp="chromewebstore.google.com"]) :is([role="navigation"], [role="complementary"], [role="search"], [role="dialog"]) {
   background-color: ${surface} !important;
   border-color: ${surface3} !important;
   color: ${fg} !important;
@@ -181,19 +252,19 @@ html:has(#gb) :is([role="navigation"], [role="complementary"], [role="search"], 
 
 /* Calendar and Gemini expose application landmarks and Material controls;
    leave event colors and media intact while retheming their shell. */
-html:has(#gb) :is([role="gridcell"], [role="listbox"], [role="option"], [role="tablist"]) {
+:is(html[data-workstation-webapp="www.google.com"], html[data-workstation-webapp="mail.google.com"], html[data-workstation-webapp="calendar.google.com"], html[data-workstation-webapp="photos.google.com"], html[data-workstation-webapp="gemini.google.com"], html[data-workstation-webapp="chromewebstore.google.com"]) :is([role="gridcell"], [role="listbox"], [role="option"], [role="tablist"]) {
   border-color: ${surface3} !important;
   color: ${fg} !important;
 }
 
 /* GitHub Primer variables must not alter similarly named tokens elsewhere. */
-html[data-color-mode][data-light-theme][data-dark-theme] {
+html[data-workstation-webapp="github.com"][data-color-mode][data-light-theme][data-dark-theme] {
   --color-canvas-default: ${bg} !important;
   --color-canvas-subtle: ${surface} !important;
   --color-fg-default: ${fg} !important;
   --color-fg-muted: ${muted} !important;
-  --color-fg-accent: ${accent} !important;
-  --color-accent-fg: ${accent} !important;
+  --color-fg-accent: ${accent_text} !important;
+  --color-accent-fg: ${accent_text} !important;
   --color-accent-emphasis: ${accent} !important;
   --color-border-default: ${surface3} !important;
   --color-btn-primary-bg: ${accent} !important;
@@ -201,8 +272,7 @@ html[data-color-mode][data-light-theme][data-dark-theme] {
 }
 
 /* Microsoft Fluent variables are limited to Outlook's app shell. */
-html:has([aria-label*="Outlook"]),
-html:has([data-app-section="Mail"]) {
+html[data-workstation-webapp="outlook.office.com"] {
   --neutralLighter: ${surface} !important;
   --neutralLight: ${surface3} !important;
   --neutralPrimary: ${fg} !important;
@@ -211,19 +281,19 @@ html:has([data-app-section="Mail"]) {
 }
 
 /* YouTube's player and navigation tokens stay inside its custom app root. */
-html:has(ytd-app) {
+html[data-workstation-webapp="www.youtube.com"] {
   --yt-spec-base-background: ${bg} !important;
   --yt-spec-general-background-a: ${bg} !important;
   --yt-spec-general-background-b: ${surface} !important;
   --yt-spec-raised-background: ${surface} !important;
   --yt-spec-text-primary: ${fg} !important;
   --yt-spec-text-secondary: ${muted} !important;
-  --yt-spec-call-to-action: ${accent} !important;
+  --yt-spec-call-to-action: ${accent_text} !important;
 }
 
 /* Spotify keeps its own near-black surface colors unless these app tokens
    are overridden as well. */
-html:has([data-testid="rootless-pane"]) {
+html[data-workstation-webapp="open.spotify.com"] {
   --color-background: ${bg} !important;
   --color-background-elevated: ${surface} !important;
   --color-text: ${fg} !important;
@@ -259,25 +329,25 @@ html:has([data-testid="rootless-pane"]) {
   --spice-highlight: ${surface3} !important;
 }
 
-html:has([data-testid="rootless-pane"]) .Root__top-container,
-html:has([data-testid="rootless-pane"]) .Root__nav-bar,
-html:has([data-testid="rootless-pane"]) .main-view-container,
-html:has([data-testid="rootless-pane"]) .main-view-container__scroll-node,
-html:has([data-testid="rootless-pane"]) .main-view-container__scroll-node-child,
-html:has([data-testid="rootless-pane"]) .Root__now-playing-bar,
-html:has([data-testid="rootless-pane"]) [data-testid="rootless-pane"],
-html:has([data-testid="rootless-pane"]) [data-testid="topbar"] {
+html[data-workstation-webapp="open.spotify.com"] .Root__top-container,
+html[data-workstation-webapp="open.spotify.com"] .Root__nav-bar,
+html[data-workstation-webapp="open.spotify.com"] .main-view-container,
+html[data-workstation-webapp="open.spotify.com"] .main-view-container__scroll-node,
+html[data-workstation-webapp="open.spotify.com"] .main-view-container__scroll-node-child,
+html[data-workstation-webapp="open.spotify.com"] .Root__now-playing-bar,
+html[data-workstation-webapp="open.spotify.com"] [data-testid="rootless-pane"],
+html[data-workstation-webapp="open.spotify.com"] [data-testid="topbar"] {
   background-color: ${bg} !important;
   color: ${fg} !important;
 }
 
-html:has([data-testid="rootless-pane"]) .Root__nav-bar,
-html:has([data-testid="rootless-pane"]) .Root__now-playing-bar,
-html:has([data-testid="rootless-pane"]) nav[aria-label] {
+html[data-workstation-webapp="open.spotify.com"] .Root__nav-bar,
+html[data-workstation-webapp="open.spotify.com"] .Root__now-playing-bar,
+html[data-workstation-webapp="open.spotify.com"] nav[aria-label] {
   background-color: ${surface} !important;
 }
 
-html:has([data-testid="rootless-pane"]) [data-testid="rootless-pane"] {
+html[data-workstation-webapp="open.spotify.com"] [data-testid="rootless-pane"] {
   color: ${fg} !important;
 }
 
@@ -360,7 +430,7 @@ html[data-workstation-webapp="web.whatsapp.com"] #app :is([role="main"], [data-t
   border-color: ${surface3} !important;
 }
 
-html:has(#side) #app {
+html[data-workstation-webapp="web.whatsapp.com"] #app {
   --app-background: ${bg} !important;
   --panel-background: ${surface} !important;
   --conversation-panel-background: ${bg} !important;
@@ -375,92 +445,105 @@ html:has(#side) #app {
   --border-default: ${surface3} !important;
 }
 
-html:has(#side) #side,
-html:has(#side) #main,
-html:has(#side) #app > div {
+html[data-workstation-webapp="web.whatsapp.com"] #side,
+html[data-workstation-webapp="web.whatsapp.com"] #main,
+html[data-workstation-webapp="web.whatsapp.com"] #app > div {
   background-color: ${bg} !important;
   color: ${fg} !important;
   border-color: ${surface3} !important;
 }
 
-html:has([data-a-target="tw-core-button-label-text"]) #root,
-html:has([data-a-target="tw-core-button-label-text"]) #root > div {
+html[data-workstation-webapp="www.twitch.tv"] #root,
+html[data-workstation-webapp="www.twitch.tv"] #root > div {
   --color-background-base: ${bg} !important;
   --color-background-alt: ${surface} !important;
   --color-background-accent: ${surface3} !important;
   --color-text-base: ${fg} !important;
   --color-text-alt: ${muted} !important;
-  --color-text-link: ${accent} !important;
+  --color-text-link: ${accent_text} !important;
   --color-border-base: ${surface3} !important;
   background-color: ${bg} !important;
   color: ${fg} !important;
 }
 
-html:has([data-a-target="tw-core-button-label-text"]) :is(nav, aside, [role="navigation"], [role="dialog"]) {
+html[data-workstation-webapp="www.twitch.tv"] :is(nav, aside, [role="navigation"], [role="dialog"]) {
   background-color: ${surface} !important;
   color: ${fg} !important;
 }
 
 /* Gmail's inbox uses opaque white app panes, even when the browser is dark. */
-body:has(a[href="#inbox"]) .nH,
-body:has(a[href="#inbox"]) .aeF,
-body:has(a[href="#inbox"]) .aeN,
-body:has(a[href="#inbox"]) [role="main"] {
+html[data-workstation-webapp="mail.google.com"] body:has(a[href="#inbox"]) .nH,
+html[data-workstation-webapp="mail.google.com"] body:has(a[href="#inbox"]) .aeF,
+html[data-workstation-webapp="mail.google.com"] body:has(a[href="#inbox"]) .aeN,
+html[data-workstation-webapp="mail.google.com"] body:has(a[href="#inbox"]) [role="main"] {
   background-color: ${bg} !important;
 }
 
-body:has([gh="tl"]) .nH,
-body:has([gh="tl"]) .aeN,
-body:has([gh="tl"]) .aeF,
-body:has([gh="tl"]) .AO,
-body:has([gh="tl"]) .Cp,
-body:has([gh="tl"]) .aKh,
-body:has([gh="tl"]) .aDP {
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .nH,
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .aeN,
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .aeF,
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .AO,
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .Cp,
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .aKh,
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .aDP {
   background-color: ${bg} !important;
 }
 
-body:has([gh="tl"]) .aeN .nH,
-body:has([gh="tl"]) .aeF .nH,
-body:has([gh="tl"]) .Cp {
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .aeN .nH,
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .aeF .nH,
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .Cp {
   background-color: ${surface} !important;
 }
 
-body:has([gh="tl"]) .nH,
-body:has([gh="tl"]) .nH [role="navigation"],
-body:has([gh="tl"]) .nH [role="toolbar"],
-body:has([gh="tl"]) .nH .zA {
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .nH,
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .nH [role="navigation"],
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .nH [role="toolbar"],
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .nH .zA {
   border-color: ${surface3} !important;
 }
 
 /* Color Gmail's own navigation, toolbar, and inbox rows. */
-body:has([gh="tl"]) .nH [role="navigation"] *,
-body:has([gh="tl"]) .nH [role="toolbar"] *,
-body:has([gh="tl"]) .aeN [role="link"]:not([aria-current="page"]) *:not(svg):not(svg *):not(i):not([role="img"]):not([aria-hidden="true"]):not([class*="icon"]):not([class*="Icon"]),
-body:has([gh="tl"]) .nH .zA *:not(svg):not(svg *):not(i):not([role="img"]):not([aria-hidden="true"]):not([class*="icon"]):not([class*="Icon"]),
-body:has([gh="tl"]) .hP,
-body:has([gh="tl"]) .hP *:not(svg):not(svg *),
-body:has([gh="tl"]) .a3s .hP,
-body:has([gh="tl"]) .nH .gD,
-body:has([gh="tl"]) .nH .go {
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .nH [role="navigation"] *,
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .nH [role="toolbar"] *,
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .aeN [role="link"]:not([aria-current="page"]) *:not(svg):not(svg *):not(i):not([role="img"]):not([aria-hidden="true"]):not([class*="icon"]):not([class*="Icon"]),
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .nH .zA *:not(svg):not(svg *):not(i):not([role="img"]):not([aria-hidden="true"]):not([class*="icon"]):not([class*="Icon"]),
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .hP,
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .hP *:not(svg):not(svg *),
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .a3s .hP,
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .nH .gD,
+html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .nH .go {
   color: ${fg} !important;
 }
 
-body:has(a[href="#inbox"]) .nH [role="main"],
-body:has(a[href="#inbox"]) .nH .aKh,
-body:has(a[href="#inbox"]) .nH .aDP,
-body:has(a[href="#inbox"]) .nH .Cp {
+html[data-workstation-webapp="mail.google.com"] body:has(a[href="#inbox"]) .nH [role="main"],
+html[data-workstation-webapp="mail.google.com"] body:has(a[href="#inbox"]) .nH .aKh,
+html[data-workstation-webapp="mail.google.com"] body:has(a[href="#inbox"]) .nH .aDP,
+html[data-workstation-webapp="mail.google.com"] body:has(a[href="#inbox"]) .nH .Cp {
   background-color: ${surface} !important;
 }
 
-body:has(a[href="#inbox"]) .nH [role="main"],
-body:has(a[href="#inbox"]) .nH .aKh,
-body:has(a[href="#inbox"]) .nH .aDP {
+html[data-workstation-webapp="mail.google.com"] body:has(a[href="#inbox"]) .nH [role="main"],
+html[data-workstation-webapp="mail.google.com"] body:has(a[href="#inbox"]) .nH .aKh,
+html[data-workstation-webapp="mail.google.com"] body:has(a[href="#inbox"]) .nH .aDP {
   border-color: ${surface3} !important;
 }
 
-body:has(a[href="#inbox"]) .nH .zA,
-body:has(a[href="#inbox"]) .nH .zA:hover {
+html[data-workstation-webapp="mail.google.com"] body:has(a[href="#inbox"]) .nH .zA,
+html[data-workstation-webapp="mail.google.com"] body:has(a[href="#inbox"]) .nH .zA:hover {
   background-color: ${surface} !important;
+}
+
+html[data-workstation-webapp="mail.google.com"] body:has(.nH) :is(.btC, .amn, .aDh, .aO7, [role="toolbar"]) {
+  background-color: ${surface} !important;
+  background-image: none !important;
+  border-color: ${surface3} !important;
+  color: ${fg} !important;
+}
+
+html[data-workstation-webapp="mail.google.com"] body:has(.nH) :is(.btC, .amn, .aDh, .aO7, [role="toolbar"]) :is(button, [role="button"], span) {
+  background-color: ${surface} !important;
+  border-color: ${surface3} !important;
+  color: ${fg} !important;
 }
 
 /* Gmail message bodies use a separate marker so sender-authored white panels
@@ -472,29 +555,29 @@ html[data-workstation-gmail] body {
   color-scheme: ${scheme} !important;
 }
 
-body:has(.nH) .adn:has(.a3s),
-body:has(.nH) .gs:has(.a3s),
-body:has(.nH) .a3s,
+html[data-workstation-webapp="mail.google.com"] body:has(.nH) .adn:has(.a3s),
+html[data-workstation-webapp="mail.google.com"] body:has(.nH) .gs:has(.a3s),
+html[data-workstation-webapp="mail.google.com"] body:has(.nH) .a3s,
 body[data-workstation-gmail-message] {
   background-color: ${surface} !important;
   background-image: none !important;
   color: ${fg} !important;
 }
 
-body:has(.nH) .adn:has(.a3s) :not(img):not(video):not(canvas):not(svg):not(svg *):not(input):not(textarea):not(select):not([role="img"]):not([aria-hidden="true"]),
-body:has(.nH) .gs:has(.a3s) :not(img):not(video):not(canvas):not(svg):not(svg *):not(input):not(textarea):not(select):not([role="img"]):not([aria-hidden="true"]),
-body:has(.nH) .a3s :not(img):not(video):not(canvas):not(svg):not(svg *):not(input):not(textarea):not(select):not([role="img"]):not([aria-hidden="true"]),
+html[data-workstation-webapp="mail.google.com"] body:has(.nH) .adn:has(.a3s) :not(img):not(video):not(canvas):not(svg):not(svg *):not(input):not(textarea):not(select):not([role="img"]):not([aria-hidden="true"]),
+html[data-workstation-webapp="mail.google.com"] body:has(.nH) .gs:has(.a3s) :not(img):not(video):not(canvas):not(svg):not(svg *):not(input):not(textarea):not(select):not([role="img"]):not([aria-hidden="true"]),
+html[data-workstation-webapp="mail.google.com"] body:has(.nH) .a3s :not(img):not(video):not(canvas):not(svg):not(svg *):not(input):not(textarea):not(select):not([role="img"]):not([aria-hidden="true"]),
 body[data-workstation-gmail-message] :not(img):not(video):not(canvas):not(svg):not(svg *):not(input):not(textarea):not(select):not([role="img"]):not([aria-hidden="true"]) {
   background: transparent !important;
   background-image: none !important;
   color: ${fg} !important;
 }
 
-body:has(.nH) .a3s a,
-body:has(.nH) .a3s a *:not(img):not(svg):not(svg *),
+html[data-workstation-webapp="mail.google.com"] body:has(.nH) .a3s a,
+html[data-workstation-webapp="mail.google.com"] body:has(.nH) .a3s a *:not(img):not(svg):not(svg *),
 body[data-workstation-gmail-message] a,
 body[data-workstation-gmail-message] a *:not(img):not(svg):not(svg *) {
-  color: ${accent} !important;
+  color: ${accent_text} !important;
 }
 
 /* Wide email mastheads are usually baked as white-backed logo images rather
@@ -505,11 +588,11 @@ html[data-workstation-gmail] [data-workstation-email-banner] {
 
 /* X keeps its own black canvas even when the system palette is available.
    Set tokens and replace only app chrome and feed cell surfaces. */
-html:has([data-testid="sidebarColumn"]) #react-root,
-html:has([data-testid="sidebarColumn"]) body,
-html:has([data-testid="sidebarColumn"]) #react-root > div,
-html:has([data-testid="sidebarColumn"]) [data-testid="primaryColumn"],
-html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] {
+html[data-workstation-webapp="x.com"] #react-root,
+html[data-workstation-webapp="x.com"] body,
+html[data-workstation-webapp="x.com"] #react-root > div,
+html[data-workstation-webapp="x.com"] [data-testid="primaryColumn"],
+html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] {
   --color-background: ${bg} !important;
   --color-background-primary: ${bg} !important;
   --color-background-elevated: ${surface} !important;
@@ -523,48 +606,48 @@ html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] {
   color: ${fg} !important;
 }
 
-html:has([data-testid="sidebarColumn"]) [data-testid="primaryColumn"] [data-testid="cellInnerDiv"],
-html:has([data-testid="sidebarColumn"]) [data-testid="primaryColumn"] > div {
+html[data-workstation-webapp="x.com"] [data-testid="primaryColumn"] [data-testid="cellInnerDiv"],
+html[data-workstation-webapp="x.com"] [data-testid="primaryColumn"] > div {
   background-color: ${bg} !important;
   border-color: ${surface3} !important;
 }
 
-html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] > div,
-html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] section,
-html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [role="region"],
-html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [role="complementary"],
-html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] aside,
-html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [aria-label],
-html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [data-testid*="card"],
-html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [data-testid="news_sidebar"],
-html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [data-testid="trend"],
-html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [data-testid="trendItem"],
-html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [data-testid*="trend"],
-html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [data-testid*="trend"] > div,
-html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] [data-testid*="whoToFollow"],
-html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] aside[aria-label*="Who to follow"],
-html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] form[role="search"] + div,
-html:has([data-testid="sidebarColumn"]) [data-testid="typeaheadEmptySearch"],
-html:has([data-testid="sidebarColumn"]) [id^="typeaheadDropdown"],
-html:has([data-testid="sidebarColumn"]) [data-testid="TypeaheadListItem"],
-html:has([data-testid="sidebarColumn"]) div[aria-label*="Trending now"],
-html:has([data-testid="sidebarColumn"]) [data-testid="tweetTextarea_0"] {
+html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] > div,
+html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] section,
+html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] [role="region"],
+html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] [role="complementary"],
+html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] aside,
+html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] [aria-label],
+html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] [data-testid*="card"],
+html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] [data-testid="news_sidebar"],
+html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] [data-testid="trend"],
+html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] [data-testid="trendItem"],
+html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] [data-testid*="trend"],
+html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] [data-testid*="trend"] > div,
+html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] [data-testid*="whoToFollow"],
+html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] aside[aria-label*="Who to follow"],
+html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] form[role="search"] + div,
+html[data-workstation-webapp="x.com"] [data-testid="typeaheadEmptySearch"],
+html[data-workstation-webapp="x.com"] [id^="typeaheadDropdown"],
+html[data-workstation-webapp="x.com"] [data-testid="TypeaheadListItem"],
+html[data-workstation-webapp="x.com"] div[aria-label*="Trending now"],
+html[data-workstation-webapp="x.com"] [data-testid="tweetTextarea_0"] {
   background-color: ${surface} !important;
   border-color: ${surface3} !important;
   color: ${fg} !important;
 }
 
-html:has([data-testid="sidebarColumn"]) [data-testid="sidebarColumn"] :is([role="region"], [role="complementary"], aside, [aria-label], [data-testid*="card"], [data-testid*="trend"]) *:not(svg):not(svg *):not(img):not(video) {
+html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] :is([role="region"], [role="complementary"], aside, [aria-label], [data-testid*="card"], [data-testid*="trend"]) *:not(svg):not(svg *):not(img):not(video) {
   color: ${fg} !important;
 }
 
-html:has([data-testid="sidebarColumn"]) :is(form[role="search"], form[role="search"] input, [role="listbox"], [role="option"], [role="dialog"], [data-testid="typeaheadEmptySearch"], [id^="typeaheadDropdown"], [data-testid="TypeaheadListItem"]) {
+html[data-workstation-webapp="x.com"] :is(form[role="search"], form[role="search"] input, [role="listbox"], [role="option"], [role="dialog"], [data-testid="typeaheadEmptySearch"], [id^="typeaheadDropdown"], [data-testid="TypeaheadListItem"]) {
   background-color: ${surface} !important;
   border-color: ${surface3} !important;
   color: ${fg} !important;
 }
 
-html:has([data-testid="sidebarColumn"]) :is([data-testid="typeaheadEmptySearch"], [id^="typeaheadDropdown"], [data-testid="TypeaheadListItem"]) *:not(svg):not(svg *):not(img) {
+html[data-workstation-webapp="x.com"] :is([data-testid="typeaheadEmptySearch"], [id^="typeaheadDropdown"], [data-testid="TypeaheadListItem"]) *:not(svg):not(svg *):not(img) {
   color: ${fg} !important;
 }
 
@@ -645,7 +728,7 @@ html:has([data-testid="sidebarColumn"]) :is([data-testid="typeaheadEmptySearch"]
 
 :is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) a,
 :is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) a:hover {
-  color: ${accent} !important;
+  color: ${accent_text} !important;
 }
 
 :is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) button[data-testid="send-button"],
@@ -664,7 +747,7 @@ html:has([data-testid="sidebarColumn"]) :is([data-testid="typeaheadEmptySearch"]
   --yt-spec-raised-background: ${surface} !important;
   --yt-spec-text-primary: ${fg} !important;
   --yt-spec-text-secondary: ${muted} !important;
-  --yt-spec-call-to-action: ${accent} !important;
+  --yt-spec-call-to-action: ${accent_text} !important;
   --yt-spec-icon-active-other: ${accent} !important;
 }
 
@@ -678,14 +761,14 @@ html:has([data-testid="sidebarColumn"]) :is([data-testid="typeaheadEmptySearch"]
 }
 
 /* GitHub's current Primer variables keep its cards and composer in palette. */
-html[data-color-mode] {
+html[data-workstation-webapp="github.com"][data-color-mode] {
   --bgColor-default: ${bg} !important;
   --bgColor-muted: ${surface} !important;
   --bgColor-inset: ${bg} !important;
   --bgColor-emphasis: ${surface3} !important;
   --fgColor-default: ${fg} !important;
   --fgColor-muted: ${muted} !important;
-  --fgColor-accent: ${accent} !important;
+  --fgColor-accent: ${accent_text} !important;
   --borderColor-default: ${surface3} !important;
   --borderColor-muted: ${surface3} !important;
 }

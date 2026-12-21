@@ -13,5 +13,7 @@
   "udemy": ["Udemy", "https://www.udemy.com/"],
   "x": ["X", "https://x.com/"],
   "calendar": ["Calendar", "https://calendar.google.com/"],
-  "twitch": ["Twitch", "https://www.twitch.tv/"]
+  "twitch": ["Twitch", "https://www.twitch.tv/"],
+  "chrome-web-store": ["Chrome Web Store", "https://chromewebstore.google.com/"],
+  "spotify": ["Spotify", "https://open.spotify.com/"]
 }

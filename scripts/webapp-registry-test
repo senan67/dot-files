@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as temp:
     theme.write_text("#!/bin/sh\nprintf '%s\\n' \"$1\" > \"$HOME/theme-called\"\n")
     theme.chmod(0o755)
     validator = home / "desktop-file-validate"
-    validator.write_text("#!/bin/sh\nexit 0\n")
+    validator.write_text('#!/bin/sh\nprintf "%s\\n" "$1" > "$HOME/validator-arg"\nexit 0\n')
     validator.chmod(0o755)
     env = {**os.environ, "HOME": str(home), "XDG_CONFIG_HOME": str(home / ".config"), "PATH": f"{home}:{os.environ['PATH']}"}
 
@@ -40,6 +40,7 @@ with tempfile.TemporaryDirectory() as temp:
     desktop = home / ".local/share/applications/webapp-proton-mail.desktop"
     assert desktop.is_file()
     assert "--web proton-mail" in desktop.read_text()
+    assert (home / "validator-arg").read_text().strip().endswith(".desktop")
     assert (home / "theme-called").read_text() == "Breakwater\n"
 
     call("add", "proton-mail", "Duplicate", "https://other.example/", ok=False)
