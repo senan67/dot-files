@@ -16,6 +16,7 @@ const cssFiles = new Map(
   ),
 );
 const calls = { insert: [], remove: [], execute: [] };
+const stored = { lastWorkstationThemeCss: "old-css", lastWorkstationThemeInjectionMode: "old" };
 let storageWrites = 0;
 let generation = "initial";
 let onMessage;
@@ -36,6 +37,7 @@ const tabs = [
 const context = {
   setTimeout,
   clearTimeout,
+  URL,
   fetch: async (url) => {
     const requestedGeneration = generation;
     const response = () => ({
@@ -56,8 +58,8 @@ const context = {
     },
     storage: {
       local: {
-        get: async () => ({ lastWorkstationThemeCss: "old-css", lastWorkstationThemeInjectionMode: "old" }),
-        set: async () => { storageWrites += 1; },
+        get: async (keys) => Object.fromEntries(keys.filter((key) => key in stored).map((key) => [key, stored[key]])),
+        set: async (updates) => { Object.assign(stored, updates); storageWrites += 1; },
       },
     },
     tabs: { query: async () => tabs },
@@ -79,6 +81,8 @@ for (let attempt = 0; storageWrites < 1 && attempt < 100; attempt += 1) {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 assert.equal(storageWrites, 1, "startup refresh must finish before update ordering is tested");
+assert.ok(stored.lastWorkstationThemeCssByTarget?.chatgpt?.includes("--main-surface-primary:"), "startup must persist the ChatGPT stylesheet bundle");
+assert.ok(stored.lastWorkstationThemeCssByTarget?.youtube?.includes("--yt-spec-base-background:"), "startup must persist the YouTube stylesheet bundle");
 calls.insert.length = 0;
 calls.remove.length = 0;
 calls.execute.length = 0;
@@ -103,6 +107,8 @@ assert.equal(calls.insert.some((call) => call.tabId === 4), false, "browser-inte
 assert.ok(calls.insert.some((call) => call.target?.tabId === 3 && call.target.allFrames));
 assert.ok(calls.insert.filter((call) => call.tabId === 5).every((call) => call.css.includes("--yt-spec-base-background:")), "open YouTube tabs must receive YouTube's palette stylesheet");
 assert.ok(calls.insert.filter((call) => call.tabId === 6).every((call) => call.css.includes("--main-surface-primary:")), "open ChatGPT tabs must receive ChatGPT's palette stylesheet");
+assert.ok(calls.remove.some((call) => call.target?.tabId === 5 && call.css.includes("--yt-spec-base-background:")), "previous YouTube palette CSS must be removed before replacement");
+assert.ok(calls.remove.some((call) => call.target?.tabId === 6 && call.css.includes("--main-surface-primary:")), "previous ChatGPT palette CSS must be removed before replacement");
 assert.ok(calls.execute.some((call) => call.target?.tabId === 1 && call.files?.includes("site-marker.js")));
 assert.ok(calls.execute.some((call) => call.target?.tabId === 3 && call.target.allFrames));
 console.log("Theme extension refresh updates arbitrary HTTP/HTTPS tabs and all Gmail frames");

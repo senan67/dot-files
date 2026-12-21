@@ -491,6 +491,103 @@ html:has([data-testid="sidebarColumn"]) :is([data-testid="typeaheadEmptySearch"]
   color: ${fg} !important;
 }
 
+/* Keep ChatGPT's app-specific palette in the shared live-refresh sheet too.
+   This lets an already-running extension worker update open chats immediately. */
+:is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) {
+  color-scheme: ${scheme} !important;
+  --bg-primary: ${bg} !important;
+  --bg-secondary: ${surface} !important;
+  --bg-tertiary: ${surface3} !important;
+  --background: ${bg} !important;
+  --foreground: ${fg} !important;
+  --card: ${surface} !important;
+  --card-foreground: ${fg} !important;
+  --popover: ${surface} !important;
+  --popover-foreground: ${fg} !important;
+  --primary: ${accent} !important;
+  --primary-foreground: ${bg} !important;
+  --accent: ${accent} !important;
+  --accent-foreground: ${bg} !important;
+  --border: ${surface3} !important;
+  --input: ${surface3} !important;
+  --ring: ${accent} !important;
+  --main-surface-primary: ${bg} !important;
+  --main-surface-secondary: ${surface} !important;
+  --main-surface-tertiary: ${surface3} !important;
+  --message-surface: ${surface} !important;
+  --composer-surface: ${surface} !important;
+  --composer-surface-primary: ${surface} !important;
+  --sidebar-surface: ${bg} !important;
+  --sidebar-surface-primary: ${bg} !important;
+  --sidebar-surface-secondary: ${surface} !important;
+  --sidebar-surface-tertiary: ${surface3} !important;
+  --token-bg-primary: ${bg} !important;
+  --token-bg-secondary: ${surface} !important;
+  --token-bg-tertiary: ${surface3} !important;
+  --token-main-surface-primary: ${bg} !important;
+  --token-main-surface-secondary: ${surface} !important;
+  --token-main-surface-tertiary: ${surface3} !important;
+  --token-sidebar-surface-primary: ${bg} !important;
+  --token-sidebar-surface-secondary: ${surface} !important;
+  --token-sidebar-surface-tertiary: ${surface3} !important;
+  --token-composer-surface-primary: ${surface} !important;
+  --token-text-primary: ${fg} !important;
+  --token-text-secondary: ${muted} !important;
+  --color-text-primary: ${fg} !important;
+  --text-primary: ${fg} !important;
+  --text-secondary: ${muted} !important;
+  --link: ${accent} !important;
+  --interactive-bg-primary-default: ${accent} !important;
+  --interactive-bg-primary-hover: ${accent} !important;
+}
+
+:is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) :is(body, #__next, #root, #thread, main) {
+  background-color: ${bg} !important;
+  color: ${fg} !important;
+}
+
+:is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) :is(.bg-token-sidebar-surface-primary, .bg-token-sidebar-surface-secondary, .bg-token-sidebar-surface-tertiary, [data-testid="stage-slideover-sidebar"], #stage-slideover-sidebar, nav[aria-label="Chat history"]) {
+  background-color: ${surface} !important;
+}
+
+:is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) :is([data-testid="composer"], #thread-bottom-container, #thread-bottom-container > div, .bg-token-composer-surface-primary, [class*="composer"] [contenteditable="true"]) {
+  background-color: ${surface} !important;
+}
+
+:is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) a,
+:is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) a:hover {
+  color: ${accent} !important;
+}
+
+:is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) button[data-testid="send-button"],
+:is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) button[aria-label="Send prompt"],
+:is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) button[aria-label="Send message"] {
+  background-color: ${accent} !important;
+  color: ${bg} !important;
+}
+
+/* YouTube palette variables are also present in the shared live-refresh CSS. */
+:is(html[data-workstation-webapp="youtube.com"], html[data-workstation-webapp="www.youtube.com"]) {
+  color-scheme: ${scheme} !important;
+  --yt-spec-base-background: ${bg} !important;
+  --yt-spec-general-background-a: ${bg} !important;
+  --yt-spec-general-background-b: ${surface} !important;
+  --yt-spec-raised-background: ${surface} !important;
+  --yt-spec-text-primary: ${fg} !important;
+  --yt-spec-text-secondary: ${muted} !important;
+  --yt-spec-call-to-action: ${accent} !important;
+  --yt-spec-icon-active-other: ${accent} !important;
+}
+
+:is(html[data-workstation-webapp="youtube.com"], html[data-workstation-webapp="www.youtube.com"]) :is(body, ytd-app, #page-manager) {
+  background-color: ${bg} !important;
+  color: ${fg} !important;
+}
+
+:is(html[data-workstation-webapp="youtube.com"], html[data-workstation-webapp="www.youtube.com"]) :is(#masthead-container, #guide-content, ytd-mini-guide-renderer) {
+  background-color: ${surface} !important;
+}
+
 /* GitHub's current Primer variables keep its cards and composer in palette. */
 html[data-color-mode] {
   --bgColor-default: ${bg} !important;

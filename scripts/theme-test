@@ -126,6 +126,10 @@ for color in (colors["bg"], colors["surface"], colors["fg"], colors["accent"]):
     assert color.lower() in css.lower(), f"{name}: webapp palette color {color} missing"
 assert "--workstation-muted:" in css, f"{name}: muted webapp token missing"
 assert 'html[data-workstation-webapp]' in css, f"{name}: supported-app fallback surface missing"
+assert 'html[data-workstation-webapp="chatgpt.com"]' in css, f"{name}: ChatGPT must be covered by the shared live-refresh stylesheet"
+assert '--main-surface-primary:' in css, f"{name}: ChatGPT app surface token missing"
+assert 'html[data-workstation-webapp="www.youtube.com"]' in css, f"{name}: YouTube must be covered by the shared live-refresh stylesheet"
+assert '--yt-spec-base-background:' in css, f"{name}: YouTube app palette token missing"
 assert "html:has(main)" not in css, f"{name}: generic main selector must not theme unrelated sites"
 assert "html[data-workstation-gmail] [data-workstation-email-banner]" in css
 assert 'body:has([gh="tl"]) .aeN [role="link"]:not([aria-current="page"])' in css, f"{name}: Gmail sidebar foreground missing"
