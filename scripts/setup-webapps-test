@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""Every registered web app is available during a fresh setup."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+apps = json.loads((root / "dot_config/workstation/apps.json").read_text())
+with tempfile.TemporaryDirectory(prefix="setup-webapps-") as home:
+    env = {**os.environ, "HOME": home}
+    result = subprocess.run(
+        [sys.executable, str(root / "scripts/setup-webapps")],
+        input=" ".join(str(number) for number in range(1, len(apps) + 1)) + "\n",
+        text=True,
+        capture_output=True,
+        check=True,
+        env=env,
+    )
+    selected = json.loads(
+        (Path(home) / ".local/state/workstation/webapps.json").read_text()
+    )
+    assert set(selected) == set(apps), (set(apps) - set(selected), result.stdout)
+print(f"Fresh setup offers all {len(apps)} registered web apps")

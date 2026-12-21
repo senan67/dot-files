@@ -5,6 +5,7 @@ for f in dot_local/bin/ws{,-desktop,-session,-cycle,-windows,-update,-camera} do
 zsh -n dot_config/workstation/aliases.zsh
 /usr/bin/python3 scripts/test.py
 /usr/bin/python3 scripts/settings-test
+/usr/bin/python3 scripts/setup-webapps-test
 scripts/shortcuts-doc --check
 if [[ ${1:-} != --offline ]]; then
   sway -C -c "$PWD/dot_config/sway/config"
