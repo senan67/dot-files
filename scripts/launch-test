@@ -17,6 +17,9 @@ sys.path.insert(0, str(root / "dot_config/workstation"))
 import window_actions
 
 launcher = runpy.run_path(str(root / "dot_local/bin/ws-launch"))
+# These tests replace subprocess.check_output with Sway IPC fixtures; Chromium
+# tab restoration also calls fc-match, which must not receive those fixtures.
+launcher["main"].__globals__["restore_tabs"] = lambda profile: None
 main = launcher["main"]
 
 for identity in ("com.microsoft.VSCode", "chromium", "org.gnome.Nautilus"):
@@ -80,7 +83,7 @@ with (
     try:
         main("--new", identity, "example-app")
     except RuntimeError as error:
-        assert "did not create another window" in str(error)
+        assert "No window appeared" in str(error)
     else:
         raise AssertionError("An old window was treated as a newly created window")
     start.assert_called_once()
@@ -130,6 +133,11 @@ for switched in (False, True):
 
 for command in ("code", "firefox", "chromium", "/usr/share/code/code"):
     assert "--new-window" in launcher["new_command"]([command])
+webapp_command = launcher["new_command"](
+    ["chromium", "--user-data-dir=/tmp/chromium", "--app=https://example.com"]
+)
+assert "--new-window" not in webapp_command
+assert "--app=https://example.com" in webapp_command
 
 # Resolve every visible desktop entry without starting applications.
 apps = [app for app in Gio.AppInfo.get_all() if app.should_show() and app.get_id()]

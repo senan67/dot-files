@@ -227,7 +227,9 @@ def new_command(cmd):
         arg.startswith("--gtk-single-instance=") for arg in cmd
     ):
         return [*cmd, "--gtk-single-instance=false"]
-    if binary in NEW_WINDOW_APPS:
+    # Chromium app-mode launches already create a separate app window. Adding
+    # --new-window can make the app URL/profile startup path flaky on Chromium.
+    if binary in NEW_WINDOW_APPS and not any(arg.startswith("--app=") for arg in cmd):
         if "--new-window" not in cmd:
             return [*cmd, "--new-window"]
     return list(cmd)
@@ -415,13 +417,6 @@ def main(app, *cmd):
                     app, log, "Application exited with status " + str(child.returncode)
                 )
             time.sleep(0.2)
-        if force_new:
-            # Some desktop apps enforce one window per process. If they ignore
-            # the new-window request, focus the existing app instead of failing.
-            target = match(tree, ids)
-            if target:
-                sp.run(["swaymsg", focus_command(tree, target)], check=True)
-                return
         failed(app, log, "No window appeared")
 
 
