@@ -8,6 +8,7 @@ import runpy
 import subprocess
 import sys
 import tempfile
+import time
 from unittest.mock import Mock, patch
 
 from gi.repository import Gio, GioUnix
@@ -138,6 +139,34 @@ webapp_command = launcher["new_command"](
 )
 assert "--new-window" not in webapp_command
 assert "--app=https://example.com" in webapp_command
+
+# Different web apps share a Chromium profile and must serialize startup.
+worker = (
+    "import runpy,sys,time; from pathlib import Path; "
+    "m=runpy.run_path(sys.argv[1]); "
+    "guard=m['chromium_profile_launch'](Path('/tmp/shared-profile'), Path(sys.argv[2])); "
+    "guard.__enter__(); Path(sys.argv[3]).touch(); "
+    "time.sleep(float(sys.argv[4])); guard.__exit__(None,None,None)"
+)
+with tempfile.TemporaryDirectory(prefix="chromium-profile-lock-") as folder:
+    runtime = Path(folder)
+    first_ready = runtime / "first-ready"
+    second_ready = runtime / "second-ready"
+    first = subprocess.Popen(
+        [sys.executable, "-c", worker, str(root / "dot_local/bin/ws-launch"), str(runtime), str(first_ready), "0.4"]
+    )
+    deadline = time.monotonic() + 3
+    while not first_ready.exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert first_ready.exists(), "First Chromium profile lock was not acquired"
+    second = subprocess.Popen(
+        [sys.executable, "-c", worker, str(root / "dot_local/bin/ws-launch"), str(runtime), str(second_ready), "0"]
+    )
+    time.sleep(0.05)
+    assert not second_ready.exists(), "Concurrent Chromium profile startup was not serialized"
+    assert first.wait(timeout=3) == 0
+    assert second.wait(timeout=3) == 0
+    assert second_ready.exists()
 
 # Resolve every visible desktop entry without starting applications.
 apps = [app for app in Gio.AppInfo.get_all() if app.should_show() and app.get_id()]

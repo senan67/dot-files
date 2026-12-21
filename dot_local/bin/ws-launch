@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 import fcntl
+from contextlib import contextmanager
 import json
 import os
 import re
@@ -20,6 +21,21 @@ NEW_WINDOW_APPS = {
     "brave-browser",
     "nautilus",
 }
+
+
+@contextmanager
+def chromium_profile_launch(profile, runtime):
+    """Serialize app-window startup while Chromium opens its shared profile."""
+    if profile is None:
+        yield
+        return
+    guard = (runtime / "ws-chromium-profile-launch.lock").open("a")
+    try:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        yield
+    finally:
+        fcntl.flock(guard, fcntl.LOCK_UN)
+        guard.close()
 
 
 def failed(app, log, message):
@@ -349,7 +365,9 @@ def main(app, *cmd):
         )
         ids.append("chrome-" + (parts.hostname or "local") + "__-default")
     lock = Path(os.environ["XDG_RUNTIME_DIR"]) / ("ws-" + ids[0].replace("/", "_"))
-    with lock.open("w") as fd:
+    with lock.open("w") as fd, chromium_profile_launch(
+        locals().get("profile"), Path(os.environ["XDG_RUNTIME_DIR"])
+    ):
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | (0 if force_new else fcntl.LOCK_NB))
         except BlockingIOError:
