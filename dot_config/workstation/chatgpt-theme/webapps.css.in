@@ -46,10 +46,27 @@ html:has(#gb) #main,
 html:has(#gb) #center_col,
 html:has(#gb) #rhs,
 html:has(#gb) #appbar,
+html:has(#gb) #fbar,
+html:has(#gb) #footer,
+html:has(#gb) footer,
 html:has(#gb) #search .MjjYud,
 html:has(#gb) #search .kp-wholepage,
 html:has(#gb) #search [data-hveid] {
   background-color: ${bg} !important;
+  color: ${fg} !important;
+  border-color: ${surface3} !important;
+}
+
+/* Search's AI overview and expandable result panels use white button wells
+   even when the surrounding result has adopted a dark color scheme. */
+html:has(#gb) #search :is(button, [role="button"]) {
+  background-color: ${surface} !important;
+  color: ${fg} !important;
+  border-color: ${surface3} !important;
+}
+
+html:has(#gb) #search :is(div, section):has(> button, > [role="button"]) {
+  background-color: ${surface} !important;
   color: ${fg} !important;
   border-color: ${surface3} !important;
 }

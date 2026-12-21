@@ -264,8 +264,8 @@ selection, row:selected,
 treeview.view:selected, treeview.view:selected:focus,
 .sidebar row:selected, .navigation-sidebar row:selected,
 .places-sidebar row:selected, placessidebar.sidebar row:selected {{
-    background-color: {selection} !important;
-    color: {fg} !important;
+    background-color: {selection};
+    color: {fg};
 }}
 
 button, entry, headerbar, popover, decoration {{
@@ -324,8 +324,8 @@ listview row:selected,
 gridview child:selected,
 treeview.view:selected,
 .view:selected {{
-    background-color: {selection} !important;
-    color: {fg} !important;
+    background-color: {selection};
+    color: {fg};
 }}
 """
 
