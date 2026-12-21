@@ -40,44 +40,86 @@ html[data-workstation-webapp] :is(header, nav, aside, [role="navigation"], [role
   color: ${fg} !important;
 }
 
-/* Google Search keeps opaque result and AI Overview panels inside #search. */
-html:has(#gb) #search,
-html:has(#gb) #main,
-html:has(#gb) #center_col,
-html:has(#gb) #rhs,
-html:has(#gb) #appbar,
-html:has(#gb) #fbar,
-html:has(#gb) #footer,
-html:has(#gb) footer,
-html:has(#gb) #search .MjjYud,
-html:has(#gb) #search .kp-wholepage,
-html:has(#gb) #search [data-hveid] {
+/* Google Search uses the extension's hostname marker. Google's #gb header
+   changes between layouts, so it is not a reliable gate for search results. */
+html[data-workstation-webapp="www.google.com"] #search,
+html[data-workstation-webapp="www.google.com"] #main,
+html[data-workstation-webapp="www.google.com"] #center_col,
+html[data-workstation-webapp="www.google.com"] #rhs,
+html[data-workstation-webapp="www.google.com"] #appbar,
+html[data-workstation-webapp="www.google.com"] #fbar,
+html[data-workstation-webapp="www.google.com"] #footer,
+html[data-workstation-webapp="www.google.com"] #fsl,
+html[data-workstation-webapp="www.google.com"] #fsr,
+html[data-workstation-webapp="www.google.com"] #footcnt,
+html[data-workstation-webapp="www.google.com"] footer,
+html[data-workstation-webapp="www.google.com"] [role="contentinfo"],
+html[data-workstation-webapp="www.google.com"] #search .MjjYud,
+html[data-workstation-webapp="www.google.com"] #search .kp-wholepage,
+html[data-workstation-webapp="www.google.com"] #search [data-hveid] {
   background-color: ${bg} !important;
   color: ${fg} !important;
   border-color: ${surface3} !important;
 }
 
+html[data-workstation-webapp="www.google.com"] :is(#fbar, #footer, #fsl, #fsr, #footcnt, footer, [role="contentinfo"]) :not(img):not(svg):not(svg *):not(canvas):not(video) {
+  color: ${fg} !important;
+}
+
+html[data-workstation-webapp="www.google.com"] :is(#fbar, #footer, #fsl, #fsr, #footcnt, footer, [role="contentinfo"]) a {
+  color: ${accent} !important;
+}
+
 /* Search's AI overview and expandable result panels use white button wells
    even when the surrounding result has adopted a dark color scheme. */
-html:has(#gb) #search :is(button, [role="button"]) {
+html[data-workstation-webapp="www.google.com"] #search :is(button, g-button, [role="button"], [role="link"]) {
   background-color: ${surface} !important;
   color: ${fg} !important;
   border-color: ${surface3} !important;
 }
 
-html:has(#gb) #search :is(div, section):has(> button, > [role="button"]) {
+html[data-workstation-webapp="www.google.com"] #search [aria-expanded] {
   background-color: ${surface} !important;
   color: ${fg} !important;
   border-color: ${surface3} !important;
 }
 
-html:has(#gb) #search :is(.MjjYud h3, .VwiC3b, .lyLwlc, .hgKElc, .yDYNvb, .MUxGbd, .IsZvec) {
+html[data-workstation-webapp="www.google.com"] #search :is(div, section):has(button, g-button, [role="button"]) {
+  background-color: ${surface} !important;
+  color: ${fg} !important;
+  border-color: ${surface3} !important;
+}
+
+html[data-workstation-webapp="www.google.com"] #search :not(img):not(svg):not(svg *):not(canvas):not(video) {
   color: ${fg} !important;
 }
 
-html:has(#gb) #search a,
-html:has(#gb) #search a span {
+html[data-workstation-webapp="www.google.com"] #search :is(.MjjYud h3, .VwiC3b, .lyLwlc, .hgKElc, .yDYNvb, .MUxGbd, .IsZvec) {
+  color: ${fg} !important;
+}
+
+html[data-workstation-webapp="www.google.com"] #rhs :not(img):not(svg):not(svg *):not(canvas):not(video) {
+  color: ${fg} !important;
+}
+
+html[data-workstation-webapp="www.google.com"] #rhs :is([data-hveid], [role="button"], [role="link"], g-button) {
+  background-color: ${surface} !important;
+  border-color: ${surface3} !important;
+}
+
+html[data-workstation-webapp="www.google.com"] #rhs :is(div, section):has(button, g-button, [role="button"]) {
+  background-color: ${surface} !important;
+  border-color: ${surface3} !important;
+}
+
+html[data-workstation-webapp="www.google.com"] #search a,
+html[data-workstation-webapp="www.google.com"] #search a span {
   color: ${accent} !important;
+}
+
+html[data-workstation-webapp="www.google.com"] #search a[href*="/search?"] {
+  background-color: ${surface} !important;
+  border-color: ${surface3} !important;
 }
 
 /* Google Workspace and Gemini use Material tokens across Calendar, Photos,
