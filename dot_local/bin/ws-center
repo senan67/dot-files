@@ -3,6 +3,20 @@
 
 import sys, os, subprocess as sp, json, shutil, re, hashlib, time
 from pathlib import Path
+
+home = Path.home()
+data_dirs = os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":")
+flatpak_dirs = [
+    home / ".local/share/flatpak/exports/share",
+    Path("/var/lib/flatpak/exports/share"),
+]
+os.environ["XDG_DATA_DIRS"] = ":".join(
+    dict.fromkeys(
+        [str(path) for path in flatpak_dirs if path.is_dir()]
+        + [path for path in data_dirs if path]
+    )
+)
+
 # GTK3's X11 startup notification support gives KWin an activation timestamp.
 # Keep Wayland/layer-shell menus in Sway, where that protocol is available.
 if (
@@ -13,7 +27,6 @@ if (
     os.environ["GDK_BACKEND"] = "x11"
 from gi.repository import Gio, GioUnix
 
-home = Path.home()
 cfg = home / ".config/workstation"
 bin_dir = home / ".local/bin"
 os.environ["PATH"] = str(bin_dir) + ":" + os.environ["PATH"]
