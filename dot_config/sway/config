@@ -192,8 +192,8 @@ bindsym $mod+Shift+e exec ~/.local/bin/ws-launch --new --web gmail
 bindsym $mod+Shift+Alt+e exec ~/.local/bin/ws-launch --new chromium /usr/bin/chromium 'https://mail.google.com/mail/u/0/#compose'
 bindsym $mod+Shift+a exec ~/.local/bin/ws-launch --new --web chatgpt
 bindsym $mod+Shift+Alt+a exec ~/.local/bin/ws-launch --new --web grok
-bindsym $mod+Shift+g exec ~/.local/bin/ws-launch --new --web whatsapp
-bindsym $mod+Shift+Ctrl+g exec ~/.local/bin/ws-launch --new --web github
+bindsym $mod+Shift+g exec ~/.local/bin/ws-launch --new --web github
+bindsym $mod+Shift+Alt+g exec ~/.local/bin/ws-launch --new --web whatsapp
 bindsym $mod+Shift+Alt+c exec ~/.local/bin/ws-launch --new --web claude
 bindsym $mod+Shift+Alt+i exec ~/.local/bin/ws-launch --new --web gemini
 bindsym $mod+Shift+Alt+o exec ~/.local/bin/ws-launch --new --web outlook

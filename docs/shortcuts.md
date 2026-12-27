@@ -56,8 +56,8 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Super + Shift + Alt + E         | Open chromium                               |
 | Super + Shift + A               | Open ChatGPT                                |
 | Super + Shift + Alt + A         | Open Grok                                   |
-| Super + Shift + G               | Open WhatsApp                               |
-| Super + Shift + Ctrl + G        | Open GitHub                                 |
+| Super + Shift + G               | Open GitHub                                 |
+| Super + Shift + Alt + G         | Open WhatsApp                               |
 | Super + Shift + Alt + C         | Open Claude                                 |
 | Super + Shift + Alt + I         | Open Gemini                                 |
 | Super + Shift + Alt + O         | Open Outlook Mail                           |

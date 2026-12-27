@@ -72,6 +72,8 @@ for line in s.splitlines():
     bindings.append(ident)
 assert "bindsym $mod+space exec ~/.local/bin/ws\n" in s
 assert "bindsym $mod+Print exec ~/.local/bin/ws picker" in s
+assert "bindsym $mod+Shift+g exec ~/.local/bin/ws-launch --new --web github" in s
+assert "bindsym $mod+Shift+Alt+g exec ~/.local/bin/ws-launch --new --web whatsapp" in s
 pkg = json.loads(next(Path("extensions").rglob("package.json")).read_text())
 assert len(pkg["contributes"]["themes"]) == len(palettes)
 print(f"{len(bindings)} unique bindings and {len(palettes)} palettes")

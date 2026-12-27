@@ -361,7 +361,7 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         yellow = palette.get("yellow", secondary)
         red = palette.get("red", secondary)
         is_light = bool(palette.get("light", False))
-        panel_alpha = "1.0"
+        panel_alpha = "1.0"  # Keep the Command Center opaque over every desktop.
         border_alpha = "0.14" if is_light else "0.11"
         card_alpha = "0.72" if is_light else "0.52"
         hover_alpha = "0.08" if is_light else "0.07"
