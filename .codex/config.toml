@@ -1,0 +1,3 @@
+[mcp_servers.ws-memory]
+command = "python3"
+args = ["/home/mevan/Projects/dotfiles/dot_local/bin/ws-memory-mcp"]

@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Small stdio MCP bridge for the shared Obsidian AI memory notes."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+
+VAULT = Path.home() / "Documents/Obsidian Vault"
+MEMORY = VAULT / "AI Memory"
+PROVIDERS = ("chatgpt", "claude", "gemini", "codex")
+
+
+def result(request_id: object, value: object) -> None:
+    print(json.dumps({"jsonrpc": "2.0", "id": request_id, "result": value}), flush=True)
+
+
+def error(request_id: object, code: int, message: str) -> None:
+    print(json.dumps({"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}), flush=True)
+
+
+def text_result(value: str) -> dict[str, object]:
+    return {"content": [{"type": "text", "text": value}]}
+
+
+def tools() -> list[dict[str, object]]:
+    return [
+        {
+            "name": "memory_read",
+            "description": "Read shared AI memory, its protocol, and one provider's dated notes. Call this at the start of substantial work.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"provider": {"type": "string", "enum": list(PROVIDERS)}},
+                "required": [],
+            },
+        },
+        {
+            "name": "memory_search",
+            "description": "Search the Obsidian AI Memory folder for relevant saved context.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"query": {"type": "string", "minLength": 1}},
+                "required": ["query"],
+            },
+        },
+        {
+            "name": "memory_remember",
+            "description": "Append a concise durable preference, decision, or project fact to that provider's dated Obsidian update note. Never save secrets or whole transcripts.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "provider": {"type": "string", "enum": list(PROVIDERS)},
+                    "text": {"type": "string", "minLength": 1, "maxLength": 2000},
+                },
+                "required": ["provider", "text"],
+            },
+        },
+    ]
+
+
+def call_tool(name: str, args: dict[str, object]) -> dict[str, object]:
+    if name == "memory_read":
+        provider = args.get("provider", "codex")
+        if provider not in PROVIDERS:
+            raise ValueError("Unknown provider")
+        paths = [MEMORY / "Shared Memory.md", MEMORY / "Memory Protocol.md", MEMORY / "Updates" / (str(provider).title() + ".md")]
+        parts = []
+        for path in paths:
+            if not path.is_file():
+                raise FileNotFoundError(f"Missing memory note: {path.name}")
+            parts.append(f"--- {path.relative_to(VAULT)} ---\n{path.read_text(encoding='utf-8')}")
+        return text_result("\n\n".join(parts))
+
+    if name == "memory_search":
+        query = str(args.get("query", "")).strip().casefold()
+        if not query:
+            raise ValueError("Search query cannot be empty")
+        hits = []
+        for path in sorted(MEMORY.rglob("*.md")):
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if query in line.casefold():
+                    hits.append(f"{path.relative_to(VAULT)}:{number}: {line.strip()}")
+        return text_result("\n".join(hits[:100]) if hits else "No matching saved memory.")
+
+    if name == "memory_remember":
+        provider = args.get("provider")
+        item = args.get("text")
+        if provider not in PROVIDERS or not isinstance(item, str):
+            raise ValueError("Provide a supported provider and text")
+        item = " ".join(item.split())
+        if not item or len(item) > 2000:
+            raise ValueError("Memory text must be 1 to 2000 characters")
+        subprocess.run(
+            [str(Path.home() / ".local/bin/ws-memory"), "add", "--source", str(provider), item],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return text_result(f"Saved one dated item in AI Memory/Updates/{str(provider).title()}.md")
+
+    raise ValueError(f"Unknown memory tool: {name}")
+
+
+def main() -> None:
+    for raw in sys.stdin:
+        request: object = {}
+        try:
+            request = json.loads(raw)
+            request_id = request.get("id")
+            method = request.get("method")
+            params = request.get("params") or {}
+            if method == "notifications/initialized" or method == "notifications/cancelled":
+                continue
+            if method == "initialize":
+                result(request_id, {
+                    "protocolVersion": params.get("protocolVersion", "2024-11-05"),
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "ws-memory", "version": "1.0.0"},
+                    "instructions": "Use memory_read before substantial work, memory_search for related saved context, and memory_remember at the end for concise durable outcomes only. Do not store secrets or full transcripts.",
+                })
+            elif method == "ping":
+                result(request_id, {})
+            elif method == "tools/list":
+                result(request_id, {"tools": tools()})
+            elif method == "tools/call":
+                result(request_id, call_tool(params.get("name", ""), params.get("arguments") or {}))
+            else:
+                error(request_id, -32601, f"Method not found: {method}")
+        except Exception as exc:  # Return MCP errors without putting diagnostics on protocol stdout.
+            request_id = request.get("id") if isinstance(request, dict) else None
+            error(request_id, -32000, str(exc))
+
+
+if __name__ == "__main__":
+    main()
