@@ -218,22 +218,29 @@ def bar():
     state = transact("status")
     mode = state["mode"]
     remaining = _remaining(state)
-    if state["running"]:
-        icon = "■"
-        action = "pause"
-    elif mode != "idle":
-        icon = "▶"
-        action = "resume"
-    else:
-        icon = "◷"
-        action = f"start {state['work_minutes']}-minute focus"
     shown_time = remaining if mode != "idle" else int(state["work_minutes"]) * 60
-    label = icon + " " + _format_time(shown_time)
-    tip = f"Pomodoro · left-click to {action} · right-click for stats and settings"
+    label = _format_time(shown_time)
+    tip = "Pomodoro · left-click to start/pause · right-click for stats and settings"
     if mode != "idle":
-        tip = f"Pomodoro · {mode.replace('_', ' ').title()} · {_format_time(remaining)}\nLeft-click to {action} · right-click for stats"
+        action = "pause" if state["running"] else "resume"
+        tip = f"Pomodoro · {mode.replace('_', ' ').title()} · {_format_time(remaining)}\nLeft-click to {action} · use Reset to clear"
     css_class = mode if state["running"] or mode == "idle" else "paused"
     print(json.dumps({"text": label, "tooltip": tip, "class": css_class}))
+
+
+def bar_toggle():
+    state = transact("status")
+    if state["running"]:
+        label, action = "Ⅱ Pause", "pause"
+    elif state["mode"] != "idle":
+        label, action = "▶ Resume", "resume"
+    else:
+        label, action = "▶ Start", "start focus"
+    print(json.dumps({"text": label, "tooltip": f"Pomodoro · click to {action}", "class": "running" if state["running"] else "paused"}))
+
+
+def bar_reset():
+    print(json.dumps({"text": "↻ Reset", "tooltip": "Reset the current Pomodoro and clear its timer"}))
 
 
 def daemon():
@@ -518,8 +525,11 @@ def main():
     elif command == "daemon":
         daemon()
     elif command == "bar-click":
-        # The bar button is a pause/resume control; Reset remains in the panel.
         transact("toggle")
+    elif command == "bar-toggle":
+        bar_toggle()
+    elif command == "bar-reset":
+        bar_reset()
     elif command in ("toggle", "skip", "reset"):
         transact(command)
     elif command == "bar":
@@ -529,7 +539,7 @@ def main():
         state["remaining"] = _remaining(state)
         print(json.dumps(state))
     else:
-        raise SystemExit("usage: ws-pomodoro [bar|toggle|skip|reset|panel|status|daemon]")
+        raise SystemExit("usage: ws-pomodoro [bar|bar-toggle|bar-reset|toggle|skip|reset|panel|status|daemon]")
 
 
 if __name__ == "__main__":

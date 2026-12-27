@@ -202,6 +202,23 @@ tooltip {
   border-right: 1px solid alpha(@surface, 0.90);
 }
 
+#custom-pomodoro-toggle,
+#custom-pomodoro-reset {
+  color: @accent;
+  font-size: 9pt;
+  padding: 0 8px;
+  border-right: 1px solid alpha(@surface, 0.90);
+}
+
+#custom-pomodoro-toggle.running {
+  color: @yellow;
+}
+
+#custom-pomodoro-toggle:hover,
+#custom-pomodoro-reset:hover {
+  background: alpha(@accent, 0.14);
+}
+
 #custom-pomodoro:hover {
   background: alpha(@accent, 0.14);
 }

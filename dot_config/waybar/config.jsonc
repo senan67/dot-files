@@ -8,6 +8,8 @@
   "modules-left": [
     "custom/launcher",
     "custom/pomodoro",
+    "custom/pomodoro-toggle",
+    "custom/pomodoro-reset",
     "sway/workspaces",
     "sway/mode",
     "sway/window"
@@ -48,6 +50,20 @@
     "on-click-right": "~/.local/bin/ws-pomodoro panel",
     "on-click-middle": "~/.local/bin/ws-pomodoro skip",
     "exec-on-event": true
+  },
+  "custom/pomodoro-toggle": {
+    "exec": "~/.local/bin/ws-pomodoro bar-toggle",
+    "return-type": "json",
+    "interval": 1,
+    "format": "{}",
+    "on-click": "~/.local/bin/ws-pomodoro bar-click"
+  },
+  "custom/pomodoro-reset": {
+    "exec": "~/.local/bin/ws-pomodoro bar-reset",
+    "return-type": "json",
+    "interval": 1,
+    "format": "{}",
+    "on-click": "~/.local/bin/ws-pomodoro reset"
   },
   "custom/recording": {
     "exec": "~/.local/bin/ws-capture record --bar",

@@ -58,6 +58,14 @@ pomodoro = bar["custom/pomodoro"]
 assert "custom/pomodoro" in bar["modules-left"] and pomodoro["interval"] == 1
 assert pomodoro["on-click"] == "~/.local/bin/ws-pomodoro bar-click"
 assert pomodoro["on-click-right"] == "~/.local/bin/ws-pomodoro panel"
+assert bar["modules-left"][1:4] == [
+    "custom/pomodoro",
+    "custom/pomodoro-toggle",
+    "custom/pomodoro-reset",
+]
+assert bar["custom/pomodoro-toggle"]["on-click"] == "~/.local/bin/ws-pomodoro bar-click"
+assert bar["custom/pomodoro-reset"]["on-click"] == "~/.local/bin/ws-pomodoro reset"
+assert "#custom-pomodoro-toggle" in template and "#custom-pomodoro-reset" in template
 count = 0
 for module in bar["modules-left"] + bar["modules-right"] + bar["group/metrics"]["modules"]:
     for event, action in bar[module].items():
