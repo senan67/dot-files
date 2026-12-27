@@ -17,11 +17,13 @@ def shortcuts(config):
         "ws-shot edit": "Edit last screenshot",
         "ws herdr": "Open Herdr",
         "ws rex": "Open Rex CLI",
+        "ws-center tool antigravity": "Open Antigravity CLI",
         "ws-minimize": "Minimize window",
         "ws-minimize restore": "Restore minimized window",
         "ws lofi": "Local tunes",
         "ws-maximize": "Toggle fullscreen",
-        "ws-maximize --bars": "Maximize with bars or restore",
+        "ws-maximize --bars": "Fill workspace with bar and dock",
+        "ws-fullscreen-glass": "Fill workspace with bar and dock",
         "ws links": "Quicklinks",
         "ws superfile": "Superfile",
         "ws apps": "Applications",
@@ -35,7 +37,7 @@ def shortcuts(config):
         "$term": "Open terminal",
         "$term -e tmux new-session -A -s main": "Open Tmux",
         "kill": "Close focused window",
-        "fullscreen toggle": "Toggle fullscreen",
+        "fullscreen toggle": "Fill workspace with bar and dock",
         "floating toggle": "Toggle floating",
         "workspace next_on_output": "Next workspace",
         "workspace prev_on_output": "Previous workspace",
@@ -70,7 +72,7 @@ def shortcuts(config):
         "ws appearance": "Appearance",
         "ws networks": "VPN and networks",
         "ws configuration": "Advanced",
-        "ws saver": "Preview ASCII screensaver",
+        "ws saver": "Preview screensaver",
         "ws picker": "Copy pixel color",
         "ws wallpaper": "Choose wallpaper",
         "ws clipboard": "Clipboard history",
@@ -159,7 +161,8 @@ def shortcuts(config):
             .replace("button5", "Scroll Down")
         )
         key = " + ".join(x.upper() if len(x) == 1 else x for x in key.split("+"))
-        cmd = cmd.removeprefix("exec ").replace("~/.local/bin/", "")
+        cmd = cmd.removeprefix("exec ")
+        cmd = re.sub(r"^(?:~|/home/[^/]+)/\.local/bin/", "", cmd)
         cmd = cmd.replace("ws-launch --new ", "ws-launch ", 1).replace(
             "ws-launch --focus ", "ws-launch ", 1
         )
@@ -206,18 +209,54 @@ def shortcuts(config):
         yield (symbol + "   " + title + "\t" + key, "")
 
 
-def output(*argv):
+def output(*argv, timeout=0.6):
     return sp.run(
-        argv, check=False, capture_output=True, text=True, timeout=0.6
+        argv, check=False, capture_output=True, text=True, timeout=timeout
     ).stdout.strip()
 
 
 def network_list():
-    enabled = output("nmcli", "radio", "wifi") == "enabled"
+    status = sp.run(
+        ["nmcli", "radio", "wifi"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=3,
+    )
+    if status.returncode:
+        raise ValueError(
+            status.stderr.strip()[-240:] or "Could not read Wi-Fi radio state"
+        )
+    state = status.stdout.strip()
+    if state not in ("enabled", "disabled"):
+        raise ValueError("NetworkManager returned an unknown Wi-Fi radio state")
+    enabled = state == "enabled"
+
+    def toggle_wifi():
+        target = "disabled" if enabled else "enabled"
+        if not enabled:
+            try:
+                sp.run(
+                    ["rfkill", "unblock", "wifi"],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=3,
+                )
+            except (OSError, sp.TimeoutExpired):
+                # NetworkManager still reports the authoritative state below.
+                pass
+        checked("nmcli", "radio", "wifi", "off" if enabled else "on")
+        confirmed = output("nmcli", "radio", "wifi", timeout=3)
+        if confirmed != target:
+            raise ValueError(
+                "Wi-Fi radio is still " + (confirmed or "unavailable") + " after the toggle"
+            )
+
     choices = [
         (
             "   Wi-Fi\t" + ("Turn off" if enabled else "Turn on"),
-            lambda: checked("nmcli", "radio", "wifi", "off" if enabled else "on"),
+            toggle_wifi,
         )
     ]
     if enabled:
@@ -233,6 +272,7 @@ def network_list():
             "list",
             "--rescan",
             "no",
+            timeout=2,
         )
         seen = set()
         for row in data.splitlines():
@@ -248,7 +288,7 @@ def network_list():
                 if active == "*"
                 else strength + "%  " + (security or "Open")
             )
-            cmd = lambda name=ssid: connect_wifi(name)
+            cmd = lambda name=ssid, secured=bool(security): connect_wifi(name, secured)
             if active == "*":
                 device = next(
                     (
@@ -275,14 +315,23 @@ def network_list():
                     cmd,
                 )
             )
+        def scan_networks():
+            import time
+
+            checked("nmcli", "device", "wifi", "rescan")
+            # Scanning continues in NetworkManager after the request returns.
+            time.sleep(2)
+
+        choices.append(("󰑐   Refresh nearby networks", scan_networks))
     return choices
 
 
 def networks():
     try:
         rows = network_list()
-    except (OSError, sp.TimeoutExpired):
-        rows = []
+    except (OSError, sp.TimeoutExpired, ValueError) as exc:
+        detail = str(exc).strip() or "NetworkManager is unavailable"
+        rows = [("   Wi-Fi\tStatus unavailable: " + detail[-120:], "")]
     return rows + [
         (
             "󰒓   Saved connections",
@@ -299,30 +348,120 @@ def checked(*args):
         )
 
 
-def connect_wifi(ssid):
-    # Try saved credentials first. Request a password only when one is needed.
-    result = sp.run(
-        ["nmcli", "--wait", "15", "device", "wifi", "connect", ssid],
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=20,
-    )
-    if not result.returncode:
-        return
-    if not any(
-        word in (result.stdout + result.stderr).lower()
-        for word in ("secret", "password", "security")
-    ):
-        raise ValueError(result.stderr.strip()[-240:])
+def connect_wifi(ssid, secured=False):
+    def profiles():
+        # Most desktop-created profiles use the SSID as their profile name.
+        # Try that exact profile first so the common case is one NM request.
+        direct = sp.run(
+            ["nmcli", "-g", "connection.uuid", "connection", "show", "id", ssid],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=4,
+        )
+        candidate = direct.stdout.strip() if not direct.returncode else ""
+        if candidate:
+            saved_ssid = output(
+                "nmcli", "-g", "802-11-wireless.ssid", "connection", "show",
+                "uuid", candidate, timeout=2,
+            )
+            if saved_ssid == ssid:
+                return candidate
+        result = sp.run(
+            ["nmcli", "-t", "-f", "UUID,TYPE", "connection", "show"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if result.returncode:
+            raise ValueError(
+                result.stderr.strip()[-240:] or "Could not read saved Wi-Fi profiles"
+            )
+        for line in result.stdout.splitlines():
+            uuid, sep, kind = line.partition(":")
+            if not sep or kind != "802-11-wireless":
+                continue
+            saved_ssid = output(
+                "nmcli", "-g", "802-11-wireless.ssid", "connection", "show",
+                "uuid", uuid, timeout=2,
+            )
+            if saved_ssid == ssid:
+                return uuid
+        return None
+
+    profile = profiles()
+    if profile and not secured:
+        result = sp.run(
+            ["nmcli", "--wait", "15", "connection", "up", "uuid", profile],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        if not result.returncode:
+            return
+        error = (result.stdout + result.stderr).strip()
+        raise ValueError(error[-240:] or "Could not connect to this Wi-Fi network")
+    elif not profile and not secured:
+        # Let NetworkManager handle open networks and any already-known secrets.
+        result = sp.run(
+            ["nmcli", "--wait", "15", "device", "wifi", "connect", ssid],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        if not result.returncode:
+            return
+        error = (result.stdout + result.stderr).strip()
+        if not any(
+            word in error.lower()
+            for word in ("secret", "password", "no agents", "authentication")
+        ):
+            raise ValueError(error[-240:] or "Could not connect to this Wi-Fi network")
+    elif profile and secured:
+        saved = sp.run(
+            [
+                "nmcli", "--show-secrets", "-g",
+                "802-11-wireless-security.psk", "connection", "show", "uuid", profile,
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        psk = saved.stdout.rstrip("\n") if not saved.returncode else ""
+        if psk:
+            # Use NetworkManager's normal SSID path for known networks. It
+            # selects the saved profile and its secret agent/key storage.
+            result = sp.run(
+                ["nmcli", "--wait", "20", "device", "wifi", "connect", ssid],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=25,
+            )
+            if not result.returncode:
+                return
+            error = (result.stdout + result.stderr).strip()
+            if not any(
+                word in error.lower()
+                for word in ("secret", "password", "no agents", "authentication")
+            ):
+                raise ValueError(error[-240:] or "Could not connect to this Wi-Fi network")
+    # For a new secured network, don't make a credential-less attempt first:
+    # NetworkManager may start its own secret prompt, followed by our password box.
+
     password = sp.run(
         ["zenity", "--password", "--title=Wi-Fi: " + ssid],
         check=False,
         capture_output=True,
         text=True,
+        timeout=60,
     )
     if password.returncode:
-        return
+        raise ValueError("Wi-Fi connection cancelled")
     import tempfile
 
     # Keep the secret out of command arguments and process listings.
@@ -331,17 +470,51 @@ def connect_wifi(ssid):
             "802-11-wireless-security.psk:" + password.stdout.rstrip("\n") + "\n"
         )
         secret.flush()
+        profile = profiles()
+        if not profile:
+            added = sp.run(
+                [
+                    "nmcli", "connection", "add", "type", "wifi", "ifname", "*",
+                    "con-name", "Wi-Fi (" + ssid + ")", "ssid", ssid,
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            if added.returncode:
+                raise ValueError(
+                    added.stderr.strip()[-240:] or "Could not save this Wi-Fi network"
+                )
+            import re
+
+            match = re.search(
+                r"\(([0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})\)",
+                added.stdout,
+            )
+            profile = match.group(1) if match else profiles()
+        if not profile:
+            raise ValueError("NetworkManager did not create a saved Wi-Fi profile")
         checked(
-            "nmcli",
-            "--wait",
-            "15",
-            "--passwd-file",
-            secret.name,
-            "device",
-            "wifi",
-            "connect",
-            ssid,
+            "nmcli", "connection", "modify", "uuid", profile,
+            "802-11-wireless-security.key-mgmt", "wpa-psk",
+            "802-11-wireless-security.psk-flags", "0",
+            "connection.autoconnect", "yes",
         )
+        connected = sp.run(
+            ["nmcli", "--wait", "25", "connection", "up", "uuid", profile,
+             "passwd-file", secret.name],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if connected.returncode:
+            raise ValueError(
+                connected.stderr.strip()[-240:]
+                or connected.stdout.strip()[-240:]
+                or "NetworkManager could not connect to this Wi-Fi network"
+            )
 
 
 def bluetooth():

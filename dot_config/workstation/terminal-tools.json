@@ -53,6 +53,12 @@
     "icon": "nvim",
     "argv": ["nvim"]
   },
+  "calinator": {
+    "name": "Calinator",
+    "check": "calinator",
+    "icon": "office-calendar",
+    "argv": ["calinator"]
+  },
   "codex": {
     "name": "Codex CLI",
     "check": "codex",
@@ -101,10 +107,160 @@
     "icon": "gemini",
     "argv": ["gemini"]
   },
+  "antigravity": {
+    "name": "Antigravity CLI",
+    "check": "agy",
+    "icon": "antigravity-app",
+    "argv": ["agy"]
+  },
   "grok": {
     "name": "Grok CLI",
     "check": "grok",
     "icon": "grok",
     "argv": ["grok"]
+  },
+  "htop": {
+    "name": "Htop",
+    "check": "htop",
+    "icon": "htop",
+    "argv": ["htop"]
+  },
+  "ncdu": {
+    "name": "Ncdu disk usage",
+    "check": "ncdu",
+    "icon": "drive-harddisk",
+    "argv": ["ncdu"]
+  },
+  "btm": {
+    "name": "Bottom",
+    "check": "btm",
+    "icon": "utilities-system-monitor",
+    "argv": ["btm"]
+  },
+  "glances": {
+    "name": "Glances",
+    "check": "glances",
+    "icon": "utilities-system-monitor",
+    "argv": ["glances"]
+  },
+  "zellij": {
+    "name": "Zellij",
+    "check": "zellij",
+    "icon": "utilities-terminal",
+    "argv": ["zellij"]
+  },
+  "hx": {
+    "name": "Helix editor",
+    "check": "hx",
+    "icon": "text-editor",
+    "argv": ["hx"]
+  },
+  "micro": {
+    "name": "Micro editor",
+    "check": "micro",
+    "icon": "text-editor",
+    "argv": ["micro"]
+  },
+  "lf": {
+    "name": "Lf file manager",
+    "check": "lf",
+    "icon": "system-file-manager",
+    "argv": ["lf"]
+  },
+  "ranger": {
+    "name": "Ranger",
+    "check": "ranger",
+    "icon": "system-file-manager",
+    "argv": ["ranger"]
+  },
+  "nnn": {
+    "name": "Nnn file manager",
+    "check": "nnn",
+    "icon": "system-file-manager",
+    "argv": ["nnn"]
+  },
+  "mc": {
+    "name": "Midnight Commander",
+    "check": "mc",
+    "icon": "system-file-manager",
+    "argv": ["mc"]
+  },
+  "gitui": {
+    "name": "GitUI",
+    "check": "gitui",
+    "icon": "git",
+    "argv": ["gitui"]
+  },
+  "tig": {
+    "name": "Tig",
+    "check": "tig",
+    "icon": "git",
+    "argv": ["tig"]
+  },
+  "glow": {
+    "name": "Glow markdown",
+    "check": "glow",
+    "icon": "text-x-markdown",
+    "argv": ["glow"]
+  },
+  "lazysql": {
+    "name": "LazySQL",
+    "check": "lazysql",
+    "icon": "utilities-terminal",
+    "argv": ["lazysql"]
+  },
+  "fastfetch": {
+    "name": "Fastfetch",
+    "check": "fastfetch",
+    "icon": "utilities-terminal",
+    "argv": ["bash", "-lc", "fastfetch; echo; read -rp 'Press Enter to close...'"]
+  },
+  "psql": {
+    "name": "PostgreSQL CLI",
+    "check": "psql",
+    "icon": "utilities-terminal",
+    "argv": ["psql"]
+  },
+  "redis-cli": {
+    "name": "Redis CLI",
+    "check": "redis-cli",
+    "icon": "utilities-terminal",
+    "argv": ["redis-cli"]
+  },
+  "sqlite3": {
+    "name": "SQLite CLI",
+    "check": "sqlite3",
+    "icon": "utilities-terminal",
+    "argv": ["sqlite3"]
+  },
+  "gh": {
+    "name": "GitHub CLI",
+    "check": "gh",
+    "icon": "github",
+    "argv": ["bash", "-lc", "gh --help; exec $SHELL -i"]
+  },
+  "fzf": {
+    "name": "Fzf finder",
+    "check": "fzf",
+    "icon": "system-search",
+    "argv": ["bash", "-lc", "fzf --preview 'head -n 60 {}' || true"]
+  },
+  "screen": {
+    "name": "GNU Screen",
+    "check": "screen",
+    "icon": "utilities-terminal",
+    "argv": ["screen"]
+  },
+  "cmus": {
+    "name": "Cmus music",
+    "check": "cmus",
+    "icon": "audio-x-generic",
+    "argv": ["cmus"]
+  },
+  "cava": {
+    "name": "Cava visualizer",
+    "check": "cava",
+    "icon": "audio-x-generic",
+    "argv": ["cava"]
   }
 }

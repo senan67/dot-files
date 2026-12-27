@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import socket
 import subprocess
 import sys
 import tempfile
@@ -18,9 +19,264 @@ sys.path.insert(0, str(root / "dot_config/workstation"))
 import window_actions
 
 launcher = runpy.run_path(str(root / "dot_local/bin/ws-launch"))
+restore_tabs = launcher["main"].__globals__["restore_tabs"]
+launcher["main"].__globals__["restore_tabs"] = lambda profile: None
+main = launcher["main"]
+
+def ready_profile(home):
+    profile = home / ".config/chromium"
+    profile.mkdir(parents=True, exist_ok=True)
+    (profile / "SingletonLock").symlink_to(f"{socket.gethostname()}-{os.getpid()}")
+    return profile
+assert launcher["CHROMIUM_ARGS"] == [
+    "--disable-session-crashed-bubble",
+    "--enable-remote-extensions",
+]
+with tempfile.TemporaryDirectory() as folder:
+    profile = Path(folder)
+    prefs = profile / "Default/Preferences"
+    prefs.parent.mkdir()
+    prefs.write_text(json.dumps({
+        "session": {"restore_on_startup": 5},
+        "extensions": {"settings": {
+            "old-theme": {"path": str(Path.home() / ".config/workstation/chromium-theme")},
+            "webapp-theme": {"path": str(Path.home() / ".config/workstation/chatgpt-theme")},
+            "ublock": {"path": "/profile/Extensions/ublock"},
+        }},
+        "webkit": {"webprefs": {
+            "default_font_size": 16,
+            "fixed_font_family": "JetBrainsMono Nerd Font",
+            "standard_font_family": "JetBrainsMono Nerd Font",
+        }},
+    }))
+    with patch.dict(restore_tabs.__globals__, can_inspect_host_processes=lambda: True):
+        restore_tabs(profile)
+    restored = json.loads(prefs.read_text())
+    assert restored["session"]["restore_on_startup"] == 0
+    assert set(restored["extensions"]["settings"]) == {"ublock"}
+    assert not restored["webkit"]["webprefs"]
+
+if not launcher["can_inspect_host_processes"]():
+    with tempfile.TemporaryDirectory() as folder:
+        profile = Path(folder)
+        prefs = profile / "Default/Preferences"
+        prefs.parent.mkdir()
+        original = {"session": {"restore_on_startup": 5}}
+        prefs.write_text(json.dumps(original))
+        restore_tabs(profile)
+        assert json.loads(prefs.read_text())["session"]["restore_on_startup"] == 0
+        lock = profile / "SingletonLock"
+        lock.symlink_to(f"{socket.gethostname()}-99999999")
+        launcher["clean_stale_chromium_profile"](profile)
+        assert lock.is_symlink(), "An inaccessible host Chromium lock was removed"
+with tempfile.TemporaryDirectory() as folder:
+    home = Path(folder)
+    config = home / ".config/workstation"
+    config.mkdir(parents=True, exist_ok=True)
+    (config / "apps.json").write_text(
+        json.dumps({"chatgpt": ["ChatGPT", "https://chatgpt.com/"]})
+    )
+    runtime = home / "runtime"
+    runtime.mkdir()
+    ready_profile(home)
+    with (
+        patch.dict(os.environ, HOME=str(home), XDG_RUNTIME_DIR=str(runtime)),
+        patch.object(
+            subprocess,
+            "check_output",
+            side_effect=[
+                json.dumps({"nodes": []}).encode(),
+                json.dumps({"nodes": [{"id": 28, "app_id": "webapp-chatgpt"}]}).encode(),
+            ],
+        ),
+        patch.object(subprocess, "Popen", return_value=Mock(poll=lambda: 0)) as start,
+        patch.object(subprocess, "run"),
+        patch("time.sleep"),
+    ):
+        launcher["main"]("--web", "chatgpt")
+        command = start.call_args.args[0]
+        assert "--force-dark-mode" not in command
+        assert not any(arg.startswith("--load-extension=") for arg in command)
+
+# LinkedIn is registered, launched in Chromium app mode, and shares the same
+# serialized profile as other supported web apps.
+with tempfile.TemporaryDirectory() as folder:
+    home = Path(folder)
+    config = home / ".config/workstation"
+    config.mkdir(parents=True)
+    (config / "apps.json").write_text(
+        json.dumps({"linkedin": ["LinkedIn", "https://www.linkedin.com/"]})
+    )
+    runtime = home / "runtime"
+    runtime.mkdir()
+    ready_profile(home)
+    with (
+        patch.dict(os.environ, HOME=str(home), XDG_RUNTIME_DIR=str(runtime)),
+        patch.object(
+            subprocess,
+            "check_output",
+            side_effect=[
+                json.dumps({"nodes": []}).encode(),
+                json.dumps({"nodes": [{"id": 41, "app_id": "webapp-linkedin"}]}).encode(),
+            ],
+        ),
+        patch.object(subprocess, "Popen", return_value=Mock(poll=lambda: 0)) as start,
+        patch.object(subprocess, "run"),
+        patch("time.sleep"),
+    ):
+        main("--new", "--web", "linkedin")
+        command = start.call_args.args[0]
+        assert "--app=https://www.linkedin.com/" in command
+        assert "--class=webapp-linkedin" in command
+        assert "--user-data-dir=" + str(home / ".config/chromium") in command
+        assert "--force-dark-mode" not in command
+
+# Exercise every registered browser webapp through the same launcher path.
+# Spotify is a native client and intentionally does not use Chromium.
+registry = json.loads((root / "dot_config/workstation/apps.json").read_text())
+browser_app_count = 0
+for key, (_label, url) in registry.items():
+    if key == "spotify":
+        continue
+    with tempfile.TemporaryDirectory() as folder:
+        home = Path(folder)
+        config = home / ".config/workstation"
+        config.mkdir(parents=True)
+        (config / "apps.json").write_text(json.dumps({key: [key, url]}))
+        runtime = home / "runtime"
+        runtime.mkdir()
+        ready_profile(home)
+        with (
+            patch.dict(os.environ, HOME=str(home), XDG_RUNTIME_DIR=str(runtime)),
+            patch.object(
+                subprocess,
+                "check_output",
+                side_effect=[
+                    json.dumps({"nodes": []}).encode(),
+                    json.dumps({"nodes": [{"id": 72, "app_id": "webapp-" + key}]}).encode(),
+                ],
+            ),
+            patch.object(subprocess, "Popen", return_value=Mock(poll=lambda: 0)) as start,
+            patch.object(subprocess, "run"),
+        ):
+            main("--new", "--web", key)
+            command = start.call_args.args[0]
+            assert "--app=" + url in command, (key, command)
+            assert "--class=webapp-" + key in command, (key, command)
+            assert "--user-data-dir=" + str(home / ".config/chromium") in command
+            assert "--enable-remote-extensions" in command
+            assert "--force-dark-mode" not in command
+            assert not any("workstation-theme" in arg for arg in command)
+            browser_app_count += 1
+
+# When the browser has exited, a dead singleton must be removed before the
+# next webapp launch. The launcher avoids restoring crashed app windows while
+# keeping the same signed-in profile location.
+with tempfile.TemporaryDirectory() as folder:
+    home = Path(folder)
+    config = home / ".config/workstation"
+    config.mkdir(parents=True)
+    (config / "apps.json").write_text(
+        json.dumps({"gmail": ["Gmail", "https://mail.google.com/"]})
+    )
+    runtime = home / "runtime"
+    runtime.mkdir()
+    profile = home / ".config/chromium"
+    default = profile / "Default"
+    default.mkdir(parents=True)
+    prefs = default / "Preferences"
+    prefs.write_text(json.dumps({"session": {"restore_on_startup": 5}}))
+    for name in ("SingletonLock", "SingletonCookie", "SingletonSocket"):
+        (profile / name).symlink_to(f"{socket.gethostname()}-99999999")
+    trees = iter((
+        {"nodes": []},
+        {"nodes": [{"id": 73, "app_id": "webapp-gmail"}]},
+    ))
+
+    def start_browser(_command, **_kwargs):
+        (profile / "SingletonLock").symlink_to(f"{socket.gethostname()}-{os.getpid()}")
+        return Mock(poll=lambda: 0)
+
+    with (
+        patch.dict(os.environ, HOME=str(home), XDG_RUNTIME_DIR=str(runtime)),
+        patch.dict(
+            main.__globals__,
+            can_inspect_host_processes=lambda: True,
+            chromium_running=lambda: False,
+            chromium_profile_running=lambda _profile: False,
+            restore_tabs=restore_tabs,
+        ),
+        patch.object(
+            subprocess,
+            "check_output",
+            side_effect=lambda *_args: json.dumps(next(trees)).encode(),
+        ),
+        patch.object(subprocess, "Popen", side_effect=start_browser) as start,
+        patch.object(subprocess, "run"),
+    ):
+        main("--new", "--web", "gmail")
+        command = start.call_args.args[0]
+        assert "--user-data-dir=" + str(profile) in command
+        assert (profile / "SingletonLock").is_symlink()
+        assert all(
+            not (profile / name).is_symlink()
+            for name in ("SingletonCookie", "SingletonSocket")
+        )
+        assert json.loads(prefs.read_text())["session"]["restore_on_startup"] == 0
+
+# Sway IPC failure must not bypass the shared-profile startup guard.
+with tempfile.TemporaryDirectory() as folder:
+    home = Path(folder)
+    config = home / ".config/workstation"
+    config.mkdir(parents=True)
+    (config / "apps.json").write_text(
+        json.dumps({"linkedin": ["LinkedIn", "https://www.linkedin.com/"]})
+    )
+    runtime = home / "runtime"
+    runtime.mkdir()
+    profile = home / ".config/chromium"
+    startup_checks = [True]
+
+    def profile_running(_):
+        return startup_checks.pop(0) if startup_checks else False
+
+    def complete_startup(_):
+        ready_profile(home)
+
+    with (
+        patch.dict(os.environ, HOME=str(home), XDG_RUNTIME_DIR=str(runtime)),
+        patch.object(subprocess, "check_output", side_effect=subprocess.CalledProcessError(1, "swaymsg")),
+        patch.dict(launcher["main"].__globals__, chromium_profile_running=profile_running),
+        patch.object(os, "execvp") as direct_launch,
+        patch("time.sleep", side_effect=complete_startup),
+    ):
+        main("--new", "--web", "linkedin")
+        direct_launch.assert_called_once()
+
+# An unknown host process view must never mutate the profile. Chromium's own
+# singleton broker safely handles the launch even when /proc hides host PIDs.
+with tempfile.TemporaryDirectory() as folder:
+    home = Path(folder)
+    config = home / ".config/workstation"
+    config.mkdir(parents=True)
+    (config / "apps.json").write_text(
+        json.dumps({"linkedin": ["LinkedIn", "https://www.linkedin.com/"]})
+    )
+    runtime = home / "runtime"
+    runtime.mkdir()
+    with (
+        patch.dict(os.environ, HOME=str(home), XDG_RUNTIME_DIR=str(runtime)),
+        patch.dict(launcher["main"].__globals__, chromium_profile_running=lambda _: None),
+        patch.object(
+            subprocess, "check_output", side_effect=subprocess.CalledProcessError(1, "swaymsg")
+        ),
+        patch.object(os, "execvp") as direct_launch,
+    ):
+        main("--new", "--web", "linkedin")
+        direct_launch.assert_called_once()
+        assert not (home / ".config/chromium/Default/Preferences").exists()
 # These tests replace subprocess.check_output with Sway IPC fixtures; Chromium
 # tab restoration also calls fc-match, which must not receive those fixtures.
-launcher["main"].__globals__["restore_tabs"] = lambda profile: None
 main = launcher["main"]
 
 for identity in ("com.microsoft.VSCode", "chromium", "org.gnome.Nautilus"):
@@ -28,7 +284,7 @@ for identity in ("com.microsoft.VSCode", "chromium", "org.gnome.Nautilus"):
     opened = {"nodes": [*existing["nodes"], {"id": 28, "app_id": identity}]}
     with (
         tempfile.TemporaryDirectory() as folder,
-        patch.dict(os.environ, XDG_RUNTIME_DIR=folder),
+        patch.dict(os.environ, HOME=folder, XDG_RUNTIME_DIR=folder),
         patch.object(
             subprocess,
             "check_output",
@@ -40,35 +296,51 @@ for identity in ("com.microsoft.VSCode", "chromium", "org.gnome.Nautilus"):
         patch.object(subprocess, "run") as focus,
         patch("time.sleep"),
     ):
+        if identity == "chromium":
+            ready_profile(Path(folder))
         main("--new", identity, "example-app")
         start.assert_called_once()
+        if identity == "chromium":
+            assert "--force-dark-mode" not in start.call_args.args[0]
+            assert any(
+                arg == "--user-data-dir=" + str(Path(folder) / ".config/chromium")
+                for arg in start.call_args.args[0]
+            )
         focus.assert_not_called()
     with (
         tempfile.TemporaryDirectory() as folder,
-        patch.dict(os.environ, XDG_RUNTIME_DIR=folder),
+        patch.dict(os.environ, HOME=folder, XDG_RUNTIME_DIR=folder),
         patch.object(
             subprocess, "check_output", return_value=json.dumps(existing).encode()
         ),
         patch.object(subprocess, "Popen") as start,
         patch.object(subprocess, "run") as focus,
     ):
+        if identity == "chromium":
+            ready_profile(Path(folder))
         main("--focus", identity, "example-app")
         start.assert_not_called()
         assert focus.call_args.args[0] == ["swaymsg", "[con_id=17] focus"]
 
-# Launching an unflagged settings app focuses its existing window.
+# Normal launches open a distinct window; --focus is the explicit reuse path.
 with (
     tempfile.TemporaryDirectory() as folder,
     patch.dict(os.environ, XDG_RUNTIME_DIR=folder),
     patch.object(
-        subprocess, "check_output", return_value=json.dumps(existing).encode()
+        subprocess,
+        "check_output",
+        side_effect=[
+            json.dumps(tree).encode()
+            for tree in (existing, existing, opened)
+        ],
     ),
-    patch.object(subprocess, "Popen") as start,
+    patch.object(subprocess, "Popen", return_value=Mock(poll=lambda: 0)) as start,
     patch.object(subprocess, "run") as focus,
+    patch("time.sleep"),
 ):
     main(identity, "example-app")
-    start.assert_not_called()
-    assert focus.call_args.args[0] == ["swaymsg", "[con_id=17] focus"]
+    start.assert_called_once()
+    focus.assert_not_called()
 
 # A slow launch must never fall back to a different workspace's existing window.
 with (
@@ -113,7 +385,7 @@ def workspace_tree(created=False, switched=False):
 for switched in (False, True):
     with (
         tempfile.TemporaryDirectory() as folder,
-        patch.dict(os.environ, XDG_RUNTIME_DIR=folder),
+        patch.dict(os.environ, HOME=folder, XDG_RUNTIME_DIR=folder),
         patch.object(
             subprocess,
             "check_output",
@@ -126,11 +398,61 @@ for switched in (False, True):
         patch.object(subprocess, "run") as action,
         patch("time.sleep"),
     ):
+        ready_profile(Path(folder))
         main("--new", "chromium", "chromium")
         command = action.call_args.args[0][1]
         assert command.startswith('[con_id=28] move container to workspace "5"')
         assert ("; [con_id=28] focus" in command) == (not switched)
         assert "con_id=17" not in command
+
+# Do not release the shared profile guard just because Sway reports the new
+# Chromium window; wait until Chromium has created its singleton lock.
+with (
+    tempfile.TemporaryDirectory() as folder,
+    patch.dict(os.environ, HOME=folder, XDG_RUNTIME_DIR=folder),
+    patch.object(
+        subprocess,
+        "check_output",
+        side_effect=[
+            json.dumps(workspace_tree()).encode(),
+            json.dumps(workspace_tree(True)).encode(),
+            json.dumps(workspace_tree(True)).encode(),
+        ],
+    ),
+    patch.object(subprocess, "Popen", return_value=Mock(poll=lambda: 0)),
+    patch.object(subprocess, "run"),
+    patch.dict(launcher["main"].__globals__, chromium_profile_running=lambda profile: False),
+):
+    profile = Path(folder) / ".config/chromium"
+    profile.mkdir(parents=True)
+    sleeps = [0]
+
+    def finish_profile_startup(_):
+        sleeps[0] += 1
+        if sleeps[0] == 2:
+            ready_profile(Path(folder))
+
+    with patch("time.sleep", side_effect=finish_profile_startup):
+        main("--new", "chromium", "chromium")
+    assert sleeps[0] == 2
+
+# If a Chromium process owns the profile but its lock is not visible yet,
+# refuse to create another writer for the same databases.
+with (
+    tempfile.TemporaryDirectory() as folder,
+    patch.dict(os.environ, HOME=folder, XDG_RUNTIME_DIR=folder),
+    patch.object(subprocess, "check_output", return_value=b'{"nodes":[]}'),
+    patch.dict(launcher["main"].__globals__, chromium_profile_running=lambda profile: True),
+    patch.object(subprocess, "Popen") as start,
+    patch("time.sleep"),
+):
+    try:
+        main("--new", "chromium", "chromium")
+    except RuntimeError as error:
+        assert "still opening the shared profile" in str(error)
+    else:
+        raise AssertionError("Concurrent Chromium profile startup was not blocked")
+    start.assert_not_called()
 
 for command in ("code", "firefox", "chromium", "/usr/share/code/code"):
     assert "--new-window" in launcher["new_command"]([command])
@@ -139,6 +461,11 @@ webapp_command = launcher["new_command"](
 )
 assert "--new-window" not in webapp_command
 assert "--app=https://example.com" in webapp_command
+legacy_pwa = launcher["new_command"](
+    ["/usr/bin/chromium", "--user-data-dir=/home/test/.local/share/workstation/web/x", "--app-id=agimnkijcaahngcdmfeangaknmldooml"]
+)
+assert "--new-window" not in legacy_pwa
+assert "--app-id=agimnkijcaahngcdmfeangaknmldooml" in legacy_pwa
 
 # Different web apps share a Chromium profile and must serialize startup.
 worker = (
@@ -180,5 +507,5 @@ for app in apps:
     else:
         assert command == ["gtk-launch", app.get_id()]
 print(
-    f"Repeated launches, workspace placement and launch commands for {len(apps)} apps passed"
+    f"Repeated launches and {browser_app_count} browser webapp launch paths passed; desktop launch commands for {len(apps)} apps passed"
 )

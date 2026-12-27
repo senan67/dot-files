@@ -5,7 +5,7 @@ if [[ ${1:-} == --offline ]]; then
 from pathlib import Path
 saver=Path('dot_local/bin/ws-saver').read_text()
 session=Path('dot_local/bin/ws-session').read_text()
-assert 'timeout 150 ' in session and 'timeout 300 ' in session
+assert 'timeout 150 ' in session and 'timeout 300 ' not in session
 assert 'before-sleep' in session and 'gtklock|swaylock' in session
 assert 'Gtk.Label' not in saver and 'gtklock/style.css' not in saver
 import cairo,sys,json
@@ -79,21 +79,34 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not draw(1)
 print('Wallpaper crop, contrast inversion, cached animation and fallback passed')
 print('Scatter, rain, beams and waves animate and settle into the original artwork')
-from saver_scene import paint as single,artwork
-from unittest.mock import patch
-def single_frame(palette,t):
+import saver_scene
+from datetime import datetime as RealDatetime
+from saver_scene import paint as single
+from PIL import Image
+import tempfile
+class FixedDatetime(RealDatetime):
+    @classmethod
+    def now(cls,tz=None):
+        return cls(2026,1,1,12,34,55,tzinfo=tz)
+saver_scene.datetime=FixedDatetime
+def single_frame(palette,t,path=None):
     canvas=cairo.ImageSurface(cairo.FORMAT_RGB24,960,540)
-    with patch('PIL.Image.open',side_effect=AssertionError('Screensaver must not read wallpapers')):
-        single(cairo.Context(canvas),960,540,palette,'monospace',t)
+    single(cairo.Context(canvas),960,540,palette,'monospace',t,path)
     return bytes(canvas.get_data())
 palettes=list(themes.values())
-assert single_frame(palettes[0],1)!=single_frame(palettes[0],3)
-assert single_frame(palettes[0],5)==single_frame(palettes[0],7)
-assert single_frame(palettes[0],5)!=single_frame(palettes[1],5)
 for palette in palettes:
     assert len(set(single_frame(palette,5)))>8
-assert 'wallpaper(' not in saver and 'from saver_scene import paint, clock' in saver
-print('Single Linux Tux design, theme colors and wallpaper independence passed')
+assert 'from saver_scene import paint' in saver
+assert 'FADE_OUT_SECONDS = 0.18' in saver and 'GLib.timeout_add(16, fade_out)' in saver
+with tempfile.TemporaryDirectory() as tmp:
+    source=Path(tmp)/'wallpaper.png'
+    Image.new('RGB',(480,270),(30,180,110)).save(source)
+    wallpaper_frame=single_frame(palettes[0],5,source)
+    fallback_frame=single_frame(palettes[0],5)
+    assert wallpaper_frame!=fallback_frame
+    assert single_frame(palettes[0],7,source)==wallpaper_frame
+    assert single_frame(palettes[1],5,source)!=wallpaper_frame
+print('Wallpaper screensaver, clear live clock and theme colors passed')
 print('Idle and lock configuration checked')
 CHECK
   exit 0

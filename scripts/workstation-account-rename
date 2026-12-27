@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+old_user=mevan
+new_user=mvnmnlk
+helper_user=renamehelper
+new_home=/home/$new_user
+installed_script=/usr/local/sbin/workstation-account-rename
+action=${1:-}
+
+case $action in
+  prepare)
+    if [[ $EUID -eq 0 ]]; then
+      echo 'Run prepare as mevan; it will request sudo only for the temporary admin setup.' >&2
+      exit 1
+    fi
+    if [[ $(id -un) != "$old_user" ]]; then
+      echo "Expected to run as $old_user; current account is $(id -un)." >&2
+      exit 1
+    fi
+    if getent passwd "$new_user" >/dev/null || [[ -e $new_home ]]; then
+      echo "The target account or home already exists: $new_user / $new_home" >&2
+      exit 1
+    fi
+    if getent passwd "$helper_user" >/dev/null; then
+      echo "Temporary account $helper_user already exists; inspect it before continuing." >&2
+      exit 1
+    fi
+    sudo install -D -m755 "$0" "$installed_script"
+    sudo adduser --disabled-password --gecos 'Temporary admin for account rename' "$helper_user"
+    sudo usermod -aG sudo "$helper_user"
+    if ! sudo passwd "$helper_user"; then
+      sudo deluser --remove-home "$helper_user" || true
+      sudo rm -f "$installed_script"
+      exit 1
+    fi
+    echo
+    echo 'Temporary admin is ready.'
+    echo 'Log out of mevan completely. At the login screen, sign into the temporary renamehelper account.'
+    echo 'Open a terminal there and run: sudo /usr/local/sbin/workstation-account-rename apply'
+    ;;
+  apply)
+    if [[ $EUID -ne 0 ]]; then
+      echo "Run as root: sudo $installed_script apply" >&2
+      exit 1
+    fi
+    if ! id "$old_user" >/dev/null 2>&1 || getent passwd "$new_user" >/dev/null; then
+      echo "Expected $old_user to exist and $new_user to be unused." >&2
+      exit 1
+    fi
+    if [[ $(getent passwd "$old_user" | cut -d: -f6) != "/home/$old_user" ]]; then
+      echo "Unexpected home path for $old_user; refusing to move it." >&2
+      exit 1
+    fi
+    if [[ -e $new_home ]]; then
+      echo "Target home already exists: $new_home" >&2
+      exit 1
+    fi
+    if getent group "$new_user" >/dev/null; then
+      echo "Target private group already exists: $new_user" >&2
+      exit 1
+    fi
+    if loginctl list-sessions --no-legend --no-pager | awk -v u="$old_user" '$3 == u { found=1 } END { exit !found }'; then
+      echo "$old_user still has a login session. Log it out fully, then retry." >&2
+      exit 1
+    fi
+    old_uid=$(id -u "$old_user")
+    if pgrep -u "$old_uid" >/dev/null 2>&1; then
+      loginctl terminate-user "$old_user"
+      sleep 2
+      if pgrep -u "$old_uid" >/dev/null 2>&1; then
+        echo "Processes for $old_user remain; refusing to move the home directory." >&2
+        exit 1
+      fi
+    fi
+    usermod --login "$new_user" --home "$new_home" --move-home "$old_user"
+    groupmod --new-name "$new_user" "$old_user"
+    usermod --comment "$new_user" "$new_user"
+    python3 - "$new_home" <<'PY'
+from pathlib import Path
+import sys
+
+home = Path(sys.argv[1])
+old = b'/home/mevan'
+new = b'/home/mvnmnlk'
+paths = []
+for directory in (
+    home / '.local/share/applications',
+    home / '.config/autostart',
+    home / '.config/autostart-disabled',
+):
+    if directory.is_dir():
+        paths.extend(directory.glob('*.desktop'))
+paths.extend((
+    home / '.config/gtk-3.0/bookmarks',
+    home / '.config/workstation/source',
+    home / '.config/PdfCraft/config.toml',
+    home / '.config/PdfCraft/config.toml.bak',
+    home / '.local/share/recently-used.xbel',
+))
+workspace_storage = home / '.config/Code/User/workspaceStorage'
+if workspace_storage.is_dir():
+    paths.extend(workspace_storage.glob('*/workspace.json'))
+
+changed = 0
+for path in paths:
+    if path.is_symlink() or not path.is_file():
+        continue
+    try:
+        contents = path.read_bytes()
+    except OSError:
+        continue
+    updated = contents.replace(old, new)
+    if updated != contents:
+        path.write_bytes(updated)
+        changed += 1
+print(f'Updated old home paths in {changed} text settings and launcher files.')
+PY
+    echo "Renamed the account and home to $new_user. UID and group memberships are preserved."
+    echo 'Log out of renamehelper, sign into mvnmnlk, and run: sudo workstation-account-rename cleanup'
+    ;;
+  cleanup)
+    if [[ $EUID -ne 0 ]]; then
+      echo "Run as root: sudo $installed_script cleanup" >&2
+      exit 1
+    fi
+    if ! id "$new_user" >/dev/null 2>&1; then
+      echo "The renamed account $new_user is not present; refusing cleanup." >&2
+      exit 1
+    fi
+    if loginctl list-sessions --no-legend --no-pager | awk -v u="$helper_user" '$3 == u { found=1 } END { exit !found }'; then
+      echo "Log out of $helper_user before removing the temporary account." >&2
+      exit 1
+    fi
+    if id "$helper_user" >/dev/null 2>&1; then
+      userdel --remove "$helper_user"
+    fi
+    rm -f "$installed_script"
+    echo 'Temporary admin removed. Account rename is complete.'
+    ;;
+  *)
+    echo "Usage: $0 {prepare|apply|cleanup}" >&2
+    exit 2
+    ;;
+esac

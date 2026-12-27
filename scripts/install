@@ -1,7 +1,6 @@
 #!/usr/bin/python3
 """Deploy a finite file list and keep private, reversible snapshots."""
 
-import base64
 import hashlib
 import json
 import os
@@ -75,10 +74,17 @@ if not offline and shutil.which("chezmoi"):
         ],
         check=True,
     )
-for folder, dest in [("dot_config", ".config"), ("dot_local/bin", ".local/bin")]:
+generated_palette_styles = {
+    Path(".config/waybar/style.css"),
+    Path(".config/gtk-3.0/gtk.css"),
+    Path(".config/gtk-4.0/gtk.css"),
+}
+for folder, dest in [("dot_config", ".config"), ("dot_local/bin", ".local/bin"), ("dot_local/share", ".local/share")]:
     for path in Path(folder).rglob("*"):
         if path.is_file() and "__pycache__" not in path.parts and not path.is_symlink():
             relative = Path(dest) / path.relative_to(folder)
+            if relative in generated_palette_styles:
+                continue
             source = (
                 Path(stage.name) / relative
                 if not offline and shutil.which("chezmoi")
@@ -88,27 +94,24 @@ for folder, dest in [("dot_config", ".config"), ("dot_local/bin", ".local/bin")]
                 source.read_bytes(),
                 0o700 if os.access(path, os.X_OK) else 0o600,
             )
-theme_manifest = json.loads(
-    Path("dot_config/workstation/chatgpt-theme/manifest.json").read_text()
-)
-public_key = base64.b64decode(theme_manifest["key"])
-extension_hash = hashlib.sha256(public_key).digest()[:16]
-extension_id = "".join(
-    chr(ord("a") + nibble)
-    for byte in extension_hash
-    for nibble in (byte >> 4, byte & 0x0F)
-)
-native_manifest = {
-    "name": "org.workstation.theme",
-    "description": "Instant workstation palette updates for open web apps",
-    "path": str(home / ".local/bin/ws-theme-native-host"),
-    "type": "stdio",
-    "allowed_origins": [f"chrome-extension://{extension_id}/"],
-}
-files[Path(".config/chromium/NativeMessagingHosts/org.workstation.theme.json")] = (
-    (json.dumps(native_manifest, indent=2) + "\n").encode(),
-    0o600,
-)
+obsolete_browser_theme_files = [
+    Path(".config/chromium/NativeMessagingHosts/org.workstation.theme.json"),
+    Path(".local/bin/ws-theme-native-host"),
+]
+obsolete_browser_theme_dirs = [
+    Path(".config/workstation/chatgpt-theme"),
+    Path(".config/workstation/chromium-theme"),
+]
+for directory in obsolete_browser_theme_dirs:
+    target = home / directory
+    if target.is_symlink():
+        sys.exit(f"Refusing symlink {target}")
+    if target.is_dir():
+        for entry in target.rglob("*"):
+            if entry.is_symlink():
+                sys.exit(f"Refusing symlink in obsolete browser theme: {entry}")
+            if entry.is_file():
+                obsolete_browser_theme_files.append(entry.relative_to(home))
 for rel, extra in [
     (
         ".zshrc",
@@ -167,6 +170,12 @@ files[Path(".config/workstation/apps.json")] = (
 )
 for key, (name, url) in apps.items():
     icon = "ws-web-" + key
+    custom_icon = Path("dot_config/workstation/icons") / (key + ".svg")
+    if custom_icon.is_file():
+        files[Path(".local/share/icons/hicolor/scalable/apps") / (icon + ".svg")] = (
+            custom_icon.read_bytes(),
+            0o600,
+        )
     # Keep a fallback for desktops using another icon theme.
     fallback = home / ".local/share/icons/webapps" / (key + ".png")
     if fallback.exists():
@@ -176,12 +185,18 @@ for key, (name, url) in apps.items():
         )
     else:
         base = {
+            "discord": "discord",
+            "zoom": "Zoom",
+            "google-meet": "google-meet",
+            "teams": "teams",
             "maps": "google-maps",
             "photos": "google-photos",
             "calendar": "google-agenda",
             "outlook": "ms-outlook",
             "x": "twitter-x",
+            "chrome-web-store": "chrome-store",
             "twitch": "com.vinszent.GnomeTwitch",
+            "yandex": "yandex-browser",
         }.get(key, key)
         source = Path("/usr/share/icons/Papirus/64x64/apps") / (base + ".svg")
         if source.exists():
@@ -214,8 +229,8 @@ Categories=Network;
             ).replace("StartupWMClass=webapp-" + key, "StartupWMClass=" + appid)
             files[alias] = (hidden.encode(), 0o600)
 
-# Route the regular Chromium launcher through ws-launch so it receives the
-# active browser theme and uses the same profile as Workstation web apps.
+# Route Chromium through ws-launch so it shares the webapp profile and follows
+# the desktop's native dark/light preference.
 chromium_desktop = Path("/usr/share/applications/chromium.desktop")
 if chromium_desktop.is_file():
     chromium_entry = chromium_desktop.read_text()
@@ -228,6 +243,33 @@ if chromium_desktop.is_file():
     tmp.write_text(chromium_entry)
     sp.run(["desktop-file-validate", tmp], check=True)
     files[rel] = (chromium_entry.encode(), 0o600)
+
+# Chromium's older installed-PWA shortcuts use their own user-data-dir and
+# bypass the shared-profile launcher. Keep their profile and app identity, but
+# route every desktop/action Exec through the lock-aware launcher.
+for pwa_desktop in (home / ".local/share/applications").glob("chrome-*.desktop"):
+    if pwa_desktop.is_symlink():
+        continue
+    try:
+        pwa_entry = pwa_desktop.read_text()
+    except OSError:
+        continue
+    app_id = re.search(r"--app-id=([a-z0-9]+)", pwa_entry)
+    if not app_id or "/.local/bin/ws-launch" in pwa_entry:
+        continue
+    identity = "crx_" + app_id.group(1)
+    wrapped = re.sub(
+        r"(?m)^Exec=/usr/bin/chromium(?= )",
+        f"Exec={home}/.local/bin/ws-launch --new {identity} /usr/bin/chromium",
+        pwa_entry,
+    )
+    if wrapped == pwa_entry:
+        continue
+    rel = pwa_desktop.relative_to(home)
+    tmp = b / ("pwa-" + pwa_desktop.name)
+    tmp.write_text(wrapped)
+    sp.run(["desktop-file-validate", tmp], check=True)
+    files[rel] = (wrapped.encode(), 0o600)
 
 for name, icon in {
     "Superfile": "system-file-manager",
@@ -275,14 +317,54 @@ for rel, (data, mode) in files.items():
         old.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, old)
     manifest[str(rel)] = hashlib.sha256(data).hexdigest()
+for rel in obsolete_browser_theme_files:
+    path = home / rel
+    if path.is_symlink():
+        sys.exit(f"Refusing symlink {path}")
+    if path.is_file():
+        old = b / "files" / rel
+        old.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, old)
+        manifest[str(rel)] = digest(path)
 (b / "manifest.json").write_text(json.dumps(manifest))
 try:
     for rel, (data, mode) in files.items():
         put(home / rel, data, mode)
+    for rel in obsolete_browser_theme_files:
+        (home / rel).unlink(missing_ok=True)
+    for directory in obsolete_browser_theme_dirs:
+        target = home / directory
+        if target.is_dir():
+            for entry in sorted(target.rglob("*"), reverse=True):
+                if entry.is_dir() and not entry.is_symlink():
+                    entry.rmdir()
+            target.rmdir()
 except BaseException:
     restore(b)
     raise
-fonts.browser_profiles(fonts.current_size(), seed=True)
+# Refresh session-bus activation files when installing notification overrides.
+# The new per-user canonical service entry routes notifications to SwayNC
+# instead of Mako, whose vendor entry also claims org.freedesktop.Notifications.
+if shutil.which("dbus-send"):
+    sp.run(
+        [
+            "dbus-send", "--session", "--type=method_call",
+            "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus",
+            "org.freedesktop.DBus.ReloadConfig",
+        ],
+        check=False,
+        stdout=sp.DEVNULL,
+        stderr=sp.DEVNULL,
+    )
+# Waybar does not watch its JSON configuration. Reload a running bar after
+# updating it so newly installed modules appear in the current session.
+if Path(".config/waybar/config.jsonc") in files:
+    sp.run(
+        ["pkill", "-USR2", "-u", str(os.getuid()), "-x", "waybar"],
+        check=False,
+        stdout=sp.DEVNULL,
+        stderr=sp.DEVNULL,
+    )
 unit_reload = sp.run(
     ["systemctl", "--user", "daemon-reload"],
     check=False,
@@ -290,6 +372,32 @@ unit_reload = sp.run(
     text=True,
 )
 if unit_reload.returncode == 0:
+    sp.run(["systemctl", "--user", "mask", "--now", "mako.service"], check=False, capture_output=True, text=True)
+    sp.run(["pkill", "-u", str(os.getuid()), "-x", "mako"], check=False, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+    theme_enable = sp.run(
+        ["systemctl", "--user", "enable", "ws-theme-apply.service"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if theme_enable.returncode:
+        print("Could not enable automatic theme application for graphical logins.", file=sys.stderr)
+    theme_start = sp.run(
+        ["systemctl", "--user", "start", "ws-theme-apply.service"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if theme_start.returncode:
+        print("Could not reapply the active theme in this session; it will apply at the next session start.", file=sys.stderr)
+    swaync_start = sp.run(
+        ["systemctl", "--user", "start", "swaync.service"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if swaync_start.returncode:
+        print("Could not start SwayNotificationCenter; another notification daemon may own org.freedesktop.Notifications.", file=sys.stderr)
     unit_start = sp.run(
         ["systemctl", "--user", "start", "ws-app-theme-refresh.path"],
         check=False,
@@ -299,4 +407,9 @@ if unit_reload.returncode == 0:
     if unit_start.returncode:
         print("Could not start the app-install theme watcher; it will retry at session start.", file=sys.stderr)
 else:
-    print("Could not reload user systemd units; the app-install theme watcher will retry at session start.", file=sys.stderr)
+    print(
+        "Could not reload user systemd units. The selected theme was not reapplied during install; "
+        "run `systemctl --user daemon-reload && systemctl --user enable --now ws-theme-apply.service` "
+        "from the logged-in desktop session.",
+        file=sys.stderr,
+    )

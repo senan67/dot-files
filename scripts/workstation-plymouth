@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+theme_source="$root/dot_config/workstation/plymouth"
+theme_dir=/usr/share/plymouth/themes/workstation
+theme_file="$theme_dir/workstation.plymouth"
+link=/usr/share/plymouth/themes/default.plymouth
+bgrt=/usr/share/plymouth/themes/bgrt/bgrt.plymouth
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+
+make_assets() {
+  python3 - "$root" "$stage" <<'PY'
+import json
+import sys
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageOps
+
+root, stage = map(Path, sys.argv[1:])
+home = Path.home()
+config = home / ".config/workstation"
+sys.path.insert(0, str(root / "dot_config/workstation"))
+from background import image_for
+from theme_catalog import catalog
+
+palettes = catalog(config if (config / "palettes.json").is_file() else root / "dot_config/workstation")
+state = home / ".local/state/workstation/current-theme"
+name = state.read_text().strip() if state.is_file() else "Everforest"
+if name not in palettes:
+    name = "Everforest"
+colors = json.loads((config / "active.json").read_text()) if (config / "active.json").is_file() else dict(zip(("bg", "surface", "accent", "secondary", "fg"), palettes[name]))
+cached = image_for(home, name, colors["bg"], colors["surface"], colors["accent"], colors["secondary"])
+source = home / ".cache/workstation/walls" / cached if cached else None
+if source and source.is_file():
+    with Image.open(source) as image:
+        background = ImageOps.fit(ImageOps.exif_transpose(image).convert("RGB"), (1920, 1080), method=Image.Resampling.LANCZOS)
+else:
+    background = Image.new("RGB", (1920, 1080), colors["bg"])
+background.save(stage / "background.png", optimize=True)
+
+def color(value):
+    return tuple(bytes.fromhex(value.lstrip("#")))
+
+shade = Image.new("RGBA", (1, 1), (*color(colors["bg"]), 178))
+shade.save(stage / "shade.png", optimize=True)
+bar = Image.new("RGBA", (400, 6), (*color(colors["accent"]), 255))
+bar.save(stage / "progress.png", optimize=True)
+PY
+}
+
+case ${1:-install} in
+  check)
+    for file in workstation.plymouth workstation.script; do
+      test -s "$theme_source/$file" || { echo "Missing Plymouth asset: $file" >&2; exit 1; }
+    done
+    make_assets
+    for file in background.png shade.png progress.png; do
+      test -s "$stage/$file" || { echo "Could not generate Plymouth asset: $file" >&2; exit 1; }
+    done
+    command -v update-initramfs >/dev/null
+    command -v update-alternatives >/dev/null
+    echo "Workstation lock-screen-style Plymouth theme is ready to install."
+    ;;
+  install)
+    "$0" check
+    make_assets
+    sudo install -d -m 0755 "$theme_dir"
+    sudo install -m 0644 "$theme_source"/{workstation.plymouth,workstation.script} "$theme_dir/"
+    sudo install -m 0644 "$stage"/{background.png,shade.png,progress.png} "$theme_dir/"
+    sudo rm -f "$theme_dir/penguin.png" "$theme_dir/track.png"
+    sudo update-alternatives --install "$link" default.plymouth "$theme_file" 200
+    sudo update-alternatives --set default.plymouth "$theme_file"
+    sudo update-initramfs -u
+    echo "Workstation boot splash now uses the selected lock-screen wallpaper and theme."
+    ;;
+  remove)
+    if update-alternatives --list default.plymouth 2>/dev/null | grep -Fxq "$theme_file"; then
+      if [[ $(readlink -f "$link" 2>/dev/null || true) == "$theme_file" ]]; then
+        if update-alternatives --list default.plymouth | grep -Fxq "$bgrt"; then
+          sudo update-alternatives --set default.plymouth "$bgrt"
+        fi
+      fi
+      sudo update-alternatives --remove default.plymouth "$theme_file"
+    fi
+    sudo rm -rf "$theme_dir"
+    sudo update-initramfs -u
+    echo "Removed Workstation Minimal; restored the Ubuntu BGRT splash when available."
+    ;;
+  *)
+    echo "Usage: $0 {check|install|remove}" >&2
+    exit 2
+    ;;
+esac

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Workstation Plasma Setup
+Comment=Restore the Workstation top bar and dock on first Plasma login
+Exec=/bin/sh -c "exec ~/.local/bin/ws-plasma-setup"
+OnlyShowIn=KDE;

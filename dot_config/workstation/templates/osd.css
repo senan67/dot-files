@@ -1,7 +1,7 @@
 @import url("file:///etc/xdg/swayosd/style.css");
 window#osd {
-  background: alpha($surface, 0.88);
-  border: 2px solid $accent;
+  background: $surface;
+  border: 1px solid $accent;
   border-radius: 0;
 }
 window#osd label,

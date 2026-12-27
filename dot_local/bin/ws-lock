@@ -1,22 +1,50 @@
 #!/usr/bin/python3
-"""Return to the idle inhibitor only after the locker confirms acquisition."""
+"""Lock first, then keep an active idle screensaver visible until input."""
 
 import os, subprocess as sp, tempfile, time, shlex
 from pathlib import Path
 
-# Stop the animation for manual lock, idle lock and suspend.
+SAVER = Path.home() / ".local/bin/ws-saver"
+SAVER_PATTERN = r"^/usr/bin/python3 " + str(SAVER) + r"( --(preview|wallpaper) .*)?$"
+
+# Remember an idle saver so it can be placed over the acquired lock screen.
+# Manual lock does not start a saver when one was not already active.
+saver_was_running = (
+    sp.run(
+        ["pgrep", "-u", str(os.getuid()), "-f", SAVER_PATTERN],
+        capture_output=True,
+        check=False,
+    ).returncode
+    == 0
+)
+
+# Let the locker acquire the session before starting another exclusive layer.
 sp.run(
     [
         "pkill",
         "-u",
         str(os.getuid()),
         "-f",
-        r"^/usr/bin/python3 "
-        + str(Path.home() / ".local/bin/ws-saver")
-        + "( --(preview|wallpaper) .*)?$",
+        SAVER_PATTERN,
     ],
     check=False,
 )
+
+
+def resume_saver():
+    if saver_was_running:
+        try:
+            sp.Popen(
+                [str(SAVER)],
+                start_new_session=True,
+                stdin=sp.DEVNULL,
+                stdout=sp.DEVNULL,
+                stderr=sp.DEVNULL,
+            )
+        except OSError:
+            pass
+
+
 config = Path.home() / ".config"
 with tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"]) as folder:
     ready = Path(folder) / "locked"
@@ -27,7 +55,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"]) as folder:
                 "-s",
                 str(config / "gtklock/style.css"),
                 "-t",
-                "%H:%M",
+                "%H:%M:%S",
                 "-D",
                 "%A, %d %B",
                 "-L",
@@ -40,10 +68,23 @@ with tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"]) as folder:
         )
         for _ in range(120):
             if ready.exists() and proc.poll() is None:
+                resume_saver()
                 raise SystemExit(0)
             if proc.poll() is not None:
                 break
             time.sleep(0.025)
     except OSError:
         pass
-os.execlp("swaylock", "swaylock", "-f", "-C", str(config / "swaylock/config"))
+
+try:
+    result = sp.run(
+        ["swaylock", "-f", "-C", str(config / "swaylock/config")],
+        stdin=sp.DEVNULL,
+        stdout=sp.DEVNULL,
+        stderr=sp.DEVNULL,
+        check=False,
+    )
+except OSError:
+    raise SystemExit("Neither gtklock nor swaylock could start")
+if result.returncode == 0:
+    resume_saver()

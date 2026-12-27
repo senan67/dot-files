@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Workstation Minimal
+Description=Workstation wallpaper boot splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/workstation
+ScriptFile=/usr/share/plymouth/themes/workstation/workstation.script

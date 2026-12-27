@@ -5,11 +5,28 @@ export HOME=$(mktemp -d)
 echo "$HOME"
 export XDG_RUNTIME_DIR="$HOME" XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
 scripts/install --offline
-mkdir -p "$HOME"/{.pi/agent,.claude,.config/herdr,.config/opencode}
+python3 - "$HOME" <<'PY'
+import sys
+from pathlib import Path
+home = Path(sys.argv[1])
+for rel in (".config/waybar/style.css", ".config/gtk-3.0/gtk.css", ".config/gtk-4.0/gtk.css"):
+    assert not (home / rel).exists(), f"installer copied a stale generated palette file: {rel}"
+notification_service = home / ".local/share/dbus-1/services/org.freedesktop.Notifications.service"
+assert "SystemdService=swaync.service" in notification_service.read_text()
+PY
+export WORKSTATION_SDDM_THEME_DIR="$HOME/sddm-theme"
+mkdir -m755 "$WORKSTATION_SDDM_THEME_DIR"
+mkdir -p "$HOME"/{.pi/agent,.claude,.config/herdr,.config/opencode,.config/btop,.config/lazygit,.config/lazydocker,.config/yazi}
+mkdir -p "$HOME/.config/superfile"
 mkdir -p "$HOME/.local/state/workstation"
 printf 'Workstation Matrix Font\n' >"$HOME/.local/state/workstation/font"
 printf '17\n' >"$HOME/.local/state/workstation/font-size"
 printf 'onboarding = false\n' >"$HOME/.config/herdr/config.toml"
+printf '# theme is chosen by Workstation\n' >"$HOME/.config/superfile/config.toml"
+printf '# btop defaults without a color_theme key\n' >"$HOME/.config/btop/btop.conf"
+printf "'00000000-0000-0000-0000-000000000001'\n" >"$HOME/default-profile-uuid"
+printf "['00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002']\n" >"$HOME/profile-uuids"
+printf "'Ubuntu'\n" >"$HOME/palette"
 printf '{"unrelated":123}\n' >"$HOME/.pi/agent/settings.json"
 trap 'rm -rf -- "$HOME"' EXIT
 mkdir -p "$HOME/mock" "$XDG_CONFIG_HOME/workstation/community"
@@ -21,7 +38,10 @@ cat >"$HOME/mock/gsettings" <<'MOCK'
 set -eu
 case $1 in
 get) if [[ -f $HOME/$3 ]]; then cat "$HOME/$3"; fi ;;
-set) echo "$*" >> "$HOME/events"; echo "'$4'" > "$HOME/$3" ;;
+set)
+  echo "$*" >> "$HOME/events"
+  case $4 in true|false) printf '%s\n' "$4" >"$HOME/$3" ;; *) echo "'$4'" >"$HOME/$3" ;; esac
+  ;;
 esac
 MOCK
 cat >"$HOME/mock/swaymsg" <<'MOCK'
@@ -30,6 +50,19 @@ if [[ $1 != -t ]]; then echo "$0 $*" >> "$HOME/events"; fi
 MOCK
 chmod +x "$HOME/mock/"{swaymsg,gsettings}
 ln -s swaymsg "$HOME/mock/pkill"
+cat >"$HOME/mock/kreadconfig6" <<'MOCK'
+#!/bin/sh
+echo Workstation
+MOCK
+for cmd in plasma-apply-colorscheme plasma-apply-wallpaperimage qdbus6 kwriteconfig6; do
+  cat >"$HOME/mock/$cmd" <<'MOCK'
+#!/bin/sh
+printf '%s' "${0##*/}" >>"$HOME/events"
+printf ' %s' "$@" >>"$HOME/events"
+printf '\n' >>"$HOME/events"
+MOCK
+done
+chmod +x "$HOME/mock/"{kreadconfig6,plasma-apply-colorscheme,plasma-apply-wallpaperimage,qdbus6,kwriteconfig6}
 cat >"$HOME/mock/desktop-file-validate" <<'MOCK'
 #!/bin/sh
 exit 0
@@ -46,48 +79,133 @@ from pathlib import Path
 home = Path(sys.argv[1])
 apps = json.loads((home / ".config/workstation/apps.json").read_text())
 assert apps["proton-mail"] == ["Proton Mail", "https://mail.proton.me/"]
-marker = (home / ".config/workstation/chatgpt-theme/site-marker.js").read_text()
-assert '"mail.proton.me"' in marker
 desktop = home / ".local/share/applications/webapp-proton-mail.desktop"
 assert desktop.is_file() and "--web proton-mail" in desktop.read_text()
-print("Verified new webapp registration regenerates theme marker and launcher")
+store_icon = home / ".local/share/icons/hicolor/scalable/apps/ws-web-chrome-web-store.svg"
+assert store_icon.is_file(), "Chrome Web Store fallback icon was not installed"
+print("Verified new webapp registration and launcher")
 PY
 ws-theme --list >"$HOME/themes"
 python3 - "$HOME" <<'PY'
-import base64
-import hashlib
-import json
 import sys
 from pathlib import Path
-
 home = Path(sys.argv[1])
-manifest = json.loads(Path("dot_config/workstation/chatgpt-theme/manifest.json").read_text())
-assert manifest["version"]
-global_css = next(script for script in manifest["content_scripts"] if "http://*/*" in script["matches"])
-assert {"browser.css", "webapps.css"} <= set(global_css["css"])
-assert "site-marker.js" in global_css["js"]
-gmail = next(script for script in manifest["content_scripts"] if "gmail-theme.js" in script.get("js", []))
-assert gmail["all_frames"] and gmail["run_at"] == "document_start"
-host = json.loads((home/".config/chromium/NativeMessagingHosts/org.workstation.theme.json").read_text())
-key = base64.b64decode(manifest["key"])
-extension_id = "".join(chr(ord("a") + n) for byte in hashlib.sha256(key).digest()[:16] for n in (byte >> 4, byte & 15))
-assert host["allowed_origins"] == [f"chrome-extension://{extension_id}/"]
-assert Path(host["path"]).name == "ws-theme-native-host"
+assert not (home / ".config/chromium/NativeMessagingHosts/org.workstation.theme.json").exists()
+assert not (home / ".local/bin/ws-theme-native-host").exists()
+browser_entry = home / ".local/share/applications/chromium.desktop"
+if browser_entry.is_file():
+    assert f"Exec={home}/.local/bin/ws-launch --new chromium /usr/bin/chromium" in browser_entry.read_text()
 watch = Path("dot_config/systemd/user/ws-app-theme-refresh.path").read_text()
 service = Path("dot_config/systemd/user/ws-app-theme-refresh.service").read_text()
+theme_service = home / ".config/systemd/user/ws-theme-apply.service"
+assert theme_service.is_file()
+assert "ws-theme-session" in theme_service.read_text()
+assert "ws-theme-apply.service" in Path("scripts/install").read_text()
+session_start = Path("dot_local/bin/ws-session").read_text()
+assert "systemctl --user start ws-theme-apply.service" in session_start
+assert "--no-block" not in session_start
+assert "WantedBy=graphical-session.target" in Path("dot_config/systemd/user/ws-theme-apply.service").read_text()
+assert '"enable", "ws-theme-apply.service"' in Path("scripts/install").read_text()
+plasma_start = home / ".config/autostart/workstation-theme.desktop"
+assert plasma_start.is_file() and "OnlyShowIn=KDE;" in plasma_start.read_text()
+assert "~/.local/bin/ws-theme-session" in plasma_start.read_text()
+defaults_start = home / ".config/autostart/workstation-default-apps.desktop"
+assert defaults_start.is_file() and "OnlyShowIn=KDE;" in defaults_start.read_text()
+assert "~/.local/bin/ws-default-apps" in defaults_start.read_text()
+login = Path("scripts/workstation-login").read_text()
+assert "ThemeDir=/var/lib/workstation-theme" in login
+assert "Current=workstation" in login
+assert "InputMethod=\\nGreeterEnvironment=" in login
+assert "@session@" in Path("dot_config/workstation/sddm/Main.qml").read_text()
+assert "Theme-Id=workstation" in Path("dot_config/workstation/sddm/metadata.desktop").read_text()
+assert "SessionDir=/usr/local/share/wayland-sessions" in login
+assert "SessionDir=/usr/local/share/xsessions" in login
+assert "! -name sway.desktop -delete" in login
+assert "install -m644 /usr/share/wayland-sessions/sway.desktop" in login
+assert "-name '*.desktop' -delete" in login
+assert "--no-auto-remove remove --yes gdm3 gnome-shell gnome-session ubuntu-session ubuntu-desktop-minimal" in login
+assert 'desktop == *GNOME*' in login
+assert "scripts/workstation-login install" in Path("install.sh").read_text()
+assert "write_shared as write_sddm" in Path("dot_local/bin/ws-theme").read_text()
 for directory in ("/usr/share/applications", "/var/lib/snapd/desktop/applications", "%h/.local/share/applications"):
     assert f"PathChanged={directory}" in watch
 assert "ws-app-theme-refresh.service" in watch and "ws-app-theme-refresh" in service
-print("Verified all-page extension, Gmail frames, bridge ID and app install watcher")
+print("Verified no Chromium theme host and retained app-install watcher")
 PY
 while IFS= read -r n; do
-  WS_THEME_SKIP_APP_ICON_RENDERING=1 WS_THEME_SKIP_ICON_CACHE=1 ws-theme "$n" </dev/null
+  XDG_CURRENT_DESKTOP=KDE WS_THEME_SKIP_APP_ICON_RENDERING=1 WS_THEME_SKIP_ICON_CACHE=1 ws-theme "$n" </dev/null
+  scheme=$(python3 - "$n" <<'PY'
+import json
+import sys
+from pathlib import Path
+palette = json.loads(Path("dot_config/workstation/palettes.json").read_text())[sys.argv[1]]
+print("prefer-light" if palette.get("light") else "prefer-dark")
+PY
+  )
+  grep -Fq "set org.gnome.desktop.interface color-scheme $scheme" "$HOME/events"
+  reader_mode=false
+  [[ $scheme == prefer-dark ]] && reader_mode=true
+  grep -Fq "set org.gnome.Papers night-mode $reader_mode" "$HOME/events"
+  grep -Fq 'kwriteconfig6 --file kdeglobals --group General --key ColorScheme --delete' "$HOME/events"
+  grep -Fq 'plasma-apply-colorscheme Workstation' "$HOME/events"
+  grep -Fxq '[Greeter][Wallpaper][org.kde.image][General]' "$XDG_CONFIG_HOME/kscreenlockerrc"
+  grep -q '^Image=' "$XDG_CONFIG_HOME/kscreenlockerrc"
+  grep -Fq 'plasma-apply-wallpaperimage ' "$HOME/events"
   for version in 3 4; do
     grep -Fxq 'gtk-font-name = Workstation Matrix Font 17' "$XDG_CONFIG_HOME/gtk-$version.0/settings.ini"
   done
   grep -q 'font-size: 17pt' "$XDG_CONFIG_HOME/waybar/style.css"
-  grep -q 'font-size: 141.67% !important' "$XDG_CONFIG_HOME/workstation/chatgpt-theme/browser.css"
-  grep -Fq 'font-family: "Workstation Matrix Font", monospace !important' "$XDG_CONFIG_HOME/workstation/chatgpt-theme/browser.css"
+  grep -Fxq 'confirm-close-surface = false' "$XDG_CONFIG_HOME/ghostty/config"
+  ! grep -Fxq 'confirm-close = false' "$XDG_CONFIG_HOME/ghostty/config"
+  python3 - "$n" "$HOME" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+name, home = sys.argv[1:]
+home = Path(home)
+p = json.loads((home / ".config/workstation/active.json").read_text())
+sddm = home / "sddm-theme"
+qml = (sddm / "Main.qml").read_text()
+assert p["bg"] in qml and p["fg"] in qml and p["surface"] in qml and p["accent"] in qml
+assert "visible: true" in qml and (sddm / "wall.jpg").is_file(), f"{name}: SDDM palette or wallpaper did not refresh"
+palette = (home / ".local/share/org.gnome.Ptyxis/palettes/Workstation.palette").read_text()
+assert "Name=Workstation\n" in palette
+assert f"Foreground={p['fg']}" in palette
+assert f"Background={p['bg']}" in palette
+assert f"TitlebarBackground={p['surface']}" in palette
+assert f"Color0={p['bg']}" in palette
+assert f"Color15={p['fg']}" in palette
+PY
+  python3 - "$n" "$XDG_CONFIG_HOME" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+name, root = sys.argv[1:]
+root = Path(root)
+p = json.loads((root / "workstation/active.json").read_text())
+raw = json.loads(Path("dot_config/workstation/palettes.json").read_text())[name]
+selection = "#" + "".join(
+    f"{round(int(raw['bg'][i:i+2], 16) * .7 + int(raw['accent'][i:i+2], 16) * .3):02x}"
+    for i in (1, 3, 5)
+)
+assert 'color_theme = "workstation"' in (root / "btop/btop.conf").read_text()
+btop = (root / "btop/themes/workstation.theme").read_text()
+assert f'theme[main_bg]="{p["bg"]}"' in btop
+assert f'theme[main_fg]="{p["fg"]}"' in btop
+assert f'theme[title]="{p["accent"]}"' in btop
+for tool in ("lazygit", "lazydocker"):
+    config = (root / tool / "config.yml").read_text()
+    assert f"activeBorderColor: ['{p['accent']}', bold]" in config
+    assert f"inactiveBorderColor: ['{p['muted']}']" in config
+    assert f"selectedLineBgColor: ['{selection}']" in config
+ghostty = (root / "ghostty/themes/Workstation").read_text()
+assert f"background = {p['bg']}" in ghostty
+assert f"foreground = {p['fg']}" in ghostty
+yazi = (root / "yazi/theme.toml").read_text()
+assert f'hovered = {{ fg = "{p["fg"]}", bg = "{p["surface"]}", bold = true }}' in yazi
+PY
   python3 - "$n" "$XDG_CONFIG_HOME/waybar/style.css" <<'PY'
 import json
 import re
@@ -114,132 +232,57 @@ for surface in (colors["bg"], colors["surface"]):
     ratio = contrast(muted, surface)
     assert ratio >= 4.5, f"{name}: muted text contrast {ratio:.2f}:1 on {surface}"
 PY
-  python3 - "$n" "$XDG_CONFIG_HOME/workstation/chatgpt-theme/webapps.css" <<'PY'
+  python3 - "$n" "$XDG_CONFIG_HOME" <<'PY'
 import json
 import sys
 from pathlib import Path
-
-name, rendered = sys.argv[1:]
+name, config = sys.argv[1:]
+config = Path(config)
 colors = json.loads(Path("dot_config/workstation/palettes.json").read_text())[name]
-css = Path(rendered).read_text()
-for color in (colors["bg"], colors["surface"], colors["fg"], colors["accent"]):
-    assert color.lower() in css.lower(), f"{name}: webapp palette color {color} missing"
-assert "--workstation-muted:" in css, f"{name}: muted webapp token missing"
 def luminance(value):
     channels = [int(value[i:i + 2], 16) / 255 for i in (1, 3, 5)]
     linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in channels]
     return sum(v * weight for v, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
-
-def contrast(first, second):
-    high, low = sorted((luminance(first), luminance(second)), reverse=True)
+def contrast(a, b):
+    high, low = sorted((luminance(a), luminance(b)), reverse=True)
     return (high + 0.05) / (low + 0.05)
-
-accent_match = __import__("re").search(r"--workstation-accent-text: (#[0-9a-fA-F]{6})", css)
-assert accent_match, f"{name}: readable accent color missing"
-for surface in (colors["bg"], colors["surface"]):
-    ratio = contrast(accent_match.group(1), surface)
-    assert ratio >= 4.5, f"{name}: link contrast {ratio:.2f}:1 on {surface}"
-assert 'html[data-workstation-webapp]' in css, f"{name}: supported-app fallback surface missing"
-assert 'html[data-workstation-webapp="chatgpt.com"]' in css, f"{name}: ChatGPT must be covered by the shared live-refresh stylesheet"
-assert '--main-surface-primary:' in css, f"{name}: ChatGPT app surface token missing"
-assert 'html[data-workstation-webapp="www.youtube.com"]' in css, f"{name}: YouTube must be covered by the shared live-refresh stylesheet"
-assert 'html[data-workstation-webapp="chromewebstore.google.com"]' in css, f"{name}: Chrome Web Store shell missing"
-assert '--yt-spec-base-background:' in css, f"{name}: YouTube app palette token missing"
-assert "html:has(main)" not in css, f"{name}: generic main selector must not theme unrelated sites"
-assert "html[data-workstation-gmail] [data-workstation-email-banner]" in css
-assert 'html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .aeN [role="link"]:not([aria-current="page"])' in css, f"{name}: Gmail sidebar foreground missing"
-assert 'html[data-workstation-webapp="mail.google.com"] body:has([gh="tl"]) .hP *' in css, f"{name}: Gmail subject foreground missing"
-assert 'html[data-workstation-webapp="web.whatsapp.com"] body > #app' in css, f"{name}: WhatsApp logged-out shell missing"
-assert 'html[data-workstation-webapp="web.whatsapp.com"] .landing-main' in css, f"{name}: WhatsApp QR login panel missing"
-for selector in (
-    "--gm3-sys-color-primary:",
-    "--background-default:",
-    "--intro-background:",
-    "--WDS-systems-bubble-surface-incoming:",
-    "--WDS-systems-bubble-surface-outgoing-RGB:",
-    "body.dark.original *",
-    ".landing-wrapper",
-    ".landing-main",
-    'html[data-workstation-webapp="web.whatsapp.com"] #app',
-    'html[data-workstation-webapp="www.twitch.tv"] #root',
-    'html[data-workstation-webapp="www.google.com"] #fbar',
-    'html[data-workstation-webapp="calendar.google.com"] :is([role="dialog"], [aria-modal="true"], [role="alertdialog"], [class*="dialog"], [class*="Dialog"])',
-    'html[data-workstation-webapp="mail.google.com"] body:has(.nH) :is(.btC, .amn, .aDh, .aO7, [role="toolbar"])',
-    'html[data-workstation-webapp="www.google.com"] :is(#gb, #hdtb, #hdtb-msb, #hdtbSum, #appbar, #searchform, #sfcnt, .sfbg, .sfbgg, .sfbgx, #tsf, #leftnav, #leftnavc)',
-    'html[data-workstation-webapp="www.google.com"] #rhs :is([data-attrid], [role="table"], [role="row"], [role="gridcell"], .w8qArf, .kno-fv, .kp-wholepage, .xpdopen)',
-    'html[data-workstation-webapp="www.google.com"] :is(.A8SBwf, .RNNXgb, .a4bIc, .FPdoLc, .emcav, .M2vV3, .wM6W7d)',
-    'html[data-workstation-webapp="www.google.com"] #search :is(div, section, [role="region"], [role="dialog"]):has(:is([aria-label*="Ask"], [placeholder*="Ask"], [contenteditable="true"], [role="textbox"]))',
-    'html[data-workstation-webapp="www.google.com"] [role="contentinfo"]',
-    'html[data-workstation-webapp="www.google.com"] :is(#gb, #hdtb, #searchform, #tsf) :is(input, textarea, [role="combobox"])',
-    'html[data-workstation-webapp="www.google.com"] :is(#fbar, #footer, #fsl, #fsr, #footcnt, footer, [role="contentinfo"]) :not(img):not(svg):not(svg *):not(canvas):not(video)',
-    'html[data-workstation-webapp="www.google.com"] #search .MjjYud',
-    'html[data-workstation-webapp="www.google.com"] #search :is(button, g-button, [role="button"], [role="link"])',
-    'html[data-workstation-webapp="www.google.com"] #search [aria-expanded]',
-    'html[data-workstation-webapp="www.google.com"] #search :is(div, section):has(button, g-button, [role="button"])',
-    'html[data-workstation-webapp="www.google.com"] #search a[href*="/search?"]',
-    'html[data-workstation-webapp="www.google.com"] #rhs :not(img):not(svg):not(svg *):not(canvas):not(video)',
-    'html[data-workstation-webapp="www.google.com"] #rhs :is(div, section):has(button, g-button, [role="button"])',
-    ':is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) :is(#composer-background, #prompt-textarea, [id*="composer"], [data-testid="composer"], [contenteditable="true"], form:has([contenteditable="true"]), form:has(textarea), div:has(> [data-testid="composer"]), div:has(> #prompt-textarea), div:has(> [contenteditable="true"]))',
-    ':is(html[data-workstation-webapp="chatgpt.com"], html[data-workstation-webapp="chat.openai.com"]) :is(#thread-bottom-container, #thread-bottom-container > div, [data-testid="composer"])::before',
-    '[role="gridcell"]',
-    '[role="complementary"]',
-    'html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] [role="region"]',
-    'html[data-workstation-webapp="x.com"] [data-testid="sidebarColumn"] aside',
-    '[data-testid="news_sidebar"]',
-    '[data-testid="trend"]',
-    '[data-testid="trendItem"]',
-    '[data-testid="typeaheadEmptySearch"]',
-    '[id^="typeaheadDropdown"]',
-    '[data-testid="TypeaheadListItem"]',
-    'aside[aria-label*="Who to follow"]',
-    'div[aria-label*="Trending now"]',
-    'form[role="search"] + div',
-):
-    assert selector in css, f"{name}: missing webapp theming hook {selector}"
-assert 'html:has(#gb) #search' not in css, f"{name}: Google Search must not depend on the optional #gb header"
-assert "html:has(" not in css and "\nbody:has(" not in css, f"{name}: site selectors must use the extension-verified host marker"
-assert "body:has(" not in css.replace('html[data-workstation-webapp="mail.google.com"] body:has(', ""), f"{name}: unscoped body selector found"
-assert "--workstation-accent-text:" in css, f"{name}: readable link accent token missing"
-assert "color-scheme: light !important" in css if colors["light"] else "color-scheme: dark !important" in css
-apps = json.loads((Path(rendered).parents[1] / "apps.json").read_text())
-marker = Path(rendered).with_name("site-marker.js").read_text()
-for app_name, (_label, url) in apps.items():
-    host = url.split("//", 1)[1].split("/", 1)[0].lower()
-    assert json.dumps(host) in marker, f"{name}: missing marker for {app_name} ({host})"
-assert 'html[data-workstation-webapp="open.spotify.com"]' in css, f"{name}: Spotify shell hook missing"
-assert 'html[data-workstation-webapp="www.twitch.tv"]' in css, f"{name}: Twitch shell hook missing"
-assert 'html[data-workstation-webapp="x.com"]' in css, f"{name}: X shell hook missing"
-assert 'html[data-workstation-webapp="github.com"][data-color-mode]' in css, f"{name}: GitHub shell hook missing"
-assert "${" not in css, f"{name}: unresolved webapp theme variable"
-config = Path(rendered).parents[2]
-gtk3 = (config / "gtk-3.0/gtk.css").read_text()
+muted = __import__("re").search(r"(?m)^@define-color muted (#[0-9a-fA-F]{6});$", (config / "waybar/style.css").read_text()).group(1)
+for version in ("gtk-3.0", "gtk-4.0"):
+    css = (config / version / "gtk.css").read_text()
+    selection = "#" + "".join(f"{round(int(colors['bg'][i:i+2], 16) * 0.7 + int(colors['accent'][i:i+2], 16) * 0.3):02x}" for i in (1, 3, 5))
+    assert selection in css.lower() and "row:selected" in css
+    rgba_bg = "rgba(" + ",".join(str(int(colors["bg"][i:i+2], 16)) for i in (1, 3, 5)) + ",0.9)"
+    expected_bg = colors["bg"] if version == "gtk-3.0" else rgba_bg
+    assert expected_bg in css.lower() and colors["fg"] in css.lower(), f"{name}: {version} did not receive the selected palette"
+assert "alpha(" in (config / "gtk-3.0/gtk.css").read_text(), f"{name}: GTK3 glass alpha missing"
 gtk4 = (config / "gtk-4.0/gtk.css").read_text()
-selection = "#" + "".join(
-    f"{round(int(colors['bg'][i:i+2], 16) * 0.7 + int(colors['accent'][i:i+2], 16) * 0.3):02x}"
-    for i in (1, 3, 5)
-)
-for version, gtk in (("GTK3", gtk3), ("GTK4", gtk4)):
-    assert selection in gtk.lower(), f"{name}: {version} selection color is not derived from the active palette"
-    assert "row:selected" in gtk and "!important" not in gtk, f"{name}: {version} chooser selection override missing or invalid GTK CSS"
-assert ".places-sidebar row:selected" in gtk3, f"{name}: GTK3 file chooser sidebar selection hook missing"
-assert "listview row:selected" in gtk4, f"{name}: GTK4 file chooser list selection hook missing"
-marker = Path(rendered).with_name("site-marker.js").read_text()
-assert '"google.com": "www.google.com"' in marker, f"{name}: Google bare-host alias is missing"
-apps = json.loads((Path(rendered).parents[1] / "apps.json").read_text())
-for _name, url in apps.values():
-    host = url.split("//", 1)[1].split("/", 1)[0].lower()
-    assert json.dumps(host) in marker, f"{name}: missing supported webapp marker for {host}"
+assert "--window-bg-color: rgba(" in gtk4 and "--headerbar-bg-color: rgba(" in gtk4, f"{name}: GTK4 glass alpha missing"
+waybar = (config / "waybar/style.css").read_text()
+assert f"@define-color bg {colors['bg']};" in waybar, f"{name}: Waybar did not receive the selected palette"
+assert "background: alpha(@bg, 0.78);" in waybar, f"{name}: Waybar glass alpha missing"
+assert "background: alpha(@surface, 0.92);" in waybar, f"{name}: Waybar tooltip glass alpha missing"
+assert "transparent_background = true" in (config / "superfile/config.toml").read_text(), f"{name}: Superfile transparency missing"
+assert 'glass(palette["surface"], 0.78)' in Path("dot_local/bin/ws-dock").read_text(), f"{name}: dock glass alpha missing"
+scheme = (Path.home() / ".local/share/color-schemes/Workstation.colors").read_text()
+assert "[Colors:Window]" in scheme and "[Colors:Selection]" in scheme, f"{name}: KDE color scheme missing"
+lock = (config / "kscreenlockerrc").read_text()
+assert "[Greeter][Wallpaper][org.kde.image][General]" in lock and "-lock.jpg" in lock, f"{name}: KDE lock-screen wallpaper missing"
+assert "plasma-apply-colorscheme" in Path("dot_local/bin/ws-theme").read_text(), f"{name}: live Plasma theme application missing"
+assert contrast(muted, colors["bg"]) >= 4.5
 PY
-  XDG_CONFIG_HOME="$XDG_CONFIG_HOME" node scripts/theme-extension-test.js >/dev/null
   jq -e '.theme=="workstation" and .unrelated==123' "$HOME/.pi/agent/settings.json" >/dev/null
   jq -e '.theme=="custom:workstation"' "$HOME/.claude/settings.json" >/dev/null
   jq -e '.theme=="workstation"' "$HOME/.config/opencode/tui.json" >/dev/null
+  grep -Fxq 'theme = "workstation"' "$HOME/.config/superfile/config.toml"
   zsh -n "$HOME/.config/workstation/prompt.zsh"
+  grep -Fxq "export BAT_THEME='base16'" "$HOME/.config/workstation/prompt.zsh"
   grep -Fxq "$n" "$HOME/.local/state/workstation/current-theme"
   # Each theme apply snapshots thousands of generated files. The harness uses
   # an isolated HOME, so discard those per-theme rollback copies after checking.
   rm -rf -- "$HOME/.local/state/workstation-backups"/theme-*
 done <"$HOME/themes"
+grep -Fq 'set org.gnome.Ptyxis.Profile:/org/gnome/Ptyxis/Profiles/00000000-0000-0000-0000-000000000001/ palette Workstation' "$HOME/events"
+grep -Fq 'set org.gnome.Ptyxis.Profile:/org/gnome/Ptyxis/Profiles/00000000-0000-0000-0000-000000000002/ palette Workstation' "$HOME/events"
 if grep -E 'font-name|swaymsg reload' "$HOME/events"; then exit 1; fi
 test "$(grep -c /pkill "$HOME/events")" = 1
 : >"$HOME/events"
@@ -249,8 +292,12 @@ WS_THEME_SKIP_APP_ICON_RENDERING=1 WS_THEME_SKIP_ICON_CACHE=1 ws-theme "$last"
 test ! -s "$HOME/events"
 test -z "$(find "$XDG_CONFIG_HOME" -type f -newer "$HOME/marker" -print -quit)"
 printf '{"%s":"solid"}\n' "$last" >"$HOME/.local/state/workstation/backgrounds.json"
-WS_THEME_SKIP_APP_ICON_RENDERING=1 WS_THEME_SKIP_ICON_CACHE=1 ws-theme "$last"
+XDG_CURRENT_DESKTOP=KDE WS_THEME_SKIP_APP_ICON_RENDERING=1 WS_THEME_SKIP_ICON_CACHE=1 ws-theme "$last"
 grep -Fq "output * bg " "$HOME/events"
-test "$(wc -l <"$HOME/events")" = 1
+grep -Fq 'qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript' "$HOME/events"
+grep -Fq "desktop.wallpaperPlugin = 'org.kde.color'" "$HOME/events"
+grep -Fq "desktop.writeConfig('Color', '" "$HOME/events"
+grep -Fq 'visible: false' "$WORKSTATION_SDDM_THEME_DIR/Main.qml"
+test ! -e "$WORKSTATION_SDDM_THEME_DIR/wall.jpg"
 test ! -n "$(find "$XDG_CONFIG_HOME/ghostty" -type f -newer "$HOME/marker" -print -quit)"
 echo "Verified $(wc -l <"$HOME/themes") themes and repeat selection"

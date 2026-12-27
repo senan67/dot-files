@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Check fresh-session MIME defaults without changing the desktop."""
+
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+with tempfile.TemporaryDirectory(prefix="ws-default-apps-") as temp:
+    home = Path(temp)
+    mock = home / "mock"
+    mock.mkdir()
+    events = home / "events"
+    for command in ("update-desktop-database", "xdg-mime", "xdg-settings", "kwriteconfig6", "ghostty"):
+        script = mock / command
+        script.write_text(
+            "#!/bin/sh\n"
+            f"printf '%s\\n' {command!r} \"$*\" >>\"$EVENTS\"\n"
+        )
+        script.chmod(0o755)
+    finder = mock / "find"
+    finder.write_text('#!/bin/sh\necho /var/lib/snapd/desktop/applications/chromium_chromium.desktop\n')
+    finder.chmod(0o755)
+    env = {
+        **os.environ,
+        "HOME": str(home),
+        "EVENTS": str(events),
+        "PATH": f"{mock}:/usr/bin:/bin",
+    }
+    result = subprocess.run(
+        [root / "dot_local/bin/ws-default-apps"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    output = events.read_text()
+    for expected in (
+        "org.gnome.Loupe.desktop image/png image/jpeg image/gif image/webp image/tiff",
+        "org.kde.okular.desktop application/pdf",
+        "--file kdeglobals --group General --key TerminalApplication ghostty",
+        "--file kdeglobals --group General --key TerminalService com.mitchellh.ghostty.desktop",
+        "chromium_chromium.desktop x-scheme-handler/http x-scheme-handler/https text/html",
+    ):
+        assert expected in output, output
+
+print("Fresh-session image, PDF, and browser defaults passed")

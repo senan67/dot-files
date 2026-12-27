@@ -2,8 +2,10 @@
 Description=Workstation dock
 PartOf=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
+ConditionEnvironment=SWAYSOCK
 
 [Service]
+ExecCondition=/bin/sh -c 'case "$$XDG_CURRENT_DESKTOP" in *sway*|*Sway*) exit 0;; *) exit 1;; esac'
 Environment=XDG_DATA_HOME=%h/.local/share
 ExecStart=%h/.local/bin/ws-dock
 Restart=on-failure

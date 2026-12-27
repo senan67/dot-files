@@ -1,0 +1,12 @@
+[Unit]
+Description=Workstation automatic power profile watcher
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/ws-power-profile watch
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Verify the graphical-session theme reapply wrapper."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+wrapper = ROOT / "dot_local/bin/ws-theme-session"
+
+with tempfile.TemporaryDirectory(prefix="ws-theme-session-") as folder:
+    home = Path(folder)
+    state = home / ".local/state/workstation"
+    binary = home / ".local/bin"
+    state.mkdir(parents=True)
+    binary.mkdir(parents=True)
+    capture = home / "theme-argument.json"
+    theme = binary / "ws-theme"
+    theme.write_text(
+        "#!/usr/bin/python3\nimport json,sys\n"
+        f"open({str(capture)!r}, 'w').write(json.dumps(sys.argv[1:]))\n"
+    )
+    theme.chmod(0o700)
+    env = {**os.environ, "HOME": str(home)}
+    active = state / "current-theme"
+    active.write_text("Everforest Light\n")
+    result = subprocess.run([wrapper], env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(capture.read_text()) == ["Everforest Light"]
+    capture.unlink()
+    active.unlink()
+    result = subprocess.run([wrapper], env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(capture.read_text()) == ["Everforest"]
+
+print("Session startup reapplies the selected theme and defaults fresh installs to Everforest")
+
+# A stale manager environment from another desktop must not force GTK into KWin.
+plasma_env = ROOT / "dot_config/plasma-workspace/env/workstation-qt.sh"
+with tempfile.TemporaryDirectory(prefix="ws-plasma-env-") as folder:
+    result = subprocess.run(
+        ["/bin/sh", "-c", '. "$1"; printf "%s" "$QT_QPA_PLATFORMTHEME"', "sh", str(plasma_env)],
+        env={**os.environ, "HOME": folder, "QT_QPA_PLATFORMTHEME": "gtk3"},
+        capture_output=True, text=True, check=True,
+    )
+assert result.stdout == "kde", result.stdout
+assert "QT_QPA_PLATFORMTHEME=gtk3" not in (ROOT / "dot_config/environment.d/80-workstation-qt.conf").read_text()
+print("Plasma startup selects native KDE Qt integration over inherited GTK integration")

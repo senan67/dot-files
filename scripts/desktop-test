@@ -5,17 +5,52 @@ export NO_AT_BRIDGE=1 GTK_A11Y=none GIO_USE_VFS=local WLR_BACKENDS=headless WLR_
 unset SWAYSOCK DISPLAY WAYLAND_DISPLAY
 HOME=$(mktemp -d)
 export HOME XDG_RUNTIME_DIR=$HOME XDG_CONFIG_HOME=$HOME/.config XDG_DATA_HOME=$HOME/.local/share XDG_CACHE_HOME=$HOME/.cache
+mkdir -p "$HOME/sddm-theme"
+export WORKSTATION_SDDM_THEME_DIR="$HOME/sddm-theme"
 scripts/install --offline
 mkdir -p "$XDG_DATA_HOME" "$HOME/mock"
 ln -s "$original/.local/share/fonts" "$XDG_DATA_HOME/fonts"
 ln -s "$original/.config/workstation/backgrounds" "$XDG_CONFIG_HOME/workstation/backgrounds"
 for tool in sway swaymsg pkill dconf gsettings makoctl tmux fuzzel; do ln -s /bin/true "$HOME/mock/$tool"; done
+rm "$HOME/mock/gsettings"
+cat >"$HOME/mock/gsettings" <<'MOCK'
+#!/bin/sh
+set -eu
+directory="$HOME/mock/gsettings-state"
+mkdir -p "$directory"
+key=$(printf '%s_%s' "$2" "$3" | tr -c 'A-Za-z0-9_-' '_')
+case "$1" in
+  get)
+    if [ -r "$directory/$key" ]; then
+      cat "$directory/$key"
+    else
+      printf "'default'\n"
+    fi
+    ;;
+  set)
+    printf "'%s'\n" "$4" >"$directory/$key"
+    ;;
+  *) exit 2 ;;
+esac
+MOCK
+chmod 700 "$HOME/mock/gsettings"
 export PATH="$HOME/.local/bin:$PATH"
-PATH="$HOME/mock:$PATH" ws-theme "$(cat "$original/.local/state/workstation/current-theme")" >/dev/null
+theme=$(cat "$original/.local/state/workstation/current-theme")
+PATH="$HOME/mock:$PATH" ws-theme "$theme" >/dev/null
+scheme=$(python3 - "$theme" <<'PY'
+import json, sys
+from pathlib import Path
+palette=json.loads(Path("dot_config/workstation/palettes.json").read_text())[sys.argv[1]]
+print("prefer-light" if palette.get("light") else "prefer-dark")
+PY
+)
+test "$(PATH="$HOME/mock:$PATH" gsettings get org.gnome.desktop.interface color-scheme)" = "'$scheme'"
 cd "$HOME"
 echo "$HOME"
-printf 'output * resolution 1920x1080\n' >config
-grep '^output .* bg ' .config/sway/config >>config
+printf 'xwayland disable\noutput * resolution 1920x1080\n' >config
+# Theme application now updates Sway backgrounds through IPC and keeps
+# wallpaper commands out of the config to avoid a flash on every reload.
+grep '^output .* bg ' .config/sway/config >>config || true
 sway -c "$PWD/config" >log 2>&1 &
 server=$!
 trap 'kill "$server" 2>/dev/null || true' EXIT

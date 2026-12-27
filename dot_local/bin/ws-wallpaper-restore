@@ -3,18 +3,16 @@
 
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 home = Path.home()
 config = home / ".config/workstation"
 state = home / ".local/state/workstation"
 selected = state / "current-theme"
-if not selected.is_file():
-    raise SystemExit(0)
-
-name = selected.read_text().strip()
+name = selected.read_text().strip() if selected.is_file() else "Everforest"
 if not name:
-    raise SystemExit(0)
+    name = "Everforest"
 
 sys.path.insert(0, str(config))
 from background import image_for
@@ -32,6 +30,11 @@ if image:
 else:
     command.extend((colors[0], "solid_color"))
 
-result = subprocess.run(command, capture_output=True, text=True, check=False)
-if result.returncode:
+for attempt in range(8):
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    if result.returncode == 0:
+        break
+    if attempt < 7:
+        time.sleep(0.25)
+else:
     raise SystemExit(result.stderr.strip() or "Could not apply saved wallpaper")

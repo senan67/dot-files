@@ -125,7 +125,7 @@ def dock_target(wid, output):
     return None
 
 
-def animate(rect, output, action, wid, reverse=None, duration=0.52):
+def animate(rect, output, action, wid, reverse=None, duration=0.22):
     import gi, cairo
 
     gi.require_version("Gtk", "3.0")
@@ -523,7 +523,7 @@ def main():
                 output,
                 hide,
                 wid,
-                duration=0.24 if mode == "instant" else 0.52,
+                duration=0.18 if mode == "instant" else 0.22,
             )
         except Exception as error:
             print(error, file=sys.stderr)

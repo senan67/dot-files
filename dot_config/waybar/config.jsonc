@@ -2,23 +2,27 @@
   "reload_style_on_change": true,
   "layer": "top",
   "position": "top",
-  "height": 36,
+  "height": 48,
   "spacing": 0,
   "exclusive": true,
   "modules-left": [
     "custom/launcher",
+    "custom/pomodoro",
     "sway/workspaces",
     "sway/mode",
     "sway/window"
   ],
-  "modules-center": [],
+  "modules-center": [
+    "clock",
+    "custom/recording"
+  ],
   "modules-right": [
-    "custom/recording",
     "tray",
     "custom/camera",
     "pulseaudio",
     "pulseaudio#mic",
     "custom/network",
+    "custom/airplane",
     "bluetooth",
     "cpu",
     "memory",
@@ -26,15 +30,24 @@
     "backlight",
     "custom/battery",
     "sway/language",
-    "clock",
     "custom/bell",
     "custom/power"
   ],
   "custom/launcher": {
-    "format": "",
+    "format": "<span font_family='JetBrainsMono Nerd Font Mono'></span>",
     "tooltip-format": "Workstation  •  Super + Space",
-    "on-click": "~/.local/bin/ws",
+    "on-click": "/home/mevan/.local/bin/ws",
     "on-click-right": "~/.local/bin/ws settings"
+  },
+  "custom/pomodoro": {
+    "exec": "~/.local/bin/ws-pomodoro bar",
+    "return-type": "json",
+    "interval": 1,
+    "format": "{}",
+    "on-click": "~/.local/bin/ws-pomodoro bar-click",
+    "on-click-right": "~/.local/bin/ws-pomodoro panel",
+    "on-click-middle": "~/.local/bin/ws-pomodoro skip",
+    "exec-on-event": true
   },
   "custom/recording": {
     "exec": "~/.local/bin/ws-capture record --bar",
@@ -46,8 +59,11 @@
     "on-click-right": "~/.local/bin/ws screenrecord"
   },
   "sway/workspaces": {
-    "format": "{value}{windows}",
+    "format": "{value}<span size=\"larger\">{windows}</span>",
     "all-outputs": true,
+    "persistent-workspaces": {
+      "*": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    },
     "disable-scroll": false,
     "format-window-separator": "",
     "window-rewrite-default": " 󰣆 ",
@@ -117,6 +133,8 @@
       "class<chrome-www.udemy.com_.*>": "  ",
       "class<webapp-x>": " 𝕏 ",
       "class<chrome-x.com_.*>": " 𝕏 ",
+      "class<webapp-reddit>": "  ",
+      "class<chrome-www.reddit.com_.*>": "  ",
       "class<webapp-twitch>": "  ",
       "class<chrome-www.twitch.tv_.*>": "  ",
       "class<com.spotify.Client>": "  ",
@@ -149,13 +167,13 @@
     }
   },
   "cpu": {
-    "interval": 5,
+    "interval": 10,
     "format": "  {usage}%",
     "tooltip": true,
     "on-click": "~/.local/bin/ws-launch org.workstation.Btop ghostty --class=org.workstation.Btop --gtk-single-instance=false -e btop"
   },
   "memory": {
-    "interval": 5,
+    "interval": 10,
     "format": "  {percentage}%",
     "tooltip-format": "RAM: {used:0.1f} GiB / {total:0.1f} GiB",
     "on-click": "~/.local/bin/ws-launch org.workstation.Btop ghostty --class=org.workstation.Btop --gtk-single-instance=false -e btop"
@@ -169,7 +187,7 @@
   },
   "custom/temperature": {
     "exec": "$HOME/.config/waybar/cpu-temperature.sh",
-    "interval": 10,
+    "interval": 30,
     "format": " {}",
     "tooltip": false,
     "on-click": "~/.local/bin/ws-launch org.workstation.Btop ghostty --class=org.workstation.Btop --gtk-single-instance=false -e btop"
@@ -177,9 +195,16 @@
   "custom/network": {
     "exec": "$HOME/.config/waybar/network-status.py",
     "return-type": "json",
-    "interval": 5,
+    "interval": 15,
     "on-click": "~/.local/bin/ws wifi",
     "on-click-right": "nm-connection-editor"
+  },
+  "custom/airplane": {
+    "exec": "$HOME/.local/bin/ws-airplane status",
+    "return-type": "json",
+    "interval": 30,
+    "on-click": "$HOME/.local/bin/ws-airplane toggle",
+    "tooltip": true
   },
   "pulseaudio": {
     "format": "  {volume}%",
@@ -200,12 +225,12 @@
     "on-click-right": "wdisplays"
   },
   "tray": {
-    "icon-size": 16,
-    "spacing": 8
+    "icon-size": 22,
+    "spacing": 9
   },
   "clock": {
-    "format": "{:%H:%M}",
-    "format-alt": "{:%a %d %b  %H:%M}",
+    "format": "{:%a %d %b  ·  %H:%M}",
+    "format-alt": "{:%Y-%m-%d  %H:%M:%S}",
     "tooltip-format": "<b>{:%A, %d %B %Y}</b>\n<tt>{calendar}</tt>",
     "on-click": "~/.local/bin/ws-launch --new --web calendar"
   },
@@ -225,24 +250,24 @@
   },
   "custom/bell": {
     "format": "{}",
-    "on-click": "~/.local/bin/ws notifications",
+    "on-click": "~/.local/bin/ws notifications open",
     "on-click-right": "~/.local/bin/ws notifications dnd",
     "exec": "~/.local/bin/ws-notification-status",
     "return-type": "json",
-    "interval": 3,
-    "exec-on-event": false
+    "interval": 5,
+    "exec-on-event": true
   },
   "custom/power": {
     "format": "",
     "tooltip-format": "Power menu  ·  Right-click to lock",
-    "on-click": "~/.local/bin/ws power",
-    "on-click-right": "~/.local/bin/ws lock"
+    "on-click": "/home/mevan/.local/bin/ws power",
+    "on-click-right": "/home/mevan/.local/bin/ws lock"
   },
   "custom/camera": {
     "exec": "$HOME/.local/bin/ws-camera bar",
     "format": "{}",
     "return-type": "json",
-    "interval": 8,
+    "interval": 15,
     "on-click": "~/.local/bin/ws camera"
   },
   "pulseaudio#mic": {
@@ -264,7 +289,7 @@
   "group/metrics": {
     "orientation": "horizontal",
     "drawer": {
-      "transition-duration": 0,
+      "transition-duration": 300,
       "click-to-reveal": true
     },
     "modules": ["custom/expand", "custom/gpu", "custom/temperature", "disk"]
@@ -275,10 +300,11 @@
   },
   "custom/battery": {
     "on-click": "~/.local/bin/ws power",
-    "on-click-right": "~/.local/bin/ws status",
+    "on-click-right": "~/.local/bin/ws-power-profile toggle && pkill -RTMIN+8 -u $UID -x waybar || true",
     "exec": "~/.local/bin/ws-battery",
     "return-type": "json",
-    "interval": 15
+    "interval": 30,
+    "signal": 8
   },
   "sway/language": {
     "format": "{short}",

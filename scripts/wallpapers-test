@@ -4,11 +4,45 @@
 from pathlib import Path
 import sys
 import tempfile
+import json
 from unittest.mock import patch
 from PIL import Image
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dot_config/workstation"))
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / "dot_config/workstation"))
 import wallpaper
+import background
+from background import image_for
+
+# A new machine has no Pictures/Wallpapers collection. Everforest must use the
+# repository's chosen wallpaper from the shared catalog.
+with tempfile.TemporaryDirectory(prefix="ws-fresh-wallpaper-") as directory:
+    home = Path(directory)
+    palettes = json.loads((root / "dot_config/workstation/palettes.json").read_text())
+    colors = palettes["Everforest"]
+    image = image_for(home, "Everforest", colors["bg"], colors["surface"], colors["accent"], colors["secondary"])
+    rendered = home / ".cache/workstation/walls" / image
+    expected = root / "wallpapers/Themes/Everforest/09-205.png"
+    assert rendered.is_symlink() and rendered.name.endswith(".png")
+    assert rendered.resolve().name == expected.name
+    assert rendered.resolve().read_bytes() == expected.read_bytes()
+    assert rendered.stat().st_size > 0
+    with Image.open(rendered) as generated:
+        generated.verify()
+
+# The first desktop bootstrap applies the saved/default palette before
+# starting the Workstation session; Sway's reload hook restores its wallpaper.
+bootstrap = (root / "scripts/bootstrap").read_text()
+sway = (root / "dot_config/sway/config").read_text()
+assert "theme=Everforest" in bootstrap
+assert '"$HOME/.local/bin/ws-theme" "$theme"' in bootstrap
+assert bootstrap.index('"$HOME/.local/bin/ws-theme" "$theme"') < bootstrap.index(
+    'swaymsg exec "$HOME/.local/bin/ws-session"'
+)
+assert "exec_always --no-startup-id ~/.local/bin/ws-wallpaper-restore" in sway
+assert not any(line.startswith("output * bg ") for line in sway.splitlines())
+wallpaper_restore = (root / "dot_local/bin/ws-wallpaper-restore").read_text()
+assert 'else "Everforest"' in wallpaper_restore
 
 with tempfile.TemporaryDirectory() as directory:
     home = Path(directory)
@@ -25,14 +59,20 @@ with tempfile.TemporaryDirectory() as directory:
         file.parent.mkdir(parents=True, exist_ok=True)
         Image.new("RGB", (20, 12), "green").save(file)
     (home / "Pictures/Wallpapers/alias.png").symlink_to(images[0])
+    empty_shared = home / "empty-system-images"
     with (
         patch.object(wallpaper, "home", home),
         patch.object(wallpaper, "state", state),
-        patch.object(wallpaper, "Path", return_value=home / "empty-system-images"),
+        patch.object(wallpaper, "SHARED_WALLPAPERS", empty_shared),
+        patch.object(background, "SHARED_WALLPAPERS", empty_shared),
     ):
         wallpaper.refresh()
-    expected = {images[0], images[3]}
+    expected = {images[0], images[3]} | {
+        path.resolve()
+        for path in (root / "wallpapers/Themes/Everforest").glob("*")
+        if path.is_file()
+    }
     assert len(wallpaper.paths) == len(expected) + 2
     assert {Path(p).resolve() for p in wallpaper.paths[2:]} == expected
     assert sum("first" in name for name, _ in wallpaper.items) == 1
-print("Theme-only wallpaper folders and duplicate-image aliases passed")
+print("Fresh-install shared wallpaper rendering and theme-only collections passed")

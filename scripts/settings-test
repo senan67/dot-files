@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Verify connected menu routes, exclusive panels, and scale rollback."""
 
+import json
 import os
 from pathlib import Path
 import runpy
@@ -8,6 +9,7 @@ import subprocess as sp
 import sys
 import tempfile
 from unittest.mock import patch
+import textwrap
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "dot_config/workstation"))
@@ -33,7 +35,7 @@ def inspect(page, items, **kwargs):
     for title in ("Settings", "Networks", "Display", "Configuration"):
         for _, _, target in book[title][0]:
             if isinstance(target, str):
-                assert target in book or target in ("passwords", "edit", "plugins"), (
+                assert target in book or target in ("passwords", "edit", "plugins", "ssh"), (
                     target
                 )
     assert callable(book["Bluetooth"]) and callable(book["Profiles"])
@@ -111,6 +113,89 @@ assert not clipboard("cut", {"app_id": "ghostty"})
 
 sway_config = (root / "dot_config/sway/config").read_text()
 for key in (
+    "bindsym $mod+comma exec ~/.local/bin/ws notifications toggle-panel",
+    "bindsym $mod+Shift+comma exec ~/.local/bin/ws notifications clear",
+    "bindsym $mod+Ctrl+comma exec ~/.local/bin/ws notifications action-latest",
+    "bindsym $mod+Shift+Alt+comma exec ~/.local/bin/ws notifications open",
+    "bindsym $mod+Ctrl+Alt+comma exec ~/.local/bin/ws notifications dnd",
+):
+    assert key in sway_config
+ws_script = (root / "dot_local/bin/ws").read_text()
+notification_dispatch = ws_script.split("  notifications)\n", 1)[1].split("\n    ;;", 1)[0]
+assert notification_dispatch.index("systemctl --user start swaync.service") < notification_dispatch.index("swaync-client")
+assert all("--skip-wait" not in line for line in notification_dispatch.splitlines() if "swaync-client" in line)
+assert "~/.local/bin/ws notifications" in (root / "dot_config/waybar/config.jsonc").read_text()
+bar_bell = json.loads((root / "dot_config/waybar/config.jsonc").read_text())["custom/bell"]
+assert bar_bell["on-click"] == "~/.local/bin/ws notifications open"
+assert "for attempt in {1..10}" in notification_dispatch
+assert "swaync >>\"$run/swaync.log\" 2>&1 &" in notification_dispatch
+assert "systemctl --user stop mako.service" in notification_dispatch
+dbus_notifications = root / "dot_local/share/dbus-1/services/org.freedesktop.Notifications.service"
+assert "Name=org.freedesktop.Notifications" in dbus_notifications.read_text()
+assert "SystemdService=swaync.service" in dbus_notifications.read_text()
+with tempfile.TemporaryDirectory() as folder:
+    home = Path(folder)
+    (home / ".local/bin").mkdir(parents=True)
+    mock = home / "mock"
+    mock.mkdir()
+    for name in ("systemctl", "swaync-client"):
+        command = mock / name
+        command.write_text(
+            "#!/bin/sh\nprintf '%s %s\\n' '" + name + "' \"$*\" >>\"$EVENTS\"\n"
+        )
+        command.chmod(0o755)
+    events = home / "events"
+    env = {
+        **os.environ,
+        "HOME": str(home),
+        "XDG_RUNTIME_DIR": str(home / "run"),
+        "EVENTS": str(events),
+        "PATH": str(mock) + ":" + os.environ["PATH"],
+    }
+    expected = {
+        "open": "--open-panel",
+        "toggle-panel": "--toggle-panel",
+        "action-latest": "-a",
+        "clear": "-C",
+        "close-latest": "--close-latest",
+        "dnd": "--toggle-dnd",
+    }
+    for action, client_args in expected.items():
+        events.unlink(missing_ok=True)
+        sp.run(
+            [str(root / "dot_local/bin/ws"), "notifications", action],
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        assert events.read_text().splitlines() == [
+            "systemctl --user stop mako.service",
+            "systemctl --user reset-failed swaync.service",
+            "systemctl --user start swaync.service",
+            "swaync-client " + client_args,
+        ]
+    (mock / "systemctl").write_text("#!/bin/sh\nexit 1\n")
+    (mock / "pgrep").write_text("#!/bin/sh\nexit 1\n")
+    started = home / "swaync-started"
+    (mock / "swaync").write_text("#!/bin/sh\ntouch \"$STARTED\"\n")
+    calls = home / "client-count"
+    (mock / "swaync-client").write_text(
+        "#!/bin/sh\ncount=0; test ! -f \"$CALLS\" || count=$(cat \"$CALLS\"); "
+        "count=$((count + 1)); echo $count >\"$CALLS\"; test $count -ge 3\n"
+    )
+    for command in mock.iterdir():
+        command.chmod(0o755)
+    env.update(STARTED=str(started), CALLS=str(calls))
+    sp.run(
+        [str(root / "dot_local/bin/ws"), "notifications", "open"],
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert started.is_file() and calls.read_text().strip() == "3"
+for key in (
     "bindsym $mod+w kill",
     "bindsym $mod+q kill",
     "bindsym --no-repeat $mod+Shift+Left exec ~/.local/bin/ws-window-swap left",
@@ -118,7 +203,7 @@ for key in (
     "bindsym --no-repeat $mod+Shift+Up exec ~/.local/bin/ws-window-swap up",
     "bindsym --no-repeat $mod+Shift+Down exec ~/.local/bin/ws-window-swap down",
     "bindsym $mod+Ctrl+l exec ~/.local/bin/ws lock",
-    "bindsym $mod+Shift+q exec ~/.local/bin/ws-launch --focus org.gnome.Calculator gnome-calculator",
+    "bindsym $mod+Shift+q exec ~/.local/bin/ws-launch --new org.gnome.Calculator gnome-calculator",
     "bindsym $mod+Alt+space exec ~/.local/bin/ws apps",
     "bindsym $mod+Shift+Escape exec swaynag -t warning",
     "bindsym Ctrl+Alt+Tab focus output right",

@@ -20,9 +20,9 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Super + Alt + Right             | Swap window right                           |
 | Super + Alt + Up                | Swap window up                              |
 | Super + Alt + Down              | Swap window down                            |
-| Super + F                       | Toggle fullscreen                           |
-| Super + Alt + F                 | Maximize with bars or restore               |
-| Super + Ctrl + F                | Toggle fullscreen                           |
+| Super + F                       | Fill workspace with bar and dock            |
+| Super + Alt + F                 | Fill workspace with bar and dock            |
+| Super + Ctrl + F                | Fill workspace with bar and dock            |
 | Super + U                       | Quicklinks                                  |
 | Super + B                       | Superfile                                   |
 | Super + Shift + U               | Open riseup-vpn                             |
@@ -37,7 +37,8 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Super + Ctrl + Print            | Save area or window                         |
 | Ctrl + Print                    | Copy full screen                            |
 | Shift + Print                   | Save full screen                            |
-| Super + Alt + ,                 | Dismiss latest notification                 |
+| Super + Alt + ,                 | Ws notifications close-latest               |
+| Super + Ctrl + Shift + C        | Reload desktop                              |
 | Super + D                       | Ws-dock-toggle                              |
 | Super + Alt + D                 | Show desktop or return                      |
 | 3 fingers • left                | Next workspace                              |
@@ -63,6 +64,7 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Super + Shift + Alt + T         | Open Twitch                                 |
 | Super + Shift + Alt + U         | Open Udemy                                  |
 | Super + Shift + Alt + N         | Open nm-connection-editor                   |
+| Super + Shift + K               | Open antigravity-app                        |
 | Super + Shift + Alt + R         | Open artcraft-launcher                      |
 | Super + Shift + Alt + L         | Open blueman-manager                        |
 | Super + Shift + Alt + W         | Open Camera                                 |
@@ -165,6 +167,7 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Super + Alt + O                 | Ws-center tool opencode                     |
 | Super + Alt + P                 | Ws-center tool pi                           |
 | Super + Alt + I                 | Ws-center tool gemini                       |
+| Super + Alt + Shift + S         | Open Antigravity CLI                        |
 | Super + Alt + Z                 | Ws-center tool k9s                          |
 | Super + Alt + Y                 | Ws-center tool yazi                         |
 | Super + Alt + V                 | Ws-center tool grok                         |
@@ -181,7 +184,7 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Super + Shift + F1              | Diagnostics                                 |
 | Super + Ctrl + F1               | Recovery                                    |
 | Super + F2                      | Guides & commands                           |
-| Super + Shift + F2              | Preview ASCII screensaver                   |
+| Super + Shift + F2              | Preview screensaver                         |
 | Super + Ctrl + F2               | Appearance                                  |
 | Super + Alt + F2                | VPN and networks                            |
 | Super + Ctrl + Alt + F2         | Advanced                                    |
@@ -264,10 +267,10 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Super + Shift + Ctrl + Down     | Move container to output down               |
 | Ctrl + Alt + Tab                | Focus output right                          |
 | Ctrl + Alt + Shift + Tab        | Focus output left                           |
-| Super + ,                       | Notification center                         |
-| Super + Shift + ,               | Swaync-client --skip-wait -c                |
-| Super + Ctrl + ,                | Swaync-client --skip-wait -t                |
-| Super + Shift + Alt + ,         | Swaync-client --skip-wait -op               |
-| Super + Ctrl + Alt + ,          | Swaync-client --skip-wait -d                |
+| Super + ,                       | Ws notifications toggle-panel               |
+| Super + Shift + ,               | Ws notifications clear                      |
+| Super + Ctrl + ,                | Ws notifications action-latest              |
+| Super + Shift + Alt + ,         | Ws notifications open                       |
+| Super + Ctrl + Alt + ,          | Ws notifications dnd                        |
 | Super + Scroll Up               | Previous workspace                          |
 | Super + Scroll Down             | Next workspace                              |

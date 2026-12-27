@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+action=${1:-install}
+session_dir=/usr/local/share/wayland-sessions
+session_file=$session_dir/workstation-swayfx.desktop
+system_launcher=/usr/local/bin/workstation-swayfx-session
+
+case $action in
+  install)
+    if [[ -x /opt/swayfx/bin/sway ]] && LD_LIBRARY_PATH="/opt/swayfx/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" /opt/swayfx/bin/sway --version 2>&1 | grep -qi swayfx; then
+      :
+    elif command -v swayfx >/dev/null 2>&1; then
+      :
+    else
+      echo 'SwayFX is not installed. Build it into /opt/swayfx first.' >&2
+      exit 1
+    fi
+    staging=$(mktemp -d "${TMPDIR:-/tmp}/workstation-swayfx-session.XXXXXX")
+    trap 'rm -rf "$staging"' EXIT
+    if [[ -f /usr/share/wayland-sessions/sway.desktop ]]; then
+      sed 's|^Exec=sway$|Exec=/usr/bin/sway|' /usr/share/wayland-sessions/sway.desktop \
+        >"$staging/sway.desktop"
+      sudo install -D -m644 "$staging/sway.desktop" "$session_dir/sway.desktop"
+    fi
+    cat >"$staging/workstation-swayfx.desktop" <<'EOF'
+[Desktop Entry]
+Name=Workstation SwayFX
+Comment=Sway with quick workspace and window transitions
+Exec=/usr/local/bin/workstation-swayfx-session
+Type=Application
+DesktopNames=sway;wlroots;
+EOF
+    cat >"$staging/workstation-swayfx-session" <<'EOF'
+#!/bin/sh
+exec "$HOME/.local/bin/ws-swayfx-session" "$@"
+EOF
+    sudo install -D -m644 "$staging/workstation-swayfx.desktop" "$session_file"
+    sudo install -D -m755 "$staging/workstation-swayfx-session" "$system_launcher"
+    echo 'Workstation SwayFX is registered beside the original Sway session. Choose it at the login screen to try the animations.'
+    ;;
+  remove)
+    sudo rm -f "$session_file" "$system_launcher"
+    echo 'Removed the SwayFX login entry. The original Sway session remains available.'
+    ;;
+  *)
+    echo "Usage: $0 [install|remove]" >&2
+    exit 2
+    ;;
+esac

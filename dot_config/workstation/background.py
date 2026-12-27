@@ -8,6 +8,8 @@ from pathlib import Path
 
 from PIL import Image
 
+SHARED_WALLPAPERS = Path("/usr/local/share/workstation/wallpapers")
+
 
 def collections(home, name):
     return [home / ".config/workstation/backgrounds" / name]
@@ -20,6 +22,42 @@ def themed(home, name):
         for p in folder.glob("*")
         if p.is_file() and p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")
     )
+
+
+def bundled(home, name):
+    return sorted(
+        path
+        for path in (home / ".config/workstation/wallpapers" / name).glob("*")
+        if path.is_file() and path.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")
+    )
+
+
+def shared_themed(name):
+    shared = SHARED_WALLPAPERS / "Themes" / name
+    source = Path(__file__).resolve().parents[2] / "wallpapers" / "Themes" / name
+    for folder in (shared, source):
+        images = sorted(
+            path
+            for path in folder.glob("*")
+            if path.is_file()
+            and path.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")
+        )
+        if images:
+            if name == "Everforest":
+                images.sort(key=lambda path: (path.name != "09-205.png", path.name))
+            return images
+    return []
+
+
+def shared_general(filename):
+    for folder in (
+        SHARED_WALLPAPERS / "General",
+        Path(__file__).resolve().parents[2] / "wallpapers" / "General",
+    ):
+        path = folder / filename
+        if path.is_file():
+            return path
+    return None
 
 
 def closest(image, palettes):
@@ -81,10 +119,15 @@ def image_for(home, name, bg, surface, accent, secondary, preview=False, choice=
         return None
     candidates = [] if selected == "auto" else [Path(selected)]
     candidates.extend(themed(home, name))
+    candidates.extend(bundled(home, name))
+    candidates.extend(shared_themed(name))
     if name in photos:
         candidates.append(Path("/usr/share/backgrounds") / photos[name])
     if name in local_art:
         candidates.append(home / "Pictures/Wallpapers" / local_art[name])
+        bundled_image = shared_general(local_art[name])
+        if bundled_image:
+            candidates.append(bundled_image)
     cache = home / ".cache/workstation/walls"
     cache.mkdir(exist_ok=True, parents=True)
     for path in candidates:

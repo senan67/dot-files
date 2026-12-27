@@ -14,8 +14,12 @@ set $menu ~/.local/bin/ws
 
 font pango:JetBrainsMono Nerd Font 13
 
-default_border pixel 2
-default_floating_border pixel 2
+# Native title bars make app windows easy to grab and drag between displays.
+default_border normal 2
+default_floating_border normal 2
+titlebar_padding 8 4
+tiling_drag enable
+exec_always --no-startup-id ~/.local/bin/ws-window-decorations
 
 gaps inner 4
 gaps outer 2
@@ -25,7 +29,6 @@ client.focused_inactive #5f605c #343f44 #d3c6aa #5f605c #5f605c
 client.unfocused #343f44 #2d353b #a19a89 #343f44 #343f44
 client.urgent #f7768e #2d353b #d3c6aa #f7768e #f7768e
 
-output * bg #2d353b solid_color
 
 # ------------------------------------------
 # Input
@@ -35,6 +38,14 @@ input type:touchpad {
     tap enabled
     natural_scroll enabled
     dwt enabled
+    accel_profile adaptive
+    pointer_accel 0.0
+}
+
+# Flat pointer motion follows the hand directly without a speed ramp.
+input type:pointer {
+    accel_profile flat
+    pointer_accel 0.0
 }
 
 input type:keyboard {
@@ -42,7 +53,9 @@ input type:keyboard {
     repeat_rate 35
 }
 
-focus_follows_mouse no
+focus_follows_mouse yes
+focus_on_window_activation focus
+seat * xcursor_theme Breeze_Light 24
 
 # ------------------------------------------
 # Application launching
@@ -53,7 +66,7 @@ bindsym $mod+Return exec $term
 bindsym $mod+Alt+Return exec $term -e tmux new-session -A -s main
 
 
-bindsym $mod+Shift+q exec ~/.local/bin/ws-launch --focus org.gnome.Calculator gnome-calculator
+bindsym $mod+Shift+q exec ~/.local/bin/ws-launch --new org.gnome.Calculator gnome-calculator
 bindsym $mod+w kill
 bindsym $mod+Alt+h exec ~/.local/bin/ws herdr
 bindsym $mod+Alt+r exec ~/.local/bin/ws rex
@@ -72,9 +85,9 @@ bindsym $mod+Alt+Up swap container with up
 bindsym $mod+Alt+Down swap container with down
 
 
-bindsym --no-repeat $mod+f fullscreen toggle
+bindsym --no-repeat $mod+f exec ~/.local/bin/ws-maximize --bars
 bindsym --no-repeat $mod+Alt+f exec ~/.local/bin/ws-maximize --bars
-bindsym --no-repeat $mod+Ctrl+f fullscreen toggle
+bindsym --no-repeat $mod+Ctrl+f exec ~/.local/bin/ws-maximize --bars
 bindsym $mod+u exec ~/.local/bin/ws links
 bindsym $mod+b exec ~/.local/bin/ws superfile
 bindsym $mod+Shift+u exec ~/.local/bin/ws-launch --focus riseup-vpn riseup-vpn
@@ -117,14 +130,17 @@ bindsym --release Print exec ~/.local/bin/ws-shot smart
 bindsym --release $mod+Ctrl+Print exec ~/.local/bin/ws-shot save
 bindsym --release Ctrl+Print exec ~/.local/bin/ws-shot full-copy
 bindsym --release Shift+Print exec ~/.local/bin/ws-shot full-save
-bindsym $mod+Alt+comma exec swaync-client --skip-wait --close-latest
+bindsym $mod+Alt+comma exec ~/.local/bin/ws notifications close-latest
 
 # Ubuntu-provided integration configuration
 include /etc/sway/config.d/*
 
+bindsym $mod+Ctrl+Shift+c reload
 
-exec waybar
-exec_always ~/.local/bin/ws-wallpaper-restore
+# Sway resets output backgrounds on reload; restore the selected theme wallpaper.
+exec_always --no-startup-id ~/.local/bin/ws-wallpaper-restore
+
+exec_always ~/.local/bin/ws-waybar-start
 
 # ==========================================
 # APPLICATION DOCK
@@ -154,19 +170,19 @@ exec dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY SWAYSO
 # ==========================================
 
 # Neovim
-bindsym $mod+Shift+n exec ~/.local/bin/ws-launch --focus org.workstation.Neovim ghostty --class=org.workstation.Neovim --gtk-single-instance=false -e nvim
+bindsym $mod+Shift+n exec ~/.local/bin/ws-launch --new org.workstation.Neovim ghostty --class=org.workstation.Neovim --gtk-single-instance=false -e nvim
 
 # Lazydocker
-bindsym $mod+Shift+d exec ~/.local/bin/ws-launch --focus org.workstation.Lazydocker ghostty --class=org.workstation.Lazydocker --gtk-single-instance=false -e lazydocker
+bindsym $mod+Shift+d exec ~/.local/bin/ws-launch --new org.workstation.Lazydocker ghostty --class=org.workstation.Lazydocker --gtk-single-instance=false -e lazydocker
 
 # Lazygit
-bindsym $mod+Shift+l exec ~/.local/bin/ws-launch --focus org.workstation.Lazygit ghostty --class=org.workstation.Lazygit --gtk-single-instance=false -e ~/.local/bin/ws-center tool-run lazygit
+bindsym $mod+Shift+l exec ~/.local/bin/ws-launch --new org.workstation.Lazygit ghostty --class=org.workstation.Lazygit --gtk-single-instance=false -e ~/.local/bin/ws-center tool-run lazygit
 
 # Superfile
-bindsym $mod+Shift+f exec ~/.local/bin/ws-launch --focus org.gnome.Nautilus nautilus
+bindsym $mod+Shift+f exec ~/.local/bin/ws-launch --new org.gnome.Nautilus nautilus
 
 # System monitor
-bindsym $mod+Shift+t exec ~/.local/bin/ws-launch --focus org.workstation.Btop ghostty --class=org.workstation.Btop --gtk-single-instance=false -e btop
+bindsym $mod+Shift+t exec ~/.local/bin/ws-launch --new org.workstation.Btop ghostty --class=org.workstation.Btop --gtk-single-instance=false -e btop
 
 # Graphical applications
 bindsym $mod+Shift+Return exec ~/.local/bin/ws-launch --new chromium /usr/bin/chromium
@@ -185,6 +201,7 @@ bindsym $mod+Shift+Alt+o exec ~/.local/bin/ws-launch --new --web outlook
 bindsym $mod+Shift+Alt+t exec ~/.local/bin/ws-launch --new --web twitch
 bindsym $mod+Shift+Alt+u exec ~/.local/bin/ws-launch --new --web udemy
 bindsym $mod+Shift+Alt+n exec ~/.local/bin/ws-launch --new nm-connection-editor gtk-launch nm-connection-editor.desktop
+bindsym $mod+Shift+k exec ~/.local/bin/ws-launch --new antigravity-app gtk-launch antigravity-app.desktop
 bindsym $mod+Shift+Alt+r exec ~/.local/bin/ws-launch --new ai.storyteller.artcraft-launcher gtk-launch ai.storyteller.artcraft-launcher.desktop
 bindsym $mod+Shift+Alt+l exec ~/.local/bin/ws-launch --new blueman-manager gtk-launch blueman-manager.desktop
 bindsym $mod+Shift+Alt+w exec ~/.local/bin/ws-launch --new org.workstation.Camera gtk-launch org.workstation.Camera.desktop
@@ -225,8 +242,8 @@ bindsym $mod+Shift+s exec ~/.local/bin/ws-launch --new --web maps
 bindsym $mod+Shift+y exec ~/.local/bin/ws-launch --new --web youtube
 bindsym $mod+Shift+x exec ~/.local/bin/ws-launch --new --web x
 bindsym $mod+Shift+Alt+x exec ~/.local/bin/ws-launch --new chromium /usr/bin/chromium 'https://x.com/compose/post'
-bindsym $mod+Shift+v exec ~/.local/bin/ws-launch --focus com.microsoft.VSCode code
-bindsym $mod+Shift+o exec ~/.local/bin/ws-launch --focus md.obsidian.Obsidian flatpak run md.obsidian.Obsidian
+bindsym $mod+Shift+v exec ~/.local/bin/ws-launch --new com.microsoft.VSCode code
+bindsym $mod+Shift+o exec ~/.local/bin/ws-launch --new md.obsidian.Obsidian flatpak run md.obsidian.Obsidian
 
 
 # ==========================================
@@ -330,6 +347,7 @@ bindsym $mod+Alt+k exec ~/.local/bin/ws-center tool copilot
 bindsym $mod+Alt+o exec ~/.local/bin/ws-center tool opencode
 bindsym $mod+Alt+p exec ~/.local/bin/ws-center tool pi
 bindsym $mod+Alt+i exec ~/.local/bin/ws-center tool gemini
+bindsym $mod+Alt+Shift+s exec ~/.local/bin/ws-center tool antigravity
 bindsym $mod+Alt+z exec ~/.local/bin/ws-center tool k9s
 bindsym $mod+Alt+y exec ~/.local/bin/ws-center tool yazi
 bindsym $mod+Alt+v exec ~/.local/bin/ws-center tool grok
@@ -337,10 +355,10 @@ bindsym $mod+Ctrl+space exec ~/.local/bin/ws wallpaper
 bindsym $mod+slash exec ~/.local/bin/ws scale
 bindsym $mod+Ctrl+w exec ~/.local/bin/ws wallpaper
 bindsym $mod+Ctrl+v exec ~/.local/bin/ws clipboard
-bindsym $mod+Ctrl+p exec ~/.local/bin/ws power
+bindsym $mod+Ctrl+p exec /home/mevan/.local/bin/ws power
 bindsym $mod+Shift+r exec ~/.local/bin/ws record
 bindsym Alt+Print exec ~/.local/bin/ws screenrecord
-bindsym $mod+Escape exec ~/.local/bin/ws power
+bindsym $mod+Escape exec /home/mevan/.local/bin/ws power
 bindsym $mod+Ctrl+n exec ~/.local/bin/ws wifi
 bindsym $mod+F1 exec ~/.local/bin/ws about
 bindsym $mod+Shift+F1 exec ~/.local/bin/ws doctor
@@ -352,6 +370,10 @@ bindsym $mod+Alt+F2 exec ~/.local/bin/ws networks
 bindsym $mod+Ctrl+Alt+F2 exec ~/.local/bin/ws configuration
 bindsym $mod+F3 exec ~/.local/bin/ws system
 for_window [app_id="^pavucontrol$"] floating enable
+# Keep FXSound's startup window out of the workspace while its audio engine runs.
+for_window [app_id="^com[.]fxsound[.]linux$"] move to scratchpad
+for_window [app_id="^fxsound-linux$"] move to scratchpad
+for_window [class="^fxsound-linux$"] move to scratchpad
 for_window [window_type="dialog"] floating enable
 
 # Control center and web apps
@@ -443,10 +465,10 @@ bindsym $mod+Shift+Ctrl+Up move container to output up
 bindsym $mod+Shift+Ctrl+Down move container to output down
 bindsym Ctrl+Alt+Tab focus output right
 bindsym Ctrl+Alt+Shift+Tab focus output left
-bindsym $mod+comma exec swaync-client --skip-wait -a
-bindsym $mod+Shift+comma exec swaync-client --skip-wait -C
-bindsym $mod+Ctrl+comma exec swaync-client --skip-wait -t
-bindsym $mod+Shift+Alt+comma exec swaync-client --skip-wait -op
-bindsym $mod+Ctrl+Alt+comma exec swaync-client --skip-wait -d
+bindsym $mod+comma exec ~/.local/bin/ws notifications toggle-panel
+bindsym $mod+Shift+comma exec ~/.local/bin/ws notifications clear
+bindsym $mod+Ctrl+comma exec ~/.local/bin/ws notifications action-latest
+bindsym $mod+Shift+Alt+comma exec ~/.local/bin/ws notifications open
+bindsym $mod+Ctrl+Alt+comma exec ~/.local/bin/ws notifications dnd
 bindsym --whole-window $mod+button4 workspace prev_on_output
 bindsym --whole-window $mod+button5 workspace next_on_output

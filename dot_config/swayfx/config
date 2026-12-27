@@ -1,0 +1,11 @@
+# Workstation SwayFX profile with short transitions and low compositor overhead.
+include ~/.config/sway/config
+
+# Keep transitions brief to reduce GPU work while preserving responsive feedback.
+animation_duration_ms 300
+
+# Glass surfaces for transparent windows across the desktop.
+blur enable
+blur_xray disable
+blur_passes 4
+blur_radius 6

@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+
+if [ -x /opt/swayfx/bin/sway ]; then
+    export LD_LIBRARY_PATH="/opt/swayfx/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    if /opt/swayfx/bin/sway --version 2>&1 | grep -qi swayfx; then
+        swayfx_bin=/opt/swayfx/bin/sway
+    fi
+fi
+if [ -n "${swayfx_bin:-}" ]; then
+    :
+elif swayfx_bin=$(command -v swayfx 2>/dev/null); then
+    :
+elif [ -x "$HOME/.local/bin/swayfx" ]; then
+    swayfx_bin="$HOME/.local/bin/swayfx"
+else
+    printf '%s\n' 'SwayFX is not installed. Install the SwayFX compositor before selecting this session.' >&2
+    exit 127
+fi
+
+exec "$swayfx_bin" -c "$HOME/.config/swayfx/config" "$@"

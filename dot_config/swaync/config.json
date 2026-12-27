@@ -1,50 +1,89 @@
 {
   "positionX": "right",
   "positionY": "top",
-  "control-center-width": 490,
-  "notification-window-width": 395,
-  "transition-time": 0,
-  "timeout": 4,
+  "layer": "overlay",
+  "control-center-layer": "overlay",
+  "control-center-width": 420,
+  "notification-window-width": 390,
+  "ignore-gtk-theme": true,
+  "transition-time": 180,
+  "timeout": 5,
   "timeout-critical": 0,
-  "widgets": ["title", "dnd", "notifications", "buttons-grid"],
+  "widgets": [
+    "title",
+    "dnd",
+    "mpris",
+    "volume",
+    "backlight",
+    "notifications",
+    "buttons-grid"
+  ],
   "widget-config": {
     "title": {
-      "text": "NOTIFICATIONS",
+      "text": "DISPATCH",
       "clear-all-button": true,
-      "button-text": "Clear"
+      "button-text": "Clear all"
     },
     "dnd": {
-      "text": "Do not disturb"
+      "text": "Silence alerts"
+    },
+    "mpris": {
+      "show-album-art": "always",
+      "loop-carousel": true,
+      "autohide": true
+    },
+    "volume": {
+      "label": "󰕾",
+      "show-per-app": false
+    },
+    "backlight": {
+      "label": "󰃠",
+      "device": "intel_backlight",
+      "subsystem": "backlight",
+      "min": 5
     },
     "notifications": {
       "vexpand": true
     },
     "buttons-grid": {
-      "buttons-per-row": 3,
+      "buttons-per-row": 2,
       "actions": [
         {
-          "label": "  Lo-fi",
+          "label": "󰝟  Mute",
           "type": "toggle",
-          "command": "~/.local/bin/ws lofi",
-          "update-command": "systemctl --user is-active --quiet ws-lofi.service && echo true || echo false"
+          "command": "~/.local/bin/ws audio mute",
+          "update-command": "wpctl get-volume @DEFAULT_AUDIO_SINK@ | grep -q MUTED && echo true || echo false"
         },
         {
-          "label": "  Dictate",
-          "command": "swaync-client -cp; ~/.local/bin/ws dictate"
+          "label": "󰖔  Night",
+          "type": "toggle",
+          "command": "~/.local/bin/ws night",
+          "update-command": "systemctl --user is-active --quiet ws-night.service && echo true || echo false"
         },
         {
-          "label": "  Camera",
-          "command": "swaync-client -cp; ~/.local/bin/ws camera"
+          "label": "󰾅  Power",
+          "command": "~/.local/bin/ws-power-profile toggle && pkill -RTMIN+8 -u $UID -x waybar || true"
+        },
+        {
+          "label": "󰌾  Lock",
+          "command": "swaync-client -cp; ~/.local/bin/ws lock"
         }
       ]
     }
   },
   "fit-to-screen": true,
-  "control-center-margin-top": 8,
-  "control-center-margin-right": 10,
+  "control-center-margin-top": 6,
+  "control-center-margin-right": 6,
+  "control-center-margin-bottom": 8,
+  "control-center-positionY": "top",
   "notification-window-height": -1,
-  "notification-grouping": true,
+  "notification-grouping": false,
   "scripts": {
+    "alert-sound": {
+      "summary": ".*",
+      "exec": "/usr/bin/canberra-gtk-play -i message-new-instant",
+      "run-on": "receive"
+    },
     "open-screenshot": {
       "summary": "^Screenshot$",
       "body": "Screenshot-[\\w-]+\\.png",
@@ -52,8 +91,6 @@
       "run-on": "action"
     }
   },
-  "control-center-positionY": "top",
-  "control-center-margin-bottom": 12,
   "relative-timestamps": true,
   "keyboard-shortcuts": true
 }

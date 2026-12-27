@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """Check Waybar templates, local actions and status glyph spacing offline."""
 
-import gi, json, shlex, shutil, sys
+import gi, json, re, shlex, shutil, subprocess, sys
 from pathlib import Path
 
 gi.require_version("Gtk", "3.0")
@@ -17,28 +17,57 @@ template = (cfg / "workstation/templates/waybar.css").read_text()
 palettes = json.loads((cfg / "workstation/palettes.json").read_text())
 for palette in palettes.values():
     Gtk.CssProvider().load_from_data(render(template, palette).encode())
-face = template.split('font-family: "')[1].split('"')[0]
+face = re.search(r'font-family:\s*"([^"]+)"', template, re.S).group(1)
+resolved = subprocess.check_output(
+    ["fc-match", "-f", "%{family}", face], text=True
+).strip().split(",")
+face_installed = face in resolved
 layout = Pango.Layout.new(PangoCairo.FontMap.get_default().create_context())
-layout.set_font_description(Pango.FontDescription.from_string(face + " 13"))
-for glyph in "󰃠":
+description = Pango.FontDescription()
+description.set_family(face)
+description.set_size(13 * Pango.SCALE)
+layout.set_font_description(description)
+for glyph in "󰃠󰀝󰀟":
     layout.set_text(glyph, -1)
     ink, box = layout.get_pixel_extents()
     assert not layout.get_unknown_glyphs_count()
-    assert ink.x >= -2 and ink.x + ink.width <= box.width + 2, (
-        glyph,
-        ink.width,
-        box.width,
-    )
+    if face_installed:
+        assert ink.x >= -2 and ink.x + ink.width <= box.width + 2, (
+            face,
+            glyph,
+            ink.width,
+            box.width,
+        )
+assert "custom/airplane" in bar["modules-right"]
+assert bar["height"] == 48 and bar["tray"]["icon-size"] == 22
+assert "font-size: 20pt" in template and "font-size: 14pt" in template
+assert "transition: 120ms cubic-bezier(0.23, 1, 0.32, 1);" in template
+assert "#workspaces button.visible:not(.focused):hover" in template
+assert "#workspaces button.focused:hover" in template
+assert "background: alpha(@accent, 0.10);" in template
+assert "background: alpha(@surface, 0.92);" in template
+assert "#custom-pomodoro" in template
+assert "border-right: 1px solid alpha(@surface, 0.90);" in template
+assert "box-shadow: inset 3px 0 @accent;" in template
+assert "background: alpha(@surface, 0.76);" in template
+assert "$block_audio" not in template and "$block_net" not in template
+assert '<span size="larger">{windows}</span>' in bar["sway/workspaces"]["format"]
+assert bar["custom/airplane"]["return-type"] == "json"
+assert bar["custom/airplane"]["on-click"] == "$HOME/.local/bin/ws-airplane toggle"
+pomodoro = bar["custom/pomodoro"]
+assert "custom/pomodoro" in bar["modules-left"] and pomodoro["interval"] == 1
+assert pomodoro["on-click"] == "~/.local/bin/ws-pomodoro bar-click"
+assert pomodoro["on-click-right"] == "~/.local/bin/ws-pomodoro panel"
 count = 0
-for module in bar["modules-right"] + bar["group/metrics"]["modules"]:
+for module in bar["modules-left"] + bar["modules-right"] + bar["group/metrics"]["modules"]:
     for event, action in bar[module].items():
         if not event.startswith("on-"):
             continue
         program = shlex.split(action)[0]
-        if program.startswith("~/.local/bin/"):
+        if program.startswith(("~/.local/bin/", "$HOME/.local/bin/")):
             assert (cfg.parent / "dot_local/bin" / Path(program).name).is_file()
         else:
             assert shutil.which(program), program
         count += 1
 assert bar["group/metrics"]["drawer"]["click-to-reveal"]
-print(len(palettes), "themes, 8 glyphs and", count, "action targets checked")
+print(len(palettes), "themes, 10 glyphs and", count, "action targets checked")

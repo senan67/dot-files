@@ -1,0 +1,3 @@
+#!/bin/sh
+# Keep the Waybar and dock visible while filling the usable workspace.
+exec "$HOME/.local/bin/ws-maximize" --bars "$@"

@@ -9,6 +9,9 @@ else
   mkdir -p -m 700 "$run"
 fi
 export CLIPHIST_DB_PATH="$run/workstation-clipboard.db"
+if [[ -n ${SWAYSOCK:-} && -n ${WAYLAND_DISPLAY:-} ]]; then
+  export GDK_BACKEND=wayland
+fi
 action_failed() {
   local ws_exit_code=$?
   notify-send --app-name=Workstation 'Action failed' "Could not complete $1 (exit $ws_exit_code). Open System & help → Diagnostics for details." >&2 || true
@@ -16,14 +19,10 @@ action_failed() {
 }
 trap 'action_failed "${1:-menu}"' ERR
 osd() { swayosd-client --custom-progress "$(awk -v n="$2" 'BEGIN {if (n > 100) n=100; print n/100}')" --custom-progress-text "$1" 2>/dev/null || { ws-osd "$1" "$2" & } }
-# Adopt dock updates from the live desktop without restarting the bar.
-case ${1:-menu} in
-  menu | apps | settings | music)
-    if [[ -x $HOME/.local/bin/ws-dock-refresh ]]; then
-      "$HOME/.local/bin/ws-dock-refresh" >/dev/null 2>&1 || true
-    fi
-    ;;
-esac
+# The Workstation launcher works independently of the optional task dock.
+if [[ $# -eq 0 || ${1:-} == menu ]]; then
+  exec ws-center menu
+fi
 case ${1:-menu} in
   plugin)
     shift
@@ -36,7 +35,7 @@ case ${1:-menu} in
   clipboard | picker | record | dictate | camera) exec ws-capture "$@" ;;
   screenrecord) exec ws-capture record --menu ;;
   capture) exec ws-center capture ;;
-  menu | apps | terminal-tools | links | profiles | profile-tools | projects | functionhelp | toolhelp | status | benchmark | doctor | update | preview-updates | refresh-rates | security | validate | apply | ai | docker | devops | kubernetes | backup | rollback | restore | recovery | learn | appearance | networks | configuration | system) exec ws-center "${1:-menu}" ;;
+  menu | apps | terminal-tools | links | profiles | profile-tools | projects | functionhelp | toolhelp | status | benchmark | doctor | update | preview-updates | refresh-rates | security | validate | apply | ai | docker | devops | kubernetes | backup | rollback | restore | recovery | learn | appearance | networks | configuration | system | ssh) exec ws-center "${1:-menu}" ;;
   theme)
     shift
     exec ws-theme "$@"
@@ -113,13 +112,34 @@ case ${1:-menu} in
     exec systemd-run --user --quiet --collect --unit=ws-lofi "$HOME/.local/bin/ws-lofi" play
     ;;
   notifications)
-    systemctl --user start swaync.service >/dev/null 2>&1 || true
-    if [[ ${2:-} == dnd ]]; then
-      exec swaync-client --skip-wait --toggle-dnd
+    # Mako and SwayNC both claim org.freedesktop.Notifications. Retire Mako
+    # before starting SwayNC so it can own the bus name and show the panel.
+    systemctl --user stop mako.service >/dev/null 2>&1 || true
+    pkill -u "$UID" -x mako >/dev/null 2>&1 || true
+    # SwayNC can be left in systemd's start-limit state after Mako held the
+    # notification bus. Clear that stale failure before retrying the daemon.
+    systemctl --user reset-failed swaync.service >/dev/null 2>&1 || true
+    if ! systemctl --user start swaync.service; then
+      if ! pgrep -u "$UID" -x swaync >/dev/null 2>&1; then
+        mkdir -p -m 700 "$run"
+        swaync >>"$run/swaync.log" 2>&1 &
+      fi
     fi
-    swaync-client --skip-wait -R >/dev/null 2>&1 || true
-    swaync-client --skip-wait -rs >/dev/null 2>&1 || true
-    exec swaync-client --skip-wait --open-panel
+    case ${2:-open} in
+      open) client_args=(--open-panel) ;;
+      toggle-panel | toggle) client_args=(--toggle-panel) ;;
+      action-latest) client_args=(-a) ;;
+      clear) client_args=(-C) ;;
+      close-latest) client_args=(--close-latest) ;;
+      dnd) client_args=(--toggle-dnd) ;;
+      *) echo "Unknown notification action: ${2}" >&2; exit 2 ;;
+    esac
+    for attempt in {1..10}; do
+      if swaync-client "${client_args[@]}"; then exit 0; fi
+      sleep 0.1
+    done
+    echo "SwayNC did not respond. Check $run/swaync.log and journalctl --user -u swaync.service." >&2
+    exit 1
     ;;
   desktop)
     if swaymsg -t get_workspaces | jq -e 'any(.[]; .focused and .name=="Desktop")' >/dev/null; then

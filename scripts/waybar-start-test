@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Reload an existing Waybar on Sway config reload, or start one once."""
+
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+helper = Path("dot_local/bin/ws-waybar-start").resolve()
+
+with tempfile.TemporaryDirectory(prefix="ws-waybar-start-") as temp:
+    home = Path(temp)
+    bindir = home / "bin"
+    bindir.mkdir()
+    calls = home / "calls"
+    for name, script in {
+        "pgrep": "#!/bin/sh\n[ -n \"$WS_WAYBAR_RUNNING\" ]\n",
+        "pkill": "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$WS_WAYBAR_CALLS\"\nexit 0\n",
+        "waybar": "#!/bin/sh\nprintf launched >> \"$WS_WAYBAR_CALLS\"\n",
+    }.items():
+        path = bindir / name
+        path.write_text(script)
+        path.chmod(0o700)
+    env = {
+        **os.environ,
+        "PATH": str(bindir) + ":" + os.environ["PATH"],
+        "WS_WAYBAR_CALLS": str(calls),
+        "WS_WAYBAR_RUNNING": "1",
+        "XDG_CURRENT_DESKTOP": "sway:wlroots",
+    }
+    result = subprocess.run([helper], env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert calls.read_text().startswith("-USR2 "), calls.read_text()
+    calls.unlink()
+    env.pop("WS_WAYBAR_RUNNING")
+    result = subprocess.run([helper], env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert calls.read_text() == "launched"
+    calls.unlink()
+    env["XDG_CURRENT_DESKTOP"] = "KDE"
+    result = subprocess.run([helper], env=env, capture_output=True, text=True)
+    assert result.returncode == 0 and not calls.exists(), "Waybar must not run under Plasma"
+
+print("Waybar reloads in place and starts once when absent")

@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Check safe SSH host discovery and Workstation quick-connect routing."""
+
+from pathlib import Path
+import runpy
+import tempfile
+from unittest.mock import patch
+
+root = Path(__file__).resolve().parents[1]
+import sys
+sys.path.insert(0, str(root / "dot_config/workstation"))
+from ssh_hosts import aliases
+
+with tempfile.TemporaryDirectory() as folder:
+    home = Path(folder)
+    ssh = home / ".ssh"
+    (ssh / "config.d").mkdir(parents=True)
+    (ssh / "config").write_text(
+        "Host prod production\n  HostName private.example\n"
+        "  IdentityFile ~/.ssh/id_ed25519\n"
+        "Host *.example.com\nHost !excluded\n"
+        "Include ~/.ssh/config.d/*.conf\n"
+    )
+    (ssh / "config.d/servers.conf").write_text("Host staging\n HostName 192.0.2.4\n")
+    outside = home / "outside.conf"
+    outside.write_text("Host external-secret\n")
+    (ssh / "config.d/external.conf").symlink_to(outside)
+    assert aliases(ssh / "config") == ["prod", "production", "staging"]
+
+center = runpy.run_path(str(root / "dot_local/bin/ws-center"))
+with tempfile.TemporaryDirectory() as folder:
+    home = Path(folder)
+    ssh = home / ".ssh"
+    ssh.mkdir()
+    (ssh / "config").write_text("Host buildbox\nHost prod\n")
+    selected = []
+    with patch.dict(
+        center["ssh_connections"].__globals__,
+        home=home,
+        choose=lambda title, rows: selected.append((title, rows)) or 1,
+        terminal=lambda *args: selected.append(args),
+    ):
+        center["ssh_connections"]()
+    assert selected[0][1][:2] == [
+        ("buildbox", "", ("connect", "buildbox")),
+        ("prod", "", ("connect", "prod")),
+    ]
+    assert selected[1] == ("ssh", "prod")
+
+with tempfile.TemporaryDirectory() as folder:
+    home = Path(folder)
+    selected = []
+    with patch.dict(
+        center["ssh_connections"].__globals__,
+        home=home,
+        choose=lambda title, rows: len(rows) - 1,
+        run=lambda *args: selected.append(args),
+    ):
+        center["ssh_connections"]()
+    config = home / ".ssh/config"
+    assert config.is_file() and "Host my-server" in config.read_text()
+    assert config.stat().st_mode & 0o777 == 0o600
+    assert (home / ".ssh").stat().st_mode & 0o777 == 0o700
+    assert selected == [("ghostty", "--gtk-single-instance=false", "-e", "nano", config)]
+
+print("SSH config aliases and quick-connect menu passed")

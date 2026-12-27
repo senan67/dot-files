@@ -169,12 +169,18 @@ def style(rel, data, name, old=DEFAULT, size=None):
         return value
 
     if rel == "waybar/style.css":
-        data = data.replace('"JetBrainsMono Nerd Font Propo", ', "")
+        bar_name = name
+        if " Nerd Font" in name and " Nerd Font Mono" not in name:
+            candidate = name.replace(" Nerd Font", " Nerd Font Mono", 1)
+            if candidate in families():
+                bar_name = candidate
+        bar_families = list(
+            dict.fromkeys((name, bar_name, "JetBrainsMono Nerd Font Mono"))
+        )
+        family_list = ", ".join('"' + family + '"' for family in bar_families)
         data = re.sub(
             r"(?m)^(\s*font-family:\s*).*?;",
-            lambda m: (
-                m[1] + '"' + name + '", "JetBrainsMono Nerd Font Propo", monospace;'
-            ),
+            lambda m: m[1] + family_list + ", monospace;",
             data,
             count=1,
         )
@@ -186,85 +192,6 @@ def write(file, text):
     with tempfile.NamedTemporaryFile(mode="w", dir=file.parent, delete=False) as f:
         f.write(text)
     os.replace(f.name, file)
-
-
-def browser_profiles(size, seed=False, family=None):
-    """Set Chromium's page font size, including its fresh default profile."""
-    roots = [
-        Path.home() / "snap/chromium/common/chromium",
-        Path.home() / ".config/chromium",
-        Path.home() / ".local/share/workstation/web",
-    ]
-    default_file = roots[0] / "Default/Preferences"
-    family = family or current()
-    def match(generic):
-        try:
-            return sp.check_output(
-                ["fc-match", "-f", "%{family[0]}", generic],
-                text=True,
-                timeout=3,
-            ).strip()
-        except (OSError, sp.SubprocessError):
-            return generic
-
-    sans_family = match("sans-serif")
-    serif_family = match("serif")
-    if seed and not default_file.exists() and not default_file.is_symlink():
-        default_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        default_file.write_text("{}\n")
-    for root in roots:
-        if not root.exists():
-            continue
-        for file in [root / "Default/Preferences", *root.glob("*/Default/Preferences")]:
-            if (
-                file.is_symlink()
-                or not file.exists()
-                or (file.parent.parent / "SingletonLock").is_symlink()
-            ):
-                continue
-            try:
-                data = json.loads(file.read_text())
-                webprefs = data.setdefault("webkit", {}).setdefault("webprefs", {})
-                webprefs["default_font_size"] = round(size * 96 / 72 * 0.88)
-                webprefs["default_fixed_font_size"] = round(size * 96 / 72 * 0.78)
-                webprefs["standard_font_family"] = sans_family
-                webprefs["sans_serif_font_family"] = sans_family
-                webprefs["serif_font_family"] = serif_family
-                webprefs["fixed_font_family"] = family
-                write(file, json.dumps(data, separators=(",", ":")))
-            except (OSError, ValueError):
-                continue
-
-
-def update_browser_theme(name, size):
-    """Update the live page stylesheet and ask the extension to reapply it."""
-    stylesheet = CONFIG / "workstation/chatgpt-theme/browser.css"
-    if not stylesheet.is_file() or stylesheet.is_symlink():
-        return
-    data = stylesheet.read_text()
-    data, size_changes = re.subn(
-        r"(?m)^(html\s*\{\s*font-size:\s*)[0-9.]+%\s*(!important;\s*\})$",
-        lambda match: match[1] + f"{size / 12 * 100:.2f}% " + match[2],
-        data,
-        count=1,
-    )
-    data, family_changes = re.subn(
-        r'(?m)^(body, body \*[^\n]*\{\s*font-family:\s*)[^;]+(!important;\s*\})$',
-        lambda match: match[1] + json.dumps(name) + ", monospace " + match[2],
-        data,
-        count=1,
-    )
-    if not size_changes or not family_changes:
-        return
-    if data != stylesheet.read_text():
-        write(stylesheet, data)
-    bridge = CONFIG.parent / ".local/bin/ws-theme-native-host"
-    if bridge.is_file() and os.access(bridge, os.X_OK):
-        try:
-            sp.run([str(bridge), "--notify"], timeout=0.5, check=False,
-                   stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-        except (OSError, sp.TimeoutExpired):
-            pass
 
 
 def apply(name, size=None):
@@ -295,8 +222,6 @@ def apply(name, size=None):
         for file in written:
             write(file, changes[file][0])
         raise
-    browser_profiles(size, family=name)
-    update_browser_theme(name, size)
     for key in ("font-name", "document-font-name", "monospace-font-name"):
         try:
             sp.run(

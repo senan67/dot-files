@@ -3,6 +3,9 @@
 
 import json
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 
 root = Path(__file__).resolve().parents[1]
 apps = json.loads((root / "dot_config/workstation/apps.json").read_text())
@@ -15,12 +18,11 @@ groups = {
     "AI helpers": ["chatgpt", "claude", "gemini", "grok"],
     "Work and learning": ["github", "udemy"],
     "Media and browser tools": ["youtube", "twitch", "spotify", "chrome-web-store"],
-    "Other sites": ["whatsapp", "x"],
+    "Meetings and chat": ["discord", "zoom", "google-meet", "teams"],
+    "News and community": ["reddit"],
+    "Other sites": ["whatsapp", "x", "linkedin", "yandex"],
 }
-print("\nChoose web apps to add. You can skip any group.")
-print("This only adds shortcuts. Sign in on each site when you open it.\n")
-selected = set()
-number = 1
+print("\nChoose web apps to add. This only adds shortcuts; sign in on each site when you open it.\n")
 choices = []
 for group, keys in groups.items():
     print(group)
@@ -28,16 +30,36 @@ for group, keys in groups.items():
         if key not in apps:
             continue
         name = apps[key][0]
-        print(f"  {number}. {name}")
-        choices.append(key)
-        number += 1
+        choices.append((f"{group}  ·  {name}", key))
+        print(f"  {name}  [{key}]")
     print()
-answer = input("Enter numbers separated by spaces, or press Enter to skip: ").split()
-for item in answer:
-    if not item.isdigit() or not 1 <= int(item) <= len(choices):
-        print(f"Ignoring unknown choice: {item}")
-        continue
-    selected.add(choices[int(item) - 1])
+selected = set()
+if shutil.which("fzf") and sys.stdin.isatty() and sys.stdout.isatty():
+    rows = "".join(f"{label}\t{key}\n" for label, key in choices)
+    result = subprocess.run(
+        [
+            "fzf", "--multi", "--delimiter=\t", "--with-nth=1",
+            "--height=80%", "--layout=reverse", "--border",
+            "--prompt=Web apps > ",
+            "--header=Tab selects · Enter adds · Esc skips",
+        ],
+        input=rows,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode == 0:
+        selected = {line.rsplit("\t", 1)[-1] for line in result.stdout.splitlines()}
+else:
+    aliases = {key: key for _, key in choices}
+    aliases.update({apps[key][0].lower().replace(" ", "-"): key for _, key in choices})
+    answer = input("Enter app names or keys separated by spaces (Enter to skip): ")
+    for item in answer.replace(",", " ").split():
+        key = aliases.get(item.lower())
+        if key:
+            selected.add(key)
+        else:
+            print(f"Ignoring unknown app: {item}")
 state.parent.mkdir(parents=True, exist_ok=True)
 state.write_text(json.dumps(sorted(selected), indent=2) + "\n")
 state.chmod(0o600)

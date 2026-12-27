@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+
+theme_file="$HOME/.local/state/workstation/current-theme"
+theme=Everforest
+if [ -r "$theme_file" ]; then
+  IFS= read -r theme < "$theme_file" || [ -n "${theme:-}" ]
+fi
+[ -n "${theme:-}" ] || exit 0
+exec "$HOME/.local/bin/ws-theme" "$theme"

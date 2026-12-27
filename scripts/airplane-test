@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Verify airplane mode toggles and restores only previously enabled radios."""
+
+from pathlib import Path
+import sys
+import json
+import os
+import subprocess
+import tempfile
+
+sys.path.insert(0, str(Path("dot_config/workstation").resolve()))
+from airplane import AirplaneError, status, toggle
+
+
+def mock(radios, bt):
+    calls = []
+
+    def run(args):
+        calls.append(args)
+        if args[:2] == ["nmcli", "radio"]:
+            if len(args) == 3:
+                return "enabled" if radios[args[2]] else "disabled"
+            radios[args[2]] = args[3] == "on"
+            return ""
+        if args == ["bluetoothctl", "show"]:
+            if bt[0] is None:
+                raise AirplaneError("Cannot run bluetoothctl: No such file or directory")
+            return "Controller 00:00\n\tPowered: " + ("yes" if bt[0] else "no")
+        if args[:2] == ["bluetoothctl", "power"]:
+            if bt[0] is None:
+                raise AirplaneError("No default controller available")
+            bt[0] = args[2] == "on"
+            return ""
+        raise AssertionError(args)
+
+    return run, calls
+
+
+with tempfile.TemporaryDirectory() as temp:
+    home = Path(temp)
+    radios, bt = {"wifi": True, "wwan": False}, [False]
+    run, calls = mock(radios, bt)
+    first = toggle(home, run)
+    assert first["class"] == "enabled"
+    assert radios == {"wifi": False, "wwan": False} and bt == [False]
+    saved = home / ".local/state/workstation/airplane.json"
+    assert saved.exists() and saved.stat().st_mode & 0o777 == 0o600
+    assert status(home, run)["class"] == "enabled"
+    second = toggle(home, run)
+    assert second["class"] == "disabled"
+    assert radios == {"wifi": True, "wwan": False} and bt == [False]
+    assert not saved.exists()
+
+with tempfile.TemporaryDirectory() as temp:
+    home = Path(temp)
+    radios, bt = {"wifi": False, "wwan": True}, [True]
+    run, calls = mock(radios, bt)
+    toggle(home, run)
+    assert radios == {"wifi": False, "wwan": False} and bt == [False]
+    toggle(home, run)
+    assert radios == {"wifi": False, "wwan": True} and bt == [True]
+
+with tempfile.TemporaryDirectory() as temp:
+    home = Path(temp)
+    radios, bt = {"wifi": True, "wwan": False}, [None]
+    run, calls = mock(radios, bt)
+    toggle(home, run)
+    toggle(home, run)
+    assert radios == {"wifi": True, "wwan": False}
+    assert not any(args[:2] == ["bluetoothctl", "power"] for args in calls)
+
+# Waybar must retain the airplane block even when NetworkManager is unavailable.
+with tempfile.TemporaryDirectory(prefix="ws-airplane-unavailable-") as temp:
+    home = Path(temp)
+    config = home / ".config/workstation"
+    bindir = home / "bin"
+    config.mkdir(parents=True)
+    bindir.mkdir()
+    (config / "airplane.py").write_text(
+        Path("dot_config/workstation/airplane.py").read_text()
+    )
+    nmcli = bindir / "nmcli"
+    nmcli.write_text("#!/bin/sh\necho 'NetworkManager unavailable' >&2\nexit 1\n")
+    nmcli.chmod(0o700)
+    result = subprocess.run(
+        [Path("dot_local/bin/ws-airplane").resolve(), "status"],
+        env={
+            **os.environ,
+            "HOME": str(home),
+            "PATH": str(bindir) + ":" + os.environ["PATH"],
+        },
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["class"] == "unavailable"
+
+print("Airplane mode preserves and restores prior Wi-Fi, WWAN, and Bluetooth state")

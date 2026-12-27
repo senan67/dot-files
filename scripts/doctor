@@ -10,7 +10,12 @@ done
 while read -r line; do
   line=${line%%#*}
   for pkg in $line; do
-    [[ $(dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null) == installed ]] || echo "Check package $pkg"
+    if [[ $(dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null) == installed ]]; then
+      continue
+    fi
+    # Some entries, notably VS Code, are installed as user-managed binaries
+    # so they can be updated independently of the distro package manager.
+    command -v "$pkg" >/dev/null 2>&1 || echo "Check package $pkg"
   done
 done <packages.apt
 while read -r line; do

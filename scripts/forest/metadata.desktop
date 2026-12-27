@@ -1,7 +1,0 @@
-[SddmGreeterTheme]
-Name=Forest
-Description=Centered clock and password
-Type=sddm-theme
-MainScript=Main.qml
-Theme-Id=forest
-QtVersion=6

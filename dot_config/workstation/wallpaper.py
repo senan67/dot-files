@@ -13,7 +13,7 @@ state = home / ".local/state/workstation"
 state.mkdir(exist_ok=True, parents=True)
 import json
 
-from background import collections, themed
+from background import SHARED_WALLPAPERS, bundled, collections, shared_themed, themed
 
 
 def refresh():
@@ -25,12 +25,16 @@ def refresh():
     )
     current = collections(home, theme)[0]
     folder = home / "Pictures/Wallpapers/Themes" / theme
+    packaged = home / ".config/workstation/wallpapers" / theme
+    shared = SHARED_WALLPAPERS / "Themes" / theme
+    if not shared.is_dir():
+        shared = Path(__file__).resolve().parents[2] / "wallpapers" / "Themes" / theme
     # Keep the chooser scoped to this palette's wallpaper folder. Searching
     # current.parent also walks every sibling theme and floods the gallery.
-    roots = [folder, current]
-    matches = themed(home, theme)
+    roots = [folder, current, packaged, shared]
+    matches = themed(home, theme) + bundled(home, theme) + shared_themed(theme)
     if matches and "--next" in sys.argv:
-        roots = [folder]
+        roots = [folder, current, packaged, shared]
     if matches and choice == "auto":
         choice = str(matches[0])
     items = [("󰸉   Theme default", ""), ("󰏘   Solid color", "")]

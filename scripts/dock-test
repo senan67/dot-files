@@ -6,6 +6,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 root = Path(__file__).resolve().parents[1]
+dock_source = (root / "dot_local/bin/ws-dock").read_text()
+assert 'Layer.set_anchor(win, Layer.Edge.BOTTOM, True)' in dock_source
+assert 'box.set_halign(Gtk.Align.START)' not in dock_source
+assert 'box.pack_start(launcher, False, False, 0)' in dock_source
+assert 'launcher_icon(icon, 50, palette)' in dock_source
+assert 'border-radius:0;color:{palette["fg"]}' in dock_source
+assert 'c.rectangle(x, 3, segment_width, 3)' in dock_source
 dock = runpy.run_path(str(root / "dot_local/bin/ws-dock"))
 mini = runpy.run_path(str(root / "dot_local/bin/ws-minimize"))
 box = dict(x=0, y=36, width=900, height=800)

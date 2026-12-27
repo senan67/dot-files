@@ -1,0 +1,9 @@
+#!/usr/bin/python3
+"""Prepare Workstation shortcuts before Plasma's shortcut daemon starts."""
+import os
+from pathlib import Path
+import sys
+config = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config')))
+sys.path.insert(0, str(config / 'workstation'))
+from plasma_shortcuts import apply
+print(f'Workstation Plasma shortcut files updated: {apply()}')

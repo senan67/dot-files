@@ -2,8 +2,10 @@
 Description=Workstation osd
 PartOf=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
+ConditionEnvironment=SWAYSOCK
 
 [Service]
+ExecCondition=/bin/sh -c 'case "$$XDG_CURRENT_DESKTOP" in *sway*|*Sway*) exit 0;; *) exit 1;; esac'
 ExecStart=/usr/bin/swayosd-server
 ExecStartPost=/usr/bin/gdbus wait --session --timeout=2 org.erikreider.swayosd-server
 Restart=on-failure

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Workstation Theme Sync
+Comment=Apply the current workstation colors to Plasma and its lock screen
+Exec=/bin/sh -c "exec ~/.local/bin/ws-theme-session"
+OnlyShowIn=KDE;
+X-GNOME-Autostart-enabled=true

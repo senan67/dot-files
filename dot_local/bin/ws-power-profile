@@ -12,7 +12,7 @@ from pathlib import Path
 STATE = Path.home() / ".local/state/workstation/power-profile-auto"
 PROFILE_DIR = Path.home() / ".local/state/workstation/power-profiles"
 BRIGHTNESS_STATE = Path.home() / ".local/state/workstation/power-profile-brightness.json"
-DEFAULTS = {"ac": "performance", "battery": "power-saver"}
+DEFAULTS = {"ac": "balanced", "battery": "power-saver"}
 BRIGHTNESS_LIMIT = 70
 
 
@@ -352,7 +352,12 @@ def main(args):
     if action == "watch":
         watch()
     elif action == "toggle":
-        set_manual("balanced" if profile() == "power-saver" else "power-saver")
+        order = [p for p in ("power-saver", "balanced", "performance") if p in available_profiles()]
+        if not order:
+            order = ["power-saver", "balanced", "performance"]
+        current = profile()
+        next_profile = order[(order.index(current) + 1) % len(order)] if current in order else order[0]
+        set_manual(next_profile)
     elif action in ("power-saver", "balanced", "performance"):
         set_manual(action)
     elif action == "status":

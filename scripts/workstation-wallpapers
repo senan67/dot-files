@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+action=${1:-install}
+source_dir="$root/wallpapers"
+shared_dir=/usr/local/share/workstation/wallpapers
+version=$(cat "$source_dir/VERSION")
+
+case $action in
+  check)
+    ;;
+  install)
+    if [[ $EUID -eq 0 ]]; then
+      echo 'Run this as your normal user; it will use sudo for the shared install.' >&2
+      exit 1
+    fi
+    ;;
+  *)
+    echo "Usage: $0 {check|install}" >&2
+    exit 2
+    ;;
+esac
+
+if [[ ! -d $source_dir ]]; then
+  echo "Wallpaper directory not found: $source_dir" >&2
+  exit 1
+fi
+if find "$source_dir" -type l -print -quit | grep -q .; then
+  echo "Wallpaper directory contains a symlink; refusing to copy it: $source_dir" >&2
+  exit 1
+fi
+count=$(find "$source_dir" -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) | wc -l)
+if [[ $count -eq 0 ]]; then
+  echo "No supported wallpaper images found in $source_dir" >&2
+  exit 1
+fi
+
+if [[ $action == check ]]; then
+  printf '%s repository wallpapers ready for all users (%s)\n' "$count" "$source_dir"
+  exit 0
+fi
+
+if [[ -r $shared_dir/.workstation-version && $(cat "$shared_dir/.workstation-version") == "$version" ]]; then
+  echo "Wallpaper library version $version is already installed for all users."
+  exit 0
+fi
+
+sudo install -d -m 0755 "$shared_dir"
+sudo cp -a "$source_dir"/. "$shared_dir"/
+sudo chown -R root:root "$shared_dir"
+sudo find "$shared_dir" -type d -exec chmod 0755 {} +
+sudo find "$shared_dir" -type f -exec chmod 0644 {} +
+printf '%s\n' "$version" | sudo tee "$shared_dir/.workstation-version" >/dev/null
+printf 'Installed %s wallpapers for all users in %s\n' "$count" "$shared_dir"

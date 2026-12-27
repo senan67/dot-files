@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Verify K9s skin rendering and global selection without PyYAML dependency."""
+
+import json
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path("dot_config/workstation").resolve()))
+from k9s_theme import render, select_skin
+
+palettes = json.loads(Path("dot_config/workstation/palettes.json").read_text())
+assert palettes
+for palette in palettes.values():
+    skin = render(palette)
+    for value in (palette["bg"], palette["fg"], palette["accent"], palette["secondary"], palette["muted"], palette["surface"], palette["red"], palette["green"]):
+        assert f'"{value}"' in skin, value
+    assert f'bgColor: "{palette["bg"]}"' in skin
+    assert f'focusColor: "{palette["accent"]}"' in skin
+
+cases = {
+    "": "k9s:\n  ui:\n    skin: workstation\n",
+    "refreshRate: 3\n": "refreshRate: 3\nk9s:\n  ui:\n    skin: workstation\n",
+    "k9s:\n  ui:\n    skin: dracula\n    noIcons: true\n": "k9s:\n  ui:\n    skin: workstation\n    noIcons: true\n",
+    "k9s:\n  refreshRate: 3\n  ui:\n    noIcons: true\nother: yes\n": "k9s:\n  refreshRate: 3\n  ui:\n    skin: workstation\n    noIcons: true\nother: yes\n",
+}
+for source, expected in cases.items():
+    selected = select_skin(source)
+    assert selected == expected, repr((source, selected, expected))
+    assert select_skin(selected) == selected
+
+print(f"K9s skin rendering and selection passed for all {len(palettes)} palettes")

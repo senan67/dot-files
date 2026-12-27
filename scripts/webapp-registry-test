@@ -9,6 +9,16 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "dot_local/bin/ws-webapp"
+source_apps = json.loads((ROOT / "dot_config/workstation/apps.json").read_text())
+assert source_apps["linkedin"] == ["LinkedIn", "https://www.linkedin.com/"]
+assert source_apps["discord"] == ["Discord", "https://discord.com/app"]
+assert source_apps["zoom"] == ["Zoom", "https://app.zoom.us/wc/home"]
+assert source_apps["google-meet"] == ["Google Meet", "https://meet.google.com/"]
+assert source_apps["teams"] == ["Microsoft Teams", "https://teams.microsoft.com/"]
+assert source_apps["yandex"] == ["Yandex", "https://yandex.com/"]
+assert source_apps["reddit"] == ["Reddit", "https://www.reddit.com/"]
+linkedin_icon = ROOT / "dot_config/workstation/icons/linkedin.svg"
+assert linkedin_icon.is_file() and "#0A66C2" in linkedin_icon.read_text()
 
 with tempfile.TemporaryDirectory() as temp:
     home = Path(temp)

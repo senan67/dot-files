@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+mkdir -p "$HOME/.local/share/applications"
+update-desktop-database "$HOME/.local/share/applications"
+xdg-mime default org.gnome.Loupe.desktop image/png image/jpeg image/gif image/webp image/tiff
+xdg-mime default org.kde.okular.desktop application/pdf
+
+browser_desktop=$(find /var/lib/snapd/desktop/applications -maxdepth 1 -type f -iname '*chromium*.desktop' -print -quit 2>/dev/null || true)
+if [[ -n $browser_desktop ]]; then
+  browser_desktop=${browser_desktop##*/}
+  xdg-settings set default-web-browser "$browser_desktop" || true
+  xdg-mime default "$browser_desktop" x-scheme-handler/http x-scheme-handler/https text/html || true
+fi
+
+# KDE otherwise assumes Konsole for Terminal=true desktop entries.
+if command -v kwriteconfig6 >/dev/null 2>&1 && command -v ghostty >/dev/null 2>&1; then
+  kwriteconfig6 --file kdeglobals --group General --key TerminalApplication ghostty
+  kwriteconfig6 --file kdeglobals --group General --key TerminalService com.mitchellh.ghostty.desktop
+fi

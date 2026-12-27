@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import ast
 import configparser
 import json
 import re
@@ -8,7 +9,6 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from urllib.parse import urlsplit
 
 HOME = Path.home()
 import os, fcntl, tomllib
@@ -19,6 +19,7 @@ BACKUPS = HOME / ".local/state/workstation-backups"
 
 sys.path.insert(0, str(CONFIG / "workstation"))
 from background import image_for
+from sddm_theme import render as render_sddm, write_shared as write_sddm
 from string import Template
 
 from theme_catalog import catalog
@@ -31,6 +32,28 @@ THEMES = {
 
 def run(*args, check=True):
     return subprocess.run(args, check=check)
+
+
+def set_gsetting(schema, key, value):
+    """Set and read back a setting so a disconnected dconf backend cannot pass silently."""
+    serialized = "true" if value is True else "false" if value is False else repr(value)
+    argument = serialized if isinstance(value, bool) else value
+    run("gsettings", "set", schema, key, argument)
+    actual = subprocess.check_output(
+        ["gsettings", "get", schema, key], text=True
+    ).strip()
+    if actual != serialized:
+        raise RuntimeError(
+            f"Desktop setting {schema} {key} did not persist: expected {serialized}, got {actual or 'empty'}"
+        )
+
+
+def parse_gsetting(value):
+    if value == "true":
+        return True
+    if value == "false":
+        return False
+    return ast.literal_eval(value)
 
 
 def blend(a, b, ratio):
@@ -132,6 +155,56 @@ def save(relative, content):
     pending[relative] = fonts.style(relative, content, selected_font)
 
 
+def kde_rgb(color):
+    return ",".join(str(int(color[i : i + 2], 16)) for i in (1, 3, 5))
+
+
+kde_scheme = ["[General]", "ColorScheme=Workstation", "Name=Workstation", "shadeSortColumn=true", ""]
+for group, normal, alternate, text in (
+    ("Window", bg, surface, fg),
+    ("View", bg, blend(bg, surface, 0.12), fg),
+    ("Button", surface, bg, fg),
+    ("Header", surface, bg, fg),
+    ("Tooltip", surface, bg, fg),
+    ("Complementary", bg, surface, fg),
+    ("Selection", selection, blend(selection, bg, 0.35), accent_text),
+):
+    kde_scheme.extend(
+        [
+            f"[Colors:{group}]",
+            f"BackgroundAlternate={kde_rgb(alternate)}",
+            f"BackgroundNormal={kde_rgb(normal)}",
+            f"DecorationFocus={kde_rgb(accent)}",
+            f"DecorationHover={kde_rgb(accent)}",
+            f"ForegroundActive={kde_rgb(accent)}",
+            f"ForegroundInactive={kde_rgb(muted)}",
+            f"ForegroundLink={kde_rgb(accent_text)}",
+            f"ForegroundNegative={kde_rgb(red)}",
+            f"ForegroundNeutral={kde_rgb(yellow)}",
+            f"ForegroundNormal={kde_rgb(text)}",
+            f"ForegroundPositive={kde_rgb(green)}",
+            f"ForegroundVisited={kde_rgb(secondary)}",
+            "",
+        ]
+    )
+kde_scheme.extend(
+    [
+        "[KDE]",
+        "contrast=4",
+        "",
+        "[WM]",
+        f"activeBackground={kde_rgb(surface)}",
+        f"activeBlend={kde_rgb(fg)}",
+        f"activeForeground={kde_rgb(fg)}",
+        f"inactiveBackground={kde_rgb(bg)}",
+        f"inactiveBlend={kde_rgb(muted)}",
+        f"inactiveForeground={kde_rgb(muted)}",
+        "",
+    ]
+)
+save("color-schemes/Workstation.colors", "\n".join(kde_scheme))
+
+
 # ==========================================
 # SWAY
 # ==========================================
@@ -164,12 +237,26 @@ if image:
     wallpaper = f"output * bg ~/.cache/workstation/walls/{image} fill"
 pattern = r"(?m)^output\s+\*\s+bg\s+.*$"
 
-if wallpaper not in sway.splitlines():
-    live_commands.append(wallpaper)
-if re.search(pattern, sway):
-    sway = re.sub(pattern, wallpaper, sway)
-else:
-    sway += "\n" + wallpaper + "\n"
+# Persist the selected wallpaper in Sway's generated config so a reload keeps
+# the active theme background. Also apply it immediately when selecting a theme.
+live_commands.append(wallpaper)
+sway, count = re.subn(pattern, wallpaper, sway)
+if not count:
+    sway = sway.rstrip() + "\n" + wallpaper + "\n"
+
+sddm_target = Path(
+    os.environ.get(
+        "WORKSTATION_SDDM_THEME_DIR", "/var/lib/workstation-theme/workstation"
+    )
+)
+sddm_rendered = render_sddm(HOME, name, bg, surface, accent, secondary, fg, image)
+sddm_needs_update = sddm_target.is_dir() and any(
+    not (sddm_target / filename).is_file()
+    or (sddm_target / filename).read_bytes() != data
+    for filename, data in sddm_rendered.items()
+)
+if not image and sddm_target.is_dir() and (sddm_target / "wall.jpg").exists():
+    sddm_needs_update = True
 
 binding = "bindsym $mod+Ctrl+t exec ~/.local/bin/ws theme"
 
@@ -244,7 +331,7 @@ fuzzel.write(buf, space_around_delimiters=False)
 # ==========================================
 
 gtk3 = f"""
-@define-color theme_bg_color {bg};
+@define-color theme_bg_color alpha({bg},0.90);
 @define-color theme_fg_color {fg};
 @define-color theme_base_color alpha({bg},0.90);
 @define-color theme_text_color {fg};
@@ -562,136 +649,17 @@ Context=Status
         for key, svg in themed_icons(CONFIG, bg, accent, fg):
             save(folder + "/scalable/apps/" + key + ".svg", svg)
 
-chatgpt_css = Template(
-    (CONFIG / "workstation/chatgpt-theme/theme.css.in").read_text()
-).substitute(
-    scheme="light" if light else "dark",
-    bg=bg,
-    surface=surface,
-    surface3=blend(surface, bg, 0.28),
-    fg=fg,
-    muted=muted,
-    accent=accent,
-    accent_text=accent_text,
-)
-save("workstation/chatgpt-theme/theme.css", chatgpt_css)
-# CSS uses 96 px per inch while desktop preferences are in points. Convert
-# the selected point size instead of shrinking every page to 90% by default.
-font_scale = fonts.current_size() / 12 * 100
-browser_css = f'''/* Keep each website's typeface and native layout. */
-html {{ font-size: {font_scale:.2f}% !important; }}
-html {{
-  color-scheme: {"light" if light else "dark"} !important;
-  scrollbar-color: {accent} {surface};
-}}
-body, body *:not(svg):not(svg *):not(i):not([role="img"]):not([aria-hidden="true"]):not([class*="icon"]):not([class*="Icon"]):not([class*="fa-"]) {{
-  font-family: {json.dumps(selected_font)}, monospace !important;
-}}
-::selection {{ background: {accent} !important; color: {bg} !important; }}
-'''
-save("workstation/chatgpt-theme/browser.css", browser_css)
-configured_apps = json.loads((CONFIG / "workstation/apps.json").read_text())
-app_hosts = sorted(
-    {
-        parts.hostname.lower()
-        for _name, url in configured_apps.values()
-        if (parts := urlsplit(url)).hostname
-    }
-)
-host_aliases = {"google.com": "www.google.com"} if "www.google.com" in app_hosts else {}
-site_marker = f'''(() => {{
-  const supportedHosts = new Set({json.dumps(app_hosts)});
-  const hostAliases = {json.dumps(host_aliases)};
-  const host = hostAliases[location.hostname.toLowerCase()] || location.hostname.toLowerCase();
-  if (!supportedHosts.has(host)) return;
-  const mark = () => {{
-    if (!document.documentElement) return false;
-    document.documentElement.setAttribute("data-workstation-webapp", host);
-    return true;
-  }};
-  if (!mark()) {{
-    const observer = new MutationObserver(() => {{
-      if (mark()) observer.disconnect();
-    }});
-    observer.observe(document, {{ childList: true }});
-  }}
-}})();
-'''
-save("workstation/chatgpt-theme/site-marker.js", site_marker)
-# WhatsApp's translucent surfaces use comma-delimited RGB custom properties.
-def rgb_triplet(value):
-    return [int(value[index : index + 2], 16) for index in (1, 3, 5)]
-
-
-webapps_css = Template(
-    (CONFIG / "workstation/chatgpt-theme/webapps.css.in").read_text()
-).substitute(
-    scheme="light" if light else "dark",
-    banner_filter="none" if light else "invert(1) hue-rotate(180deg)",
-    bg=bg,
-    surface=surface,
-    surface3=blend(surface, bg, 0.28),
-    fg=fg,
-    muted=muted,
-    accent=accent,
-    accent_text=accent_text,
-    surface_rgb=", ".join(map(str, rgb_triplet(surface))),
-    surface3_rgb=", ".join(map(str, rgb_triplet(blend(surface, bg, 0.28)))),
-)
-save("workstation/chatgpt-theme/webapps.css", webapps_css)
-youtube_css = Template(
-    (CONFIG / "workstation/chatgpt-theme/youtube.css.in").read_text()
-).substitute(
-    scheme="light" if light else "dark",
-    bg=bg,
-    surface=surface,
-    muted=muted,
-    fg=fg,
-    accent=accent,
-)
-save("workstation/chatgpt-theme/youtube.css", youtube_css)
-# Chromium's browser frame (tabs, toolbar, and address bar) uses a theme
-# extension; page CSS cannot recolor that native browser chrome.
-browser_theme = {
-    "manifest_version": 3,
-    "name": "Workstation Active Theme",
-    "version": "1.0.0",
-    "theme": {
-        "colors": {
-            "frame": rgb_triplet(surface),
-            "frame_inactive": rgb_triplet(bg),
-            "frame_incognito": rgb_triplet(surface),
-            "frame_incognito_inactive": rgb_triplet(bg),
-            "toolbar": rgb_triplet(bg),
-            "toolbar_button_icon": rgb_triplet(fg),
-            "toolbar_text": rgb_triplet(fg),
-            "tab_text": rgb_triplet(fg),
-            "tab_background_text": rgb_triplet(muted),
-            "omnibox_background": rgb_triplet(surface),
-            "omnibox_text": rgb_triplet(fg),
-            "bookmark_text": rgb_triplet(fg),
-            "ntp_background": rgb_triplet(bg),
-            "ntp_text": rgb_triplet(fg),
-            "ntp_link": rgb_triplet(accent),
-            "ntp_header": rgb_triplet(fg),
-            "button_background": rgb_triplet(accent),
-        },
-        "tints": {"buttons": [0.45, 0.35, 0.72]},
-    },
-}
-save(
-    "workstation/chromium-theme/manifest.json",
-    json.dumps(browser_theme, indent=2) + "\n",
-)
 note_targets = {}
 
 
 def destination(rel):
     if rel in note_targets:
         return note_targets[rel]
+    if rel.startswith("Ptyxis/"):
+        return HOME / ".local/share/org.gnome.Ptyxis" / rel.removeprefix("Ptyxis/")
     return (
         HOME / ".local/share"
-        if rel.startswith("icons/")
+        if rel.startswith(("icons/", "color-schemes/"))
         else CONFIG
     ) / rel
 
@@ -821,6 +789,19 @@ window, window.focused, window.hidden {{ background-color:{bg}; {art} background
 entry,button {{ background:{surface}; border:1px solid {accent}; padding:9px; box-shadow:none; }}
 """,
 )
+if image:
+    kde_lock = configparser.ConfigParser(interpolation=None, strict=False)
+    kde_lock.optionxform = str
+    kde_lock.read(CONFIG / "kscreenlockerrc")
+    kde_lock.remove_section("[Greeter][Wallpaper][org.kde.image][General]")
+    lock_group = "Greeter][Wallpaper][org.kde.image][General"
+    if not kde_lock.has_section(lock_group):
+        kde_lock.add_section(lock_group)
+    kde_lock[lock_group]["Image"] = str(lockwall)
+    kde_lock[lock_group]["PreviewImage"] = str(lockwall)
+    kde_lock_output = io.StringIO()
+    kde_lock.write(kde_lock_output, space_around_delimiters=False)
+    save("kscreenlockerrc", kde_lock_output.getvalue())
 save(
     "swaylock/config",
     f"""color={bg[1:]}
@@ -866,11 +847,11 @@ save(
 )
 btop = CONFIG / "btop/btop.conf"
 if btop.exists():
+    from cli_theme import select_btop_theme
+
     save(
         "btop/btop.conf",
-        re.sub(
-            r"(?m)^color_theme = .*", 'color_theme = "workstation"', btop.read_text()
-        ),
+        select_btop_theme(btop.read_text()),
     )
 bcolors = {
     "main_bg": bg,
@@ -907,32 +888,49 @@ save(
     "".join(f'theme[{k}]="{v}"\n' for k, v in bcolors.items()),
 )
 spf = CONFIG / "superfile"
-if (spf / "config.toml").exists():
-    from superfile import render as render_spf
+from superfile import render as render_spf
+from cli_theme import superfile_config
+
+save(
+    "superfile/theme/workstation.toml",
+    render_spf(
+        bg,
+        surface,
+        fg,
+        accent,
+        secondary,
+        border,
+        selection,
+        red,
+        green,
+        accent_text,
+        light,
+    ),
+)
+superfile_config_file = spf / "config.toml"
+superfile_raw = superfile_config_file.read_text() if superfile_config_file.exists() else ""
+save("superfile/config.toml", superfile_config(superfile_raw))
+yp = CONFIG / "yazi"
+if yp.is_dir():
+    from yazi_theme import render as render_yazi
 
     save(
-        "superfile/theme/workstation.toml",
-        render_spf(
-            bg,
-            surface,
-            fg,
-            accent,
-            secondary,
-            border,
-            selection,
-            red,
-            green,
-            accent_text,
-            light,
+        "yazi/theme.toml",
+        render_yazi(
+            dict(
+                bg=bg,
+                surface=surface,
+                accent=accent,
+                secondary=secondary,
+                fg=fg,
+                muted=muted,
+                green=green,
+                red=red,
+                yellow=yellow,
+                light=light,
+            )
         ),
     )
-    config = re.sub(
-        r"(?m)^theme\s*=.*", 'theme = "workstation"', (spf / "config.toml").read_text()
-    )
-    config = re.sub(
-        r"(?m)^transparent_background\s*=.*", "transparent_background = false", config
-    )
-    save("superfile/config.toml", config)
 for tool in ("lazygit", "lazydocker"):
     file = CONFIG / tool / "config.yml"
     if (
@@ -975,15 +973,45 @@ for index, c in enumerate(
 ):
     terminal += f"palette = {index}={c}\n"
 save("ghostty/themes/Workstation", terminal)
+if shutil.which("ptyxis"):
+    ptyxis_colors = [
+        bg,
+        red,
+        green,
+        yellow,
+        accent,
+        secondary,
+        secondary,
+        fg,
+        muted,
+        red,
+        green,
+        yellow,
+        accent,
+        secondary,
+        secondary,
+        fg,
+    ]
+    ptyxis_palette = "[Palette]\nName=Workstation\n"
+    ptyxis_palette += f"Foreground={fg}\nBackground={bg}\n"
+    ptyxis_palette += f"TitlebarForeground={fg}\nTitlebarBackground={surface}\n"
+    ptyxis_palette += "".join(
+        f"Color{index}={color}\n" for index, color in enumerate(ptyxis_colors)
+    )
+    save("Ptyxis/palettes/Workstation.palette", ptyxis_palette)
 if ghostty.exists():
     original = ghostty.read_text()
     line = "theme = Workstation"
     updated = re.sub(r"(?m)^theme\s*=.*$", line, original)
     if line not in updated.splitlines():
         updated += "\n" + line + "\n"
+    # Older drafts used the unrecognized `confirm-close` key; remove it when
+    # migrating to Ghostty's supported `confirm-close-surface` setting.
+    updated = re.sub(r"(?m)^confirm-close\s*=.*(?:\n|$)", "", updated)
     for key, value in (
-        ("background-opacity", "0.88"),
-        ("background-opacity-cells", "true"),
+        ("confirm-close-surface", "false"),
+        ("background-opacity", "0.90"),
+        ("background-opacity-cells", "false"),
         ("background-blur", "true"),
     ):
         pattern = r"(?m)^" + re.escape(key) + r"\s*=.*$"
@@ -997,7 +1025,7 @@ if ghostty.exists():
 else:
     save(
         "ghostty/config",
-        "theme = Workstation\nasync-backend = epoll\nfont-family = JetBrainsMono Nerd Font\nfont-size = 13\nbackground-opacity = 0.88\nbackground-opacity-cells = true\nbackground-blur = true\n",
+        "theme = Workstation\nasync-backend = epoll\nfont-family = JetBrainsMono Nerd Font\nfont-size = 13\nconfirm-close-surface = false\nbackground-opacity = 0.90\nbackground-opacity-cells = false\nbackground-blur = true\n",
     )
 # Keep the editor in sync even before the extension host has restarted.
 editor = CONFIG / "Code/User/settings.json"
@@ -1108,6 +1136,8 @@ changes = {
     "color-scheme": "prefer-light" if light else "prefer-dark",
     "gtk-theme": gtk_theme,
     "icon-theme": icon_theme,
+    # Keep the pointer consistent with the SDDM login screen on GNOME too.
+    "cursor-theme": "Breeze_Light",
 }
 before = {
     k: subprocess.check_output(["gsettings", "get", schema, k], text=True).strip()
@@ -1115,15 +1145,85 @@ before = {
 }
 changes = {k: v for k, v in changes.items() if before[k] != repr(v)}
 before = {k: before[k] for k in changes}
+kde_session = (
+    os.environ.get("KDE_FULL_SESSION", "").lower() == "true"
+    or "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper().split(":")
+)
+kde_before = None
+if kde_session and shutil.which("plasma-apply-colorscheme") and shutil.which("kreadconfig6"):
+    kde_read = subprocess.run(
+        ["kreadconfig6", "--file", "kdeglobals", "--group", "General", "--key", "ColorScheme"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    kde_before = kde_read.stdout.strip() or None
 current = STATE / "current-theme"
 same = current.exists() and current.read_text().strip() == name
-if same and not pending and not changes:
+kde_change = kde_session and shutil.which("plasma-apply-colorscheme") and (
+    kde_before != "Workstation"
+    or "color-schemes/Workstation.colors" in pending
+    or "sway/config" in pending
+    or not same
+)
+kde_wallpaper_path = HOME / ".cache/workstation/walls" / image if image else None
+kde_wallpaper_state = STATE / "kde-wallpaper"
+kde_wallpaper_value = "image:" + image if image else "solid:" + bg
+kde_wallpaper_change = kde_session and (
+    not kde_wallpaper_state.is_file()
+    or kde_wallpaper_state.read_text().strip() != kde_wallpaper_value
+)
+ptyxis_before = {}
+if shutil.which("ptyxis"):
+    ptyxis = "org.gnome.Ptyxis"
+    default_uuid = subprocess.check_output(
+        ["gsettings", "get", ptyxis, "default-profile-uuid"], text=True
+    ).strip().strip("'")
+    try:
+        profile_uuids = ast.literal_eval(
+            subprocess.check_output(
+                ["gsettings", "get", ptyxis, "profile-uuids"], text=True
+            ).strip()
+        )
+    except (ValueError, SyntaxError):
+        profile_uuids = []
+    if default_uuid and default_uuid not in profile_uuids:
+        profile_uuids.append(default_uuid)
+    for profile_uuid in profile_uuids:
+        if not isinstance(profile_uuid, str) or not re.fullmatch(
+            r"[0-9a-fA-F-]{32,36}", profile_uuid
+        ):
+            continue
+        profile_schema = (
+            "org.gnome.Ptyxis.Profile:/org/gnome/Ptyxis/Profiles/"
+            + profile_uuid
+            + "/"
+        )
+        original_palette = subprocess.check_output(
+            ["gsettings", "get", profile_schema, "palette"], text=True
+        ).strip()
+        if original_palette != "'Workstation'":
+            ptyxis_before[profile_schema] = original_palette
+papers_before = {}
+papers_schema = "org.gnome.Papers"
+if shutil.which("papers") and run(
+    "gsettings", "range", papers_schema, "night-mode", check=False
+).returncode == 0:
+    original_night_mode = subprocess.check_output(
+        ["gsettings", "get", papers_schema, "night-mode"], text=True
+    ).strip()
+    wanted_night_mode = not light
+    if original_night_mode != ("true" if wanted_night_mode else "false"):
+        papers_before[papers_schema] = original_night_mode
+if same and not pending and not changes and not ptyxis_before and not papers_before and not kde_change and not kde_wallpaper_change and not sddm_needs_update:
     shutil.rmtree(backup)
     sys.exit(0)
 import hashlib
 
 snapshot = {
     "settings": before,
+    "ptyxis": ptyxis_before,
+    "papers": papers_before,
     "files": {
         str(destination(r).relative_to(HOME)): [
             r,
@@ -1134,8 +1234,12 @@ snapshot = {
 }
 snapshot["previous"] = current.read_text() if current.exists() else None
 snapshot["name"] = name
+snapshot["kde_scheme"] = kde_before
 (backup / "theme.json").write_text(json.dumps(snapshot))
 applied = []
+kde_applied = False
+kde_wallpaper_applied = False
+current_applied = False
 try:
     for rel, data in pending.items():
         if rel in cli_originals:
@@ -1158,7 +1262,53 @@ try:
             str(HOME / ".local/share/icons" / icon_theme),
         )
     for key, val in changes.items():
-        run("gsettings", "set", schema, key, val)
+        set_gsetting(schema, key, val)
+    for profile_schema in ptyxis_before:
+        set_gsetting(profile_schema, "palette", "Workstation")
+    for reader_schema in papers_before:
+        set_gsetting(reader_schema, "night-mode", not light)
+    if kde_change or kde_wallpaper_change:
+        if kde_change:
+            kde_applied = True
+            if kde_before == "Workstation":
+                # Plasma ignores reapplying an identically named scheme, even
+                # when its colors changed. Clear the selection before applying.
+                run("kwriteconfig6", "--file", "kdeglobals", "--group", "General",
+                    "--key", "ColorScheme", "--delete")
+            run("plasma-apply-colorscheme", "Workstation")
+        if kde_wallpaper_change and kde_wallpaper_path and shutil.which("plasma-apply-wallpaperimage"):
+            wallpaper_result = run(
+                "plasma-apply-wallpaperimage", str(kde_wallpaper_path), check=False
+            )
+            if wallpaper_result.returncode:
+                print("Plasma wallpaper update will take effect on the next login")
+            else:
+                kde_wallpaper_applied = True
+        elif kde_wallpaper_change and not kde_wallpaper_path and shutil.which("qdbus6"):
+            # plasma-apply-wallpaperimage only accepts an image. Switch the
+            # live desktop to Plasma's solid-color wallpaper plugin instead
+            # of leaving the image from the previously selected theme there.
+            script = (
+                "var desktopsArray = desktopsForActivity(currentActivity());"
+                "for (var i = 0; i < desktopsArray.length; i++) {"
+                "var desktop = desktopsArray[i];"
+                "desktop.wallpaperPlugin = 'org.kde.color';"
+                "desktop.currentConfigGroup = ['Wallpaper', 'org.kde.color', 'General'];"
+                f"desktop.writeConfig('Color', '{bg}');"
+                "}"
+            )
+            wallpaper_result = run(
+                "qdbus6",
+                "org.kde.plasmashell",
+                "/PlasmaShell",
+                "org.kde.PlasmaShell.evaluateScript",
+                script,
+                check=False,
+            )
+            if wallpaper_result.returncode:
+                print("Could not apply the solid-color wallpaper in Plasma")
+            else:
+                kde_wallpaper_applied = True
     if needs_binding and sway_available:
         run("swaymsg", "reload")
     elif (
@@ -1185,6 +1335,17 @@ try:
             )
     if not same:
         write(current, (name + "\n").encode())
+        current_applied = True
+    if sddm_target.is_dir():
+        try:
+            write_sddm(HOME, name, bg, surface, accent, secondary, fg, image)
+        except OSError as error:
+            # The live desktop theme is user-owned; the shared login-screen
+            # theme may be root-owned. Keep the desktop update when that
+            # optional system location is not writable.
+            print(f"Could not update shared SDDM theme: {error}")
+    if kde_wallpaper_applied:
+        write(kde_wallpaper_state, (kde_wallpaper_value + "\n").encode())
 except BaseException:
     for rel in reversed(applied):
         old = backup / "original" / rel
@@ -1193,7 +1354,30 @@ except BaseException:
         else:
             (destination(rel)).unlink(missing_ok=True)
     for key, val in before.items():
-        run("gsettings", "set", schema, key, val, check=False)
+        try:
+            set_gsetting(schema, key, ast.literal_eval(val))
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+            pass
+    for profile_schema, val in ptyxis_before.items():
+        try:
+            set_gsetting(profile_schema, "palette", parse_gsetting(val))
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+            pass
+    for reader_schema, val in papers_before.items():
+        try:
+            set_gsetting(reader_schema, "night-mode", parse_gsetting(val))
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+            pass
+    if kde_applied and kde_before:
+        run("kwriteconfig6", "--file", "kdeglobals", "--group", "General",
+            "--key", "ColorScheme", "--delete", check=False)
+        run("plasma-apply-colorscheme", kde_before, check=False)
+    if current_applied:
+        previous = snapshot["previous"]
+        if previous is None:
+            current.unlink(missing_ok=True)
+        else:
+            write(current, previous.encode())
     if sway_available:
         run("swaymsg", "reload", check=False)
     raise
@@ -1229,20 +1413,20 @@ if os.getenv("SWAYSOCK") and any(r.startswith("ghostty/") for r in pending):
         except (OSError, IndexError):
             pass
     print("Terminal reload requests", refreshed)
+if not same or "ghui/config.json" in pending:
+    # ghui 0.9+ handles SIGUSR2 as its external system-theme reload request.
+    # Check that the process has installed a handler before sending it.
+    from cli_theme import reload_ghui
+
+    print("GitHub TUI reload requests", reload_ghui())
 if (
     "workstation/tmux.conf" in pending
     and subprocess.run(["tmux", "has-session"], stderr=subprocess.DEVNULL).returncode
     == 0
 ):
     run("tmux", "source-file", str(CONFIG / "workstation/tmux.conf"), check=False)
+if sway_available:
+    # The dock renders its palette when it starts, so reload it after the
+    # active theme has been committed. Keep theme selection non-blocking.
+    run("systemctl", "--user", "restart", "--no-block", "ws-dock.service", check=False)
 print("Applied", name, "Backup", backup.name)
-try:
-    subprocess.run(
-        [str(HOME / ".local/bin/ws-theme-native-host"), "--notify"],
-        check=False,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        timeout=0.5,
-    )
-except (OSError, subprocess.TimeoutExpired):
-    pass

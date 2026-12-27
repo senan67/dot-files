@@ -21,26 +21,15 @@ with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
     state = root / "state/font"
     config = root / "config"
-    bridge = root / ".local/bin/ws-theme-native-host"
-    bridge.parent.mkdir(parents=True)
-    bridge.write_text("#!/bin/sh\nexit 0\n")
-    bridge.chmod(0o700)
     fixtures = {
         "ghostty/config": "font-family = JetBrainsMono Nerd Font\nfont-size = 13\n",
         "sway/config": "font pango:JetBrainsMono Nerd Font 13\n",
         "gtk-3.0/settings.ini": "[Settings]\ngtk-font-name = JetBrainsMono Nerd Font 13\n",
         "fuzzel/fuzzel.ini": "[main]\nfont=JetBrainsMono Nerd Font:size=13\n",
         "swayosd/style.css": '* {font: 13pt "JetBrainsMono Nerd Font";}\n',
-        "waybar/style.css": "* {font-size: 13pt;}\n#clock {font-size: 56pt;}\n",
+        "waybar/style.css": '* {font-family: "JetBrainsMono Nerd Font Mono", monospace; font-size: 13pt;}\n#clock {font-size: 56pt;}\n',
         "Code/User/settings.json": '{"editor.fontSize":13,"editor.fontFamily":"old"}',
         "fontconfig/conf.d/55-workstation.conf": "<fontconfig/>",
-        "workstation/chatgpt-theme/browser.css": '''html { font-size: 108.33% !important; }
-html { color-scheme: dark !important; scrollbar-color: #7aa2f7 #24283b; }
-body, body *:not(svg) {
-  font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace !important;
-}
-::selection { background: #7aa2f7 !important; color: #24283b !important; }
-''',
     }
     for rel, text in fixtures.items():
         file = config / rel
@@ -50,7 +39,6 @@ body, body *:not(svg) {
         patch.object(fonts, "STATE", state),
         patch.object(fonts, "CONFIG", config),
         patch.object(fonts, "families", return_value=["DejaVu Sans Mono"]),
-        patch.object(fonts, "browser_profiles"),
         patch.object(fonts.sp, "run") as run,
         patch.dict(fonts.os.environ, {"SWAYSOCK": ""}),
     ):
@@ -66,6 +54,15 @@ body, body *:not(svg) {
         )
         assert "font-size: 16pt" in (config / "waybar/style.css").read_text()
         assert "font-size: 56pt" in (config / "waybar/style.css").read_text()
+        with patch.object(
+            fonts, "families", return_value=["JetBrainsMono Nerd Font Mono"]
+        ):
+            bar = fonts.style(
+                "waybar/style.css",
+                '* { font-family: "JetBrainsMono Nerd Font Mono", monospace; }',
+                "JetBrainsMono Nerd Font",
+            )
+        assert '"JetBrainsMono Nerd Font Mono"' in bar.split(";")[0]
         code = json.loads((config / "Code/User/settings.json").read_text())
         assert code["editor.fontSize"] == 13
         assert code["terminal.integrated.fontSize"] == 13
@@ -74,12 +71,7 @@ body, body *:not(svg) {
             "DejaVu Sans Mono"
             in (config / "fontconfig/conf.d/55-workstation.conf").read_text()
         )
-        assert run.call_count == 4  # Three GTK settings plus live browser notification.
-        browser = (config / "workstation/chatgpt-theme/browser.css").read_text()
-        assert "font-size: 133.33% !important" in browser
-        assert 'font-family: "DejaVu Sans Mono", monospace !important' in browser
-        assert "color-scheme: dark !important" in browser
-        assert any(call.args[0][-1] == "--notify" for call in run.call_args_list)
+        assert run.call_count == 3  # GTK settings only; browser page styles are untouched.
         # A theme starts from its default font and size; the saved selection wins.
         result = fonts.style(
             "ghostty/config", fixtures["ghostty/config"], fonts.current()

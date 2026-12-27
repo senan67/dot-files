@@ -19,7 +19,7 @@ echo "$PWD"
 for action in menu theme wallpaper; do
   setsid "$HOME/.local/bin/ws" "$action" >"$action.log" 2>&1 &
   menu=$!
-  if [[ $action == wallpaper ]]; then sleep 5; else sleep 2; fi
+  if [[ $action == wallpaper || $action == theme ]]; then sleep 5; else sleep 2; fi
   kill -0 "$menu" || {
     cat "$action.log"
     exit 1

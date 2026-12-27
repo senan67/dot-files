@@ -1,0 +1,12 @@
+[Unit]
+Description=Apply the active Workstation theme to desktop applications
+After=graphical-session-pre.target
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/ws-theme-session
+TimeoutStartSec=3min
+
+[Install]
+WantedBy=graphical-session.target

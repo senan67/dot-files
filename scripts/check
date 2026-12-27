@@ -2,10 +2,26 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 for f in dot_local/bin/ws{,-desktop,-session,-cycle,-windows,-update,-camera} dot_config/waybar/*.sh; do bash -n "$f"; done
+bash -n dot_local/bin/ws-default-apps
+bash -n scripts/workstation-login
 zsh -n dot_config/workstation/aliases.zsh
 /usr/bin/python3 scripts/test.py
+/usr/bin/python3 scripts/launch-test
+/usr/bin/python3 scripts/launch-process-test
+/usr/bin/python3 scripts/bar-test
+/usr/bin/python3 scripts/waybar-start-test
 /usr/bin/python3 scripts/settings-test
 /usr/bin/python3 scripts/setup-webapps-test
+/usr/bin/python3 scripts/alias-help-test
+/usr/bin/python3 scripts/ssh-connect-test
+/usr/bin/python3 scripts/airplane-test
+/usr/bin/python3 scripts/theme-session-test
+/usr/bin/python3 scripts/default-apps-test
+/usr/bin/python3 scripts/cli-theme-test
+/usr/bin/python3 scripts/k9s-theme-test
+/usr/bin/python3 scripts/wallpapers-test
+scripts/saver-test --offline
+scripts/workstation-login check
 scripts/shortcuts-doc --check
 if [[ ${1:-} != --offline ]]; then
   sway -C -c "$PWD/dot_config/sway/config"

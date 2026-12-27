@@ -1,0 +1,7 @@
+[SddmGreeterTheme]
+Name=Workstation
+Description=Theme-aware workstation login
+Type=sddm-theme
+MainScript=Main.qml
+Theme-Id=workstation
+QtVersion=6

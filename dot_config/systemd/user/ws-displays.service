@@ -2,8 +2,10 @@
 Description=Workstation displays
 PartOf=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
+ConditionEnvironment=SWAYSOCK
 
 [Service]
+ExecCondition=/bin/sh -c 'case "$$XDG_CURRENT_DESKTOP" in *sway*|*Sway*) exit 0;; *) exit 1;; esac'
 ExecStart=/usr/bin/kanshi
 Restart=on-failure
 RestartSec=3

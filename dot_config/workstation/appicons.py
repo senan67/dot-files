@@ -148,17 +148,25 @@ def themed_icons(config, bg, accent, fg):
         if not re.fullmatch("[a-z0-9-]+", key):
             continue
         original = {
+            "discord": "discord",
+            "zoom": "Zoom",
+            "google-meet": "google-meet",
+            "teams": "teams",
             "maps": "google-maps",
             "photos": "google-photos",
             "calendar": "google-agenda",
             "outlook": "ms-outlook",
             "x": "twitter-x",
+            "chrome-web-store": "chrome-store",
             # Use the Papirus icon with Twitch's purple chat mark. The
             # similarly named tc-twitch icon belongs to another app and can
             # resolve to an unrelated settings-looking glyph in the dock.
             "twitch": "com.vinszent.GnomeTwitch",
+            "yandex": "yandex-browser",
+            "reddit": "reddit",
         }.get(key, key)
-        path = source / (original + ".svg")
+        custom = config / "workstation/icons" / (key + ".svg")
+        path = custom if custom.is_file() else source / (original + ".svg")
         if not path.exists():
             path = local / "webapps" / (key + ".png")
         if not path.exists():

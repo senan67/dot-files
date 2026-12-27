@@ -1,0 +1,113 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+script_dir=$PWD
+if [[ ${1:-} == remove-gnome ]]; then
+  desktop="${XDG_CURRENT_DESKTOP:-}:${XDG_SESSION_DESKTOP:-}"
+  if [[ $desktop == *GNOME* ]]; then
+    echo "Log out, sign into Sway, then run scripts/workstation-login remove-gnome again."
+    exit 1
+  fi
+  if [[ $desktop != *sway* && $desktop != *Sway* ]]; then
+    echo "Run this from an active Sway session so GNOME is not removed from its own session."
+    exit 1
+  fi
+  sudo apt-get --no-auto-remove remove --yes gdm3 gnome-shell gnome-session ubuntu-session ubuntu-desktop-minimal
+  exit
+fi
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+python3 - "$stage" "${1:-install}" <<'PY'
+import json, shutil, subprocess, sys
+from pathlib import Path
+home=Path.home()
+out=Path(sys.argv[1])
+repo_config=Path.cwd().parent/'dot_config/workstation'
+config=home/'.config/workstation'
+if not (config/'palettes.json').is_file(): config=repo_config
+sys.path.insert(0,str(repo_config))
+from background import image_for
+from sddm_theme import render
+from theme_catalog import catalog
+palettes=catalog(config)
+state=home/'.local/state/workstation/current-theme'
+name=state.read_text().strip() if state.is_file() else 'Everforest'
+if name not in palettes: name='Everforest'
+bg,surface,accent,secondary,fg=palettes[name]
+colors={'bg':bg,'surface':surface,'accent':accent,'secondary':secondary,'fg':fg}
+active=config/'active.json'
+if active.is_file() and state.is_file():
+    colors=json.loads(active.read_text())
+image=image_for(home,name,colors['bg'],colors['surface'],colors['accent'],colors['secondary'])
+template=repo_config/'sddm/Main.qml'
+for filename,data in render(home,name,colors['bg'],colors['surface'],colors['accent'],colors['secondary'],colors['fg'],image,template).items():
+    (out/filename).write_bytes(data)
+shutil.copyfile(repo_config/'sddm/metadata.desktop',out/'metadata.desktop')
+for style in ('Regular','Bold'):
+    font=home/f'.local/share/fonts/JetBrainsMono/JetBrainsMonoNerdFont-{style}.ttf'
+    if font.is_file():
+        shutil.copyfile(font,out/(style.lower()+'.ttf'))
+    elif sys.argv[2] != 'check':
+        fc_style='Bold' if style=='Bold' else 'Regular'
+        matched=subprocess.check_output(['fc-match','-f','%{file}',f'JetBrainsMono Nerd Font:style={fc_style}'],text=True)
+        shutil.copyfile(matched,out/(style.lower()+'.ttf'))
+PY
+packages=(sddm xserver-xorg xauth qml6-module-qtqml qml6-module-qtquick-window)
+case ${1:-install} in
+  check)
+    apt-get -s --no-remove --no-install-recommends install "${packages[@]}" >/dev/null
+    apt-get -s --no-auto-remove remove gdm3 gnome-shell gnome-session ubuntu-session ubuntu-desktop-minimal >/dev/null
+    echo "Theme staged; Sway session and GNOME removal simulations passed"
+    exit
+    ;;
+  install) ;;
+  *) exit 2 ;;
+esac
+config=/etc/sddm.conf.d/90-workstation.conf
+preview=1
+if grep -Fqx 'ThemeDir=/var/lib/workstation-theme' "$config" 2>/dev/null && \
+   grep -Fqx 'Current=workstation' "$config" 2>/dev/null; then
+  preview=0
+fi
+sudo apt-get --no-remove --no-install-recommends install "${packages[@]}"
+if ((preview)); then
+  echo "Installing the Workstation SDDM theme and Sway session."
+fi
+if [[ ${WORKSTATION_SDDM_PREVIEW:-0} == 1 ]]; then
+  greeter=$(command -v sddm-greeter-qt6 || command -v sddm-greeter)
+  echo "Optional preview only. Use dummy text; close the preview to continue installation."
+  "$greeter" --test-mode --theme "$stage"
+fi
+sudo install -d -o "$USER" -g sddm -m2750 /var/lib/workstation-theme
+sudo install -d -o "$USER" -g sddm -m2750 /var/lib/workstation-theme/workstation
+sudo install -o "$USER" -g sddm -m640 "$stage"/{Main.qml,metadata.desktop,regular.ttf,bold.ttf} /var/lib/workstation-theme/workstation/
+if [[ -f "$stage/wall.jpg" ]]; then
+  sudo install -o "$USER" -g sddm -m640 "$stage/wall.jpg" /var/lib/workstation-theme/workstation/wall.jpg
+else
+  sudo rm -f /var/lib/workstation-theme/workstation/wall.jpg
+fi
+sudo install -d -m755 /usr/local/share/wayland-sessions /usr/local/share/xsessions
+sudo find /usr/local/share/wayland-sessions -maxdepth 1 \( -type f -o -type l \) -name '*.desktop' ! -name sway.desktop -delete
+sudo find /usr/local/share/xsessions -maxdepth 1 \( -type f -o -type l \) -name '*.desktop' -delete
+sudo install -m644 /usr/share/wayland-sessions/sway.desktop /usr/local/share/wayland-sessions/
+printf '[Theme]\nThemeDir=/var/lib/workstation-theme\nCurrent=workstation\n\n[General]\nInputMethod=\nGreeterEnvironment=\n\n[Wayland]\nSessionDir=/usr/local/share/wayland-sessions\n\n[X11]\nSessionDir=/usr/local/share/xsessions\n\n[Users]\nRememberLastSession=false\n' >"$stage/workstation.conf"
+sudo rm -f /etc/sddm.conf.d/90-forest.conf
+sudo install -Dm644 "$stage/workstation.conf" /etc/sddm.conf.d/90-workstation.conf
+if [[ -f /usr/share/sddm/themes/forest/metadata.desktop ]] && grep -Fqx 'Theme-Id=forest' /usr/share/sddm/themes/forest/metadata.desktop; then
+  sudo rm -rf /usr/share/sddm/themes/forest
+fi
+echo "SDDM now offers Sway only. Its Workstation login theme follows palette and wallpaper changes. GNOME is hidden from the login screen."
+if [[ $(cat /etc/X11/default-display-manager 2>/dev/null || true) != "$(command -v sddm)" ]]; then
+  sudo dpkg-reconfigure sddm
+else
+  echo "SDDM is already the login manager; the updated theme will load at the next login."
+fi
+cat /etc/X11/default-display-manager
+desktop="${XDG_CURRENT_DESKTOP:-}:${XDG_SESSION_DESKTOP:-}"
+if [[ $desktop == *GNOME* ]]; then
+  echo "Log out, choose Sway, and sign in. Then run: $script_dir/workstation-login remove-gnome"
+elif [[ $desktop == *sway* || $desktop == *Sway* ]]; then
+  "$script_dir/workstation-login" remove-gnome
+else
+  echo "After signing into Sway, run: $script_dir/workstation-login remove-gnome"
+fi

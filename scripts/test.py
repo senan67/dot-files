@@ -91,6 +91,26 @@ assert "custom/network" in bar["modules-right"]
 assert wifi["on-click"].endswith("ws wifi")
 assert wifi["on-click-right"] == "nm-connection-editor"
 assert Path("dot_config/waybar/network-status.py").is_file()
+airplane = bar["custom/airplane"]
+assert "custom/airplane" in bar["modules-right"]
+assert airplane["on-click"] == "$HOME/.local/bin/ws-airplane toggle"
+assert airplane["exec"] == "$HOME/.local/bin/ws-airplane status"
+assert Path("dot_local/bin/ws-airplane").stat().st_mode & 0o111
+assert Path("dot_local/bin/ws-waybar-start").stat().st_mode & 0o111
+assert "exec_always ~/.local/bin/ws-waybar-start" in Path("dot_config/sway/config").read_text()
+theme_service = Path("dot_config/systemd/user/ws-theme-apply.service").read_text()
+assert "ExecStart=%h/.local/bin/ws-theme-session" in theme_service
+assert "WantedBy=graphical-session.target" in theme_service
+session_start = Path("dot_local/bin/ws-session").read_text()
+assert "systemctl --user start --no-block ws-theme-apply.service" in session_start
+assert "could not queue the selected theme" in session_start
+assert Path("dot_local/bin/ws-theme-session").stat().st_mode & 0o111
+notification_service = Path("dot_local/share/dbus-1/services/org.freedesktop.Notifications.service").read_text()
+assert "Name=org.freedesktop.Notifications" in notification_service
+assert "SystemdService=swaync.service" in notification_service
+swayfx_launcher = Path("dot_local/bin/ws-swayfx-session").read_text()
+assert swayfx_launcher.index('export LD_LIBRARY_PATH="/opt/swayfx/lib') < swayfx_launcher.index('/opt/swayfx/bin/sway --version')
+assert 'LD_LIBRARY_PATH="/opt/swayfx/lib' in Path("scripts/workstation-swayfx-session").read_text()
 compile((p / "panel.py").read_text(), "panel.py", "exec")
 # Full-screen overlays must cover the space reserved by Waybar and the dock.
 for overlay in [

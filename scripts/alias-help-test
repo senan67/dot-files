@@ -1,18 +1,63 @@
 #!/usr/bin/env python3
 """Check searchable CLI alias labels and copied command values."""
 from pathlib import Path
+import json
+import os
 import runpy
+import tempfile
+from unittest.mock import Mock, patch
 
 root = Path(__file__).resolve().parents[1]
-alias_rows = runpy.run_path(str(root / "dot_local/bin/ws-center"))["alias_rows"]
-rows, commands = alias_rows((root / "dot_config/workstation/aliases.zsh").read_text())
+tmp = tempfile.TemporaryDirectory()
+test_home = Path(tmp.name)
+(test_home / ".config").mkdir()
+(test_home / ".config/workstation").symlink_to(root / "dot_config/workstation")
+os.environ["HOME"] = str(test_home)
+os.environ["XDG_CONFIG_HOME"] = str(test_home / ".config")
+center = runpy.run_path(str(root / "dot_local/bin/ws-center"))
+alias_rows = center["alias_rows"]
+alias_picker = center["alias_picker"]
+text = (root / "dot_config/workstation/aliases.zsh").read_text()
+help_text = json.loads((root / "dot_config/workstation/alias-help.json").read_text())
+rows, commands = alias_rows(text, help_text)
 assert len(rows) == len(commands) > 0
-assert any("kpods  ·  DevOps  ·  kubectl get pods -A" in row[0] for row in rows)
-assert any("gitgraph  ·  DevOps  ·  git log" in row[0] for row in rows)
-assert any("klogs  ·  DevOps  ·  kubectl logs --tail=100" in row[0] for row in rows)
-assert any("tfworkspace  ·  DevOps  ·  terraform workspace show" in row[0] for row in rows)
-assert any("dockerlogs  ·  DevOps  ·  docker logs --tail=100" in row[0] for row in rows)
-assert commands[0] and rows[0][0].split("  ·  ")[0]
+assert all(row.split("\t", 1)[0] in help_text for row, _ in rows)
+assert any(row.startswith("kpods\tKubernetes\t") and command == "kubectl get pods -A" for row, command in rows)
+assert any(row.startswith("gitgraph\tGit\t") and command.startswith("git log") for row, command in rows)
+assert any(row.startswith("tfworkspace\tTerraform\t") for row, _ in rows)
+assert any(row.startswith("ll\tLinux · files\t") and command.startswith("ls -lah") for row, command in rows)
+assert any(row.startswith("routes\tLinux · network\t") and command == "ip route" for row, command in rows)
+assert any(row.startswith("reviewdiff\tGit\t") and command == "git diff | delta --syntax-theme=ansi" for row, command in rows)
+assert commands[0] and rows[0][0].split("\t")[0]
+
+# Fuzzy search includes commands, previews exact help, and Enter copies only
+# the selected command to the clipboard.
+selected = rows[0][0] + "\n"
+with (
+    patch("shutil.which", side_effect=lambda name: name in {"fzf", "wl-copy"}),
+    patch.object(center["sp"], "run", side_effect=[Mock(returncode=0, stdout=selected), Mock(returncode=0)]) as run,
+):
+    alias_picker(text, help_text)
+    assert run.call_args_list[0].args[0][0] == "fzf"
+    assert "--nth=1,2,3,4" in run.call_args_list[0].args[0]
+    assert run.call_args_list[0].kwargs["input"].startswith("wsm\t")
+    assert "{4}" in run.call_args_list[0].args[0][-1]
+    assert run.call_args_list[1].args[0] == ["wl-copy"]
+    assert run.call_args_list[1].kwargs["input"] == commands[0]
+
+# Keep the native picker usable when fzf is not installed.
+chosen = []
+with (
+    patch("shutil.which", side_effect=lambda name: name == "wl-copy"),
+    patch.dict(alias_picker.__globals__, choose=lambda title, options: chosen.append((title, options)) or 0),
+    patch.object(center["sp"], "run") as copy,
+):
+    alias_picker(text, help_text)
+    assert any(
+        "Linux · files" in label and label.startswith("ll")
+        for label, _icon, _command in chosen[0][1]
+    )
+    assert copy.call_args.kwargs["input"] == commands[0]
 aliases = (root / "dot_config/workstation/aliases.zsh").read_text()
 assert "aliashelp() {" in aliases and "ws commands" in aliases
 assert "elif (( $+commands[fzf] )); then" in aliases

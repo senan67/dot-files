@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Workstation Default Apps
+Comment=Set the Workstation image, PDF, and browser defaults
+Exec=/bin/sh -c "exec ~/.local/bin/ws-default-apps"
+OnlyShowIn=KDE;
+X-GNOME-Autostart-enabled=true

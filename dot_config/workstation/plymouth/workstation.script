@@ -1,0 +1,84 @@
+Window.SetBackgroundTopColor(0.035, 0.043, 0.051);
+Window.SetBackgroundBottomColor(0.035, 0.043, 0.051);
+
+screen_width = Window.GetWidth();
+screen_height = Window.GetHeight();
+center_x = Window.GetX() + screen_width / 2;
+center_y = Window.GetY() + screen_height / 2;
+
+// Match the lock screen's selected wallpaper and dark overlay.
+background.image = Image("background.png");
+background.sprite = Sprite(background.image.Scale(screen_width, screen_height));
+background.sprite.SetPosition(Window.GetX(), Window.GetY(), -100);
+shade.image = Image("shade.png");
+shade.sprite = Sprite(shade.image.Scale(screen_width, screen_height));
+shade.sprite.SetPosition(Window.GetX(), Window.GetY(), -90);
+
+bar_width = Math.Int(screen_width * 0.16);
+bar_height = 6;
+progress.image = Image("progress.png");
+progress.sprite = Sprite();
+progress.sprite.SetPosition(center_x - bar_width / 2, center_y - bar_height / 2, 3);
+progress.sprite.SetOpacity(0);
+progress.last_fraction = 0;
+progress.finished = 0;
+
+fun progress_callback(duration, fraction)
+{
+    if (progress.finished) return;
+    if (fraction < 0) fraction = 0;
+    if (fraction > 1) fraction = 1;
+    // Plymouth restarts its progress fraction at the initramfs-to-root handoff.
+    // Keep the first real phase and suppress the second partial restart instead
+    // of presenting it as a fresh full-boot progress bar.
+    if (fraction + 0.10 < progress.last_fraction) {
+        progress.finished = 1;
+        progress.sprite.SetOpacity(0);
+        return;
+    }
+    if (fraction > progress.last_fraction) progress.last_fraction = fraction;
+    width = Math.Int(bar_width * fraction);
+    if (width < 1) {
+        progress.sprite.SetOpacity(0);
+    } else {
+        progress.sprite.SetImage(progress.image.Scale(width, bar_height));
+        progress.sprite.SetOpacity(1);
+    }
+}
+
+Plymouth.SetBootProgressFunction(progress_callback);
+
+prompt.sprite = Sprite();
+entry.sprite = Sprite();
+
+fun show_prompt(text, value)
+{
+    prompt_image = Image.Text(text, 0.88, 0.88, 0.88);
+    prompt.sprite.SetImage(prompt_image);
+    prompt.sprite.SetPosition(center_x - prompt_image.GetWidth() / 2, center_y + 145, 5);
+    entry_image = Image.Text(value, 0.88, 0.88, 0.88);
+    entry.sprite.SetImage(entry_image);
+    entry.sprite.SetPosition(center_x - entry_image.GetWidth() / 2, center_y + 175, 5);
+}
+
+fun password_callback(text, bullets)
+{
+    masked = "";
+    for (i = 0; i < bullets; i++) masked = masked + "*";
+    show_prompt(text, masked);
+}
+
+fun question_callback(text, answer)
+{
+    show_prompt(text, answer);
+}
+
+fun normal_callback()
+{
+    prompt.sprite.SetOpacity(0);
+    entry.sprite.SetOpacity(0);
+}
+
+Plymouth.SetDisplayPasswordFunction(password_callback);
+Plymouth.SetDisplayQuestionFunction(question_callback);
+Plymouth.SetDisplayNormalFunction(normal_callback);

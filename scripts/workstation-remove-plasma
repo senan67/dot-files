@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+mode=${1:---check}
+case $mode in
+  --check|--remove) ;;
+  *) echo "Usage: $0 [--check|--remove]" >&2; exit 2 ;;
+esac
+
+# Remove only desktop/UI packages. Keep Sway, SDDM, Breeze_Light cursor,
+# Okular, Ghostwriter, and shared KDE libraries those apps may use.
+pattern='^(bluedevil|breeze|breeze-gtk-theme|breeze-wallpaper|kaccounts-providers|kde-cli-tools(-data)?|kde-config-(gtk-style|screenlocker|sddm)|kde-style-breeze(-data|-qt5)?|kde-style-oxygen-qt6|kgamma|kinfocenter|kscreen|kwin-(common|data|style-aurorae|style-breeze|wayland)|milou|plasma-(activities-bin|browser-integration|desktop|desktop-data|desktoptheme|discover|discover-backend-fwupd|discover-backend-snap|discover-common|discover-notifier|disks|firewall|integration|nm|pa|session-wayland|systemmonitor|thunderbolt|vault|workspace|workspace-data)|systemsettings)$'
+packages=()
+while read -r state package; do
+  if [[ $state == ii && $package =~ $pattern ]] || \
+     [[ $state == rc && $package =~ ^plasma-(desktop|workspace)$ ]]; then
+    packages+=("$package")
+  fi
+done < <(dpkg-query -W -f='${db:Status-Abbrev} ${binary:Package}\n' 2>/dev/null)
+
+if ((${#packages[@]} == 0)); then
+  echo 'No KDE Plasma desktop packages from the cleanup set are installed.'
+  exit 0
+fi
+
+if [[ $mode == --check ]]; then
+  printf 'Simulating removal of %d Plasma/KDE desktop packages; Sway, SDDM, Okular, Ghostwriter, and Breeze cursor are excluded.\n' "${#packages[@]}"
+  sudo apt-get -s purge "${packages[@]}"
+  echo 'Review the simulation above. To remove these packages, run this script with --remove.'
+  exit 0
+fi
+
+sudo apt-get purge "${packages[@]}"
+sudo rm -f /usr/local/share/wayland-sessions/plasma.desktop
+echo 'Removed the Plasma login entry and desktop packages. Sway, SDDM, Okular, Ghostwriter, and Breeze cursor are preserved.'
+echo 'No autoremove was run; shared frameworks and unrelated packages are left alone.'

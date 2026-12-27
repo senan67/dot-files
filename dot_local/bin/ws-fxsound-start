@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Restore FxSound's saved enabled state, wait briefly for PipeWire, then launch it."""
+"""Restore FxSound's saved enabled state, wait for PipeWire, and start it headlessly."""
 
 import json
 import os

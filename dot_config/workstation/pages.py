@@ -55,7 +55,7 @@ pages = {
         ("󰈋   Pick color", "picker"),
         ("󰄀   Camera preview", "camera"),
         ("󰉋   Saved screenshots", ["ws-shot", "folder"]),
-        ("󰉋   Saved recordings", ["ws", "record", "--folder"]),
+        ("󰉋   Saved screen recordings", ["ws", "record", "--folder"]),
     ],
     "Record screen": [
         ("󰑋   Record region · no audio", ["ws", "record"]),
@@ -72,7 +72,7 @@ pages = {
         ),
         ("󰓛   Stop recording", ["ws", "record", "--stop"]),
         ("󰐊   Play last recording", ["ws", "record", "--open"]),
-        ("󰉋   Saved recordings", ["ws", "record", "--folder"]),
+        ("󰉋   Saved screen recordings", ["ws", "record", "--folder"]),
     ],
     "Settings": [
         ("󰏘   Appearance", "Appearance"),
@@ -122,6 +122,7 @@ pages = {
     "Plugins": [],
     "Configuration": [
         ("󰀄   Tool profiles", "Profiles"),
+        ("󰣀   SSH connections", "ssh"),
         (
             "󰣀   SSH tunnel",
             [
@@ -203,7 +204,7 @@ pages = {
         ("󰓅   Diagnostics", "doctor"),
         ("󰁯   Recovery", "Recovery"),
         ("󰂺   Guides & commands", "Learn"),
-        ("󰍹   Preview ASCII screensaver", "saver"),
+        ("󰍹   Preview screensaver", "saver"),
         ("󰌾   Lock", "lock"),
     ],
     "Recovery": [

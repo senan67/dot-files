@@ -1,6 +1,66 @@
 #!/usr/bin/python3
-"""Keep the notification-center button visible even before SwayNC starts."""
+"""Live SwayNC notification bell status with unread count and Do Not Disturb state."""
 
 import json
+import shutil
+import subprocess as sp
 
-print(json.dumps({"text": "", "tooltip": "Notifications · click to open history", "class": "ready"}))
+
+def query(args):
+    try:
+        res = sp.run(args, capture_output=True, text=True, timeout=0.6, check=False)
+        if res.returncode == 0:
+            return res.stdout.strip()
+    except (OSError, sp.SubprocessError):
+        pass
+    return None
+
+
+def main():
+    client = shutil.which("swaync-client")
+    if not client:
+        print(
+            json.dumps(
+                {
+                    "text": "",
+                    "tooltip": "Notifications · SwayNC not installed",
+                    "class": "stopped",
+                }
+            )
+        )
+        return
+    dnd_raw = query([client, "--skip-wait", "--get-dnd"])
+    count_raw = query([client, "--skip-wait", "--count"])
+    if dnd_raw is None and count_raw is None:
+        print(
+            json.dumps(
+                {
+                    "text": "",
+                    "tooltip": "Notifications · click to start center",
+                    "class": "stopped",
+                }
+            )
+        )
+        return
+    dnd = (dnd_raw or "").lower() == "true"
+    try:
+        count = int(count_raw or "0")
+    except ValueError:
+        count = 0
+    if dnd:
+        text = f" {count}" if count else ""
+        tip = f"Do Not Disturb on · {count} queued\nLeft-click to open · Right-click to disable DND"
+        css_class = "dnd"
+    elif count > 0:
+        text = f" {count}"
+        tip = f"{count} unread notification{'s' if count != 1 else ''}\nLeft-click to open · Right-click for DND"
+        css_class = "unread"
+    else:
+        text = ""
+        tip = "No unread notifications\nLeft-click to open · Right-click for DND"
+        css_class = "ready"
+    print(json.dumps({"text": text, "tooltip": tip, "class": css_class}))
+
+
+if __name__ == "__main__":
+    main()

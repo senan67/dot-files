@@ -24,7 +24,11 @@ assert not any(
 src = root / "dot_local/bin"
 minimize = runpy.run_path(str(src / "ws-minimize"))
 assert (
-    "bindsym --no-repeat $mod+f fullscreen toggle"
+    "bindsym --no-repeat $mod+f exec ~/.local/bin/ws-maximize --bars"
+    in (root / "dot_config/sway/config").read_text()
+)
+assert (
+    "bindsym --no-repeat $mod+Ctrl+f exec ~/.local/bin/ws-maximize --bars"
     in (root / "dot_config/sway/config").read_text()
 )
 maximize = runpy.run_path(str(src / "ws-maximize"))["command"]
@@ -93,7 +97,7 @@ for mode, shown in [(0, False), (1, False), (2, False), (1, True), (2, True)]:
     captures = []
 
     def capture(box, monitor, hide, wid, duration):
-        assert duration == (0.24 if sys.argv[-1] == "instant" else 0.52)
+        assert duration == (0.24 if sys.argv[-1] == "instant" else 0.30)
         captures.append(box)
         hide()
 

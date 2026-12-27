@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""Check Yazi theme rendering follows Workstation palette roles."""
+
+import json
+from pathlib import Path
+import sys
+import tomllib
+
+sys.path.insert(0, str(Path("dot_config/workstation").resolve()))
+from yazi_theme import render
+
+palettes = json.loads(Path("dot_config/workstation/palettes.json").read_text())
+assert palettes
+for palette in palettes.values():
+    theme = tomllib.loads(render(palette))
+    assert theme["manager"]["hovered"]["fg"] == palette["fg"]
+    assert theme["manager"]["hovered"]["bg"] == palette["surface"]
+    assert theme["mode"]["normal_main"]["bg"] == palette["accent"]
+    assert theme["status"]["perm_exec"]["fg"] == palette["red"]
+print(f"Yazi follows all {len(palettes)} Workstation palettes")

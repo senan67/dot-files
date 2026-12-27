@@ -21,6 +21,12 @@ NEW_WINDOW_APPS = {
     "brave-browser",
     "nautilus",
 }
+# Let Chromium follow the desktop color-scheme preference. Workstation themes
+# set prefer-dark or prefer-light, and Chromium's native color-scheme support
+# keeps browser chrome and sites using prefers-color-scheme in sync.
+# Ubuntu's Chromium wrapper injects --disable-extensions-except= when this
+# switch is absent, so normal installed extensions disappear from app windows.
+CHROMIUM_ARGS = ["--disable-session-crashed-bubble", "--enable-remote-extensions"]
 
 
 @contextmanager
@@ -45,6 +51,26 @@ def failed(app, log, message):
     raise RuntimeError(message + " for " + app + (". " + detail if detail else ""))
 
 
+def record_launch_error(args, error):
+    """Keep desktop-launch failures inspectable when no terminal is attached."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    state = Path(runtime) if runtime else Path.home() / ".local/state/workstation"
+    path = state / "workstation-launch-errors.log"
+    try:
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with path.open("a") as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            key = next(
+                (args[i + 1] for i, value in enumerate(args[:-1]) if value == "--web"),
+                args[1] if len(args) > 1 else (args[0] if args else "application"),
+            )
+            stream.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {key}: {error}\n")
+            stream.flush()
+            os.fchmod(stream.fileno(), 0o600)
+    except OSError:
+        pass
+
+
 def windows(node):
     if node.get("app_id") or node.get("window"):
         yield node
@@ -66,7 +92,7 @@ def match(tree, identities, exclude=()):
 
 
 def restore_tabs(profile):
-    """Never touch a browser profile while Chromium holds its singleton lock."""
+    """Restore normal sessions and remove legacy Workstation page styling."""
     import tempfile
 
     if (profile / "SingletonLock").is_symlink():
@@ -74,32 +100,29 @@ def restore_tabs(profile):
     prefs = profile / "Default/Preferences"
     try:
         values = json.loads(prefs.read_text()) if prefs.exists() else {}
-        values.setdefault("session", {}).setdefault("restore_on_startup", 1)
-        size_file = Path.home() / ".local/state/workstation/font-size"
-        try:
-            points = int(size_file.read_text().strip())
-        except (OSError, ValueError):
-            points = 13
-        px = round(points * 96 / 72 * 0.88)
-        webprefs = values.setdefault("webkit", {}).setdefault("webprefs", {})
-        webprefs["default_font_size"] = px
-        webprefs["default_fixed_font_size"] = round(px * 0.89)
-        try:
-            webprefs["standard_font_family"] = sp.check_output(
-                ["fc-match", "-f", "%{family[0]}", "sans-serif"], text=True, timeout=3
-            ).strip()
-        except (OSError, sp.SubprocessError):
-            pass
-        try:
-            webprefs["sans_serif_font_family"] = webprefs["standard_font_family"]
-            webprefs["serif_font_family"] = sp.check_output(
-                ["fc-match", "-f", "%{family[0]}", "serif"], text=True, timeout=3
-            ).strip()
-            webprefs["fixed_font_family"] = Path.home().joinpath(
-                ".local/state/workstation/font"
-            ).read_text().strip()
-        except (OSError, sp.SubprocessError):
-            pass
+        # Do not restore a crashed mix of normal and app-mode windows into a
+        # fresh app window. Chromium can request chrome://newtab/ for the app
+        # profile type and leave every restored webapp stuck. This changes
+        # startup tabs only; cookies and the shared signed-in profile remain.
+        values.setdefault("session", {})["restore_on_startup"] = 0
+        extensions = values.get("extensions", {}).get("settings", {})
+        legacy_paths = {
+            str(Path.home() / ".config/workstation/chatgpt-theme"),
+            str(Path.home() / ".config/workstation/chromium-theme"),
+        }
+        for extension_id, settings in list(extensions.items()):
+            if settings.get("path") in legacy_paths:
+                del extensions[extension_id]
+        webprefs = values.get("webkit", {}).get("webprefs", {})
+        for key in (
+            "default_font_size",
+            "default_fixed_font_size",
+            "standard_font_family",
+            "sans_serif_font_family",
+            "serif_font_family",
+            "fixed_font_family",
+        ):
+            webprefs.pop(key, None)
         prefs.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile("w", dir=prefs.parent, delete=False) as tmp:
             json.dump(values, tmp, separators=(",", ":"))
@@ -145,6 +168,74 @@ def chromium_running():
     return False
 
 
+def chromium_profile_running(profile):
+    """Find Chromium processes already opening this profile; None is unknown."""
+    if not can_inspect_host_processes():
+        return None
+    profile = profile.resolve()
+    default_profile = (Path.home() / ".config/chromium").resolve()
+    try:
+        processes = list(Path("/proc").iterdir())
+    except OSError:
+        return None
+    for process in processes:
+        if not process.name.isdecimal():
+            continue
+        try:
+            if process.stat().st_uid != os.getuid():
+                continue
+            executable = os.readlink(process / "exe")
+            argv = (process / "cmdline").read_bytes().split(b"\0")
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return None
+        if not is_chromium_process(executable, argv):
+            continue
+        args = [os.fsdecode(arg) for arg in argv if arg]
+        data_dirs = [
+            arg.partition("=")[2]
+            for arg in args
+            if arg.startswith("--user-data-dir=")
+        ]
+        if any(Path(path).expanduser().resolve() == profile for path in data_dirs):
+            return True
+        process_name = Path(executable).name.removesuffix(" (deleted)").lower()
+        if (
+            not data_dirs
+            and profile == default_profile
+            and process_name in {"chromium", "chromium-browser"}
+        ):
+            return True
+    return False
+
+
+def chromium_profile_for_launch(profile):
+    """Keep using Chromium's existing profile and its native singleton broker."""
+    return profile.expanduser()
+
+
+def wait_for_profile_startup(profile, attempts=60):
+    """Avoid profile edits until its owner is known; Chromium arbitrates launches."""
+    lock = profile / "SingletonLock"
+    for _ in range(attempts):
+        if lock.is_symlink():
+            return
+        running = chromium_profile_running(profile)
+        if running is None:
+            # Process visibility can be incomplete in a user namespace. Never
+            # edit Preferences in that state, but let Chromium's own singleton
+            # broker serialize or forward the requested app window.
+            return False
+        if not running:
+            restore_tabs(profile)
+            return True
+        time.sleep(0.2)
+    raise RuntimeError(
+        "Chromium is still opening the shared profile; refusing a concurrent launch"
+    )
+
+
 def clean_stale_chromium_profile(profile):
     """Remove stale Chromium singleton symlinks only when their PID is dead."""
     runtime = os.environ.get("XDG_RUNTIME_DIR")
@@ -160,7 +251,23 @@ def clean_stale_chromium_profile(profile):
         _clean_stale_chromium_profile(profile)
 
 
+def can_inspect_host_processes():
+    """Return false in containers where host Chromium PIDs are invisible."""
+    if Path("/.dockerenv").exists():
+        return False
+    try:
+        init = Path(os.readlink("/proc/1/exe")).name
+    except OSError:
+        return False
+    return init in {"init", "systemd"}
+
+
 def _clean_stale_chromium_profile(profile):
+    # A PID from the workstation may be invisible in a container or agent
+    # namespace. Treating that as dead can unlink a live singleton and start a
+    # second browser against the same profile databases.
+    if not can_inspect_host_processes():
+        return
     lock = profile / "SingletonLock"
     if not lock.is_symlink():
         return
@@ -239,13 +346,20 @@ def new_command(cmd):
     binary = Path(cmd[0]).name
     if binary == "gtk-launch" and len(cmd) == 2:
         return desktop_command(cmd[1])
-    if binary == "ghostty" and not any(
-        arg.startswith("--gtk-single-instance=") for arg in cmd
-    ):
-        return [*cmd, "--gtk-single-instance=false"]
+    if binary == "ghostty":
+        result = list(cmd)
+        insert_at = next(
+            (index for index, arg in enumerate(result) if arg == "-e"), len(result)
+        )
+        if not any(arg.startswith("--gtk-single-instance=") for arg in result):
+            result.insert(insert_at, "--gtk-single-instance=false")
+            insert_at += 1
+        return result
     # Chromium app-mode launches already create a separate app window. Adding
     # --new-window can make the app URL/profile startup path flaky on Chromium.
-    if binary in NEW_WINDOW_APPS and not any(arg.startswith("--app=") for arg in cmd):
+    if binary in NEW_WINDOW_APPS and not any(
+        arg.startswith(("--app=", "--app-id=")) for arg in cmd
+    ):
         if "--new-window" not in cmd:
             return [*cmd, "--new-window"]
     return list(cmd)
@@ -255,7 +369,9 @@ def main(app, *cmd):
     if app == "--desktop-new":
         (identity,) = cmd
         return desktop_new(identity)
-    force_new = app == "--new"
+    # Normal launches open another window. Reuse an existing one only when
+    # the caller explicitly asks for --focus.
+    force_new = app != "--focus"
     if app in ("--new", "--focus"):
         if not cmd:
             raise ValueError("Expected an app identity after the launch option")
@@ -283,9 +399,10 @@ def main(app, *cmd):
         app = "webapp-" + key
         # Keep one Chromium cookie/profile store for browser and web-app windows.
         # Separate per-app profiles forced users to sign in to every service again.
-        profile = Path.home() / ".config/chromium"
+        profile = chromium_profile_for_launch(Path.home() / ".config/chromium")
         cmd = [
             "chromium",
+            *CHROMIUM_ARGS,
             "--ozone-platform=wayland",
             # Chromium's Wayland + Vulkan path is broken on this setup and
             # exits before it creates a window, leaving ws-launch to time out.
@@ -296,10 +413,6 @@ def main(app, *cmd):
             "--user-data-dir=" + str(profile),
             "--class=" + app,
             "--app=" + url,
-        ]
-        extensions = [
-            str(Path.home() / ".config/workstation/chatgpt-theme"),
-            str(Path.home() / ".config/workstation/chromium-theme"),
         ]
         if key == "youtube":
             blocker = Path.home() / ".local/share/workstation/extensions/ublock-origin-lite"
@@ -312,32 +425,30 @@ def main(app, *cmd):
                         ["notify-send", "YouTube blocker", "Could not download the blocker; check your connection."],
                         check=False,
                     )
+            # Keep the optional content blocker independent of native
+            # browser dark/light preferences.
             if (blocker / "manifest.json").is_file():
-                extensions.append(str(blocker))
-        cmd.append(
-            "--load-extension="
-            + ",".join(extensions)
+                cmd.append("--load-extension=" + str(blocker))
+    elif app.lower() in {"chromium", "chromium-browser"} or (
+        cmd and Path(cmd[0]).name.lower() in {"chromium", "chromium-browser"}
+    ):
+        data_dir = next(
+            (arg.partition("=")[2] for arg in cmd if arg.startswith("--user-data-dir=")),
+            str(Path.home() / ".config/chromium"),
         )
-    elif app.lower() in {"chromium", "chromium-browser"}:
-        profile = Path.home() / ".config/chromium"
-        cmd.extend((
-            "--ozone-platform=wayland",
-            "--disable-vulkan",
-        ))
-        extensions = [
-            Path.home() / ".config/workstation/chromium-theme",
-            Path.home() / ".config/workstation/chatgpt-theme",
-        ]
-        blocker = Path.home() / ".local/share/workstation/extensions/ublock-origin-lite"
-        if (blocker / "manifest.json").is_file():
-            extensions.append(blocker)
-        extensions = [
-            str(path) for path in extensions if (path / "manifest.json").is_file()
-        ]
-        if extensions:
-            cmd.append("--load-extension=" + ",".join(extensions))
-    if "profile" in locals():
-        clean_stale_chromium_profile(profile)
+        profile = chromium_profile_for_launch(Path(data_dir))
+        if not any(arg.startswith("--user-data-dir=") for arg in cmd):
+            cmd.append("--user-data-dir=" + str(profile))
+        else:
+            cmd = [
+                "--user-data-dir=" + str(profile)
+                if arg.startswith("--user-data-dir=")
+                else arg
+                for arg in cmd
+            ]
+        for flag in (*CHROMIUM_ARGS, "--ozone-platform=wayland", "--disable-vulkan"):
+            if flag not in cmd:
+                cmd.append(flag)
     if force_new:
         cmd = new_command(cmd)
     cfg = Path.home() / ".config/workstation"
@@ -368,18 +479,32 @@ def main(app, *cmd):
     with lock.open("w") as fd, chromium_profile_launch(
         locals().get("profile"), Path(os.environ["XDG_RUNTIME_DIR"])
     ):
+        if "profile" in locals():
+            # Cleanup must share the profile lock as well as startup. Running
+            # it before lock acquisition lets simultaneous app starts race.
+            clean_stale_chromium_profile(profile)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | (0 if force_new else fcntl.LOCK_NB))
         except BlockingIOError:
             return
+        if "profile" in locals():
+            # Repair stale app-mode session/theme entries before trying Sway's
+            # window tree. If Sway IPC is unavailable, the app still launches
+            # directly, so profile safety must be established first.
+            wait_for_profile_startup(profile)
         existing = set()
         workspace = None
+        waiting_for_profile = False
+        profile_in_use = None
         for attempt in range(60):
             try:
                 tree = json.loads(sp.check_output(["swaymsg", "-rt", "get_tree"]))
             except (OSError, ValueError, sp.SubprocessError):
                 if force_new and not attempt:
-                    # Window tracking must never prevent the application itself opening.
+                    # Recheck just before direct launch: a browser opened outside
+                    # Workstation may have started while Sway IPC was queried.
+                    if "profile" in locals():
+                        wait_for_profile_startup(profile)
                     os.execvp(cmd[0], cmd)
                     return
                 if force_new:
@@ -390,6 +515,13 @@ def main(app, *cmd):
                 workspace = focused_workspace(tree)
             target = match(tree, ids, existing)
             if target:
+                # Sway can report the first app window before Chromium finishes
+                # claiming its profile. Keep the shared-profile launch guard
+                # until Chromium's singleton is visible so a second webapp
+                # cannot start against half-initialized profile databases.
+                if "profile" in locals() and not (profile / "SingletonLock").is_symlink():
+                    time.sleep(0.2)
+                    continue
                 if force_new and workspace and workspace_of(tree, target) != workspace:
                     command = f"[con_id={target}] move container to workspace {json.dumps(workspace)}"
                     if focused_workspace(tree) == workspace:
@@ -398,8 +530,14 @@ def main(app, *cmd):
                 if not attempt:
                     sp.run(["swaymsg", focus_command(tree, target)], check=True)
                 return
+            if "profile" in locals() and not (profile / "SingletonLock").is_symlink():
+                profile_in_use = chromium_profile_running(profile)
+                if profile_in_use:
+                    waiting_for_profile = True
+                    time.sleep(0.2)
+                    continue
             if not attempt:
-                if "profile" in locals():
+                if "profile" in locals() and profile_in_use is False:
                     restore_tabs(profile)
                 if locals().get("key") == "twitch":
                     try:
@@ -410,12 +548,6 @@ def main(app, *cmd):
                         )
                     except (OSError, sp.TimeoutExpired):
                         pass
-                if any(
-                    i.split(".")[-1]
-                    in ("deckcraft", "gridcraft", "wordcraft", "pdfcraft")
-                    for i in ids
-                ):
-                    sp.run([sys.executable, str(cfg / "app_theme.py")], check=False)
                 if cmd[0] == "ghostty":
                     # Do not poll the full desktop tree for the lifetime of a terminal startup.
                     os.execvp(cmd[0], cmd)
@@ -435,6 +567,10 @@ def main(app, *cmd):
                     app, log, "Application exited with status " + str(child.returncode)
                 )
             time.sleep(0.2)
+        if waiting_for_profile:
+            raise RuntimeError(
+                "Chromium is still opening the shared profile. Close all Chromium and webapp windows, then reopen them."
+            )
         failed(app, log, "No window appeared")
 
 
@@ -442,18 +578,6 @@ if __name__ == "__main__":
     try:
         main(*sys.argv[1:])
     except (OSError, ValueError, RuntimeError, sp.SubprocessError) as error:
+        record_launch_error(sys.argv[1:], error)
         print(error, file=sys.stderr)
-        try:
-            sp.run(
-                [
-                    "notify-send",
-                    "--app-name=Workstation",
-                    "Could not open application",
-                    str(error)[-450:],
-                ],
-                check=False,
-                timeout=3,
-            )
-        except (OSError, sp.TimeoutExpired):
-            pass
         sys.exit(1)

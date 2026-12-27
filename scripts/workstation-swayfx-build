@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+build_root=${HOME}/build/swayfx-workstation
+source_dir=${build_root}/source
+deps=(
+  meson ninja-build pkg-config cmake git scdoc wayland-protocols
+  libwayland-dev libpcre2-dev libjson-c-dev libpango1.0-dev libcairo2-dev
+  libgdk-pixbuf-2.0-dev libdrm-dev libgbm-dev libinput-dev libseat-dev
+  libxkbcommon-dev libxcb-dri3-dev libxcb-present-dev libxcb-res0-dev
+  libxcb-render-util0-dev libxcb-ewmh-dev libxcb-icccm4-dev libliftoff-dev
+  libdisplay-info-dev liblcms2-dev libpixman-1-dev libgles2-mesa-dev hwdata
+  libudev-dev
+)
+
+sudo apt-get --no-remove install -y "${deps[@]}"
+mkdir -p "$build_root"
+if [[ ! -d $source_dir/.git ]]; then
+  git clone --depth 1 --branch 0.6.2 https://github.com/wlrfx/swayfx.git "$source_dir"
+fi
+mkdir -p "$source_dir/subprojects"
+if [[ ! -d $source_dir/subprojects/scenefx/.git ]]; then
+  git clone --depth 1 --branch 0.5 https://github.com/wlrfx/scenefx.git \
+    "$source_dir/subprojects/scenefx"
+fi
+if [[ ! -d $source_dir/subprojects/wlroots/.git ]]; then
+  git clone --depth 1 --branch 0.20.2 \
+    https://gitlab.freedesktop.org/wlroots/wlroots.git \
+    "$source_dir/subprojects/wlroots"
+fi
+
+cd "$source_dir"
+if [[ -f build/meson-private/coredata.dat ]]; then
+  meson setup --reconfigure build --prefix=/opt/swayfx --libdir=lib
+else
+  meson setup build --prefix=/opt/swayfx --libdir=lib
+fi
+ninja -C build
+sudo ninja -C build install
+cd "$repo_root"
+scripts/workstation-swayfx-session install

@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory(prefix="setup-webapps-") as home:
     env = {**os.environ, "HOME": home}
     result = subprocess.run(
         [sys.executable, str(root / "scripts/setup-webapps")],
-        input=" ".join(str(number) for number in range(1, len(apps) + 1)) + "\n",
+        input=" ".join(apps) + "\n",
         text=True,
         capture_output=True,
         check=True,
@@ -24,4 +24,5 @@ with tempfile.TemporaryDirectory(prefix="setup-webapps-") as home:
         (Path(home) / ".local/state/workstation/webapps.json").read_text()
     )
     assert set(selected) == set(apps), (set(apps) - set(selected), result.stdout)
+    assert "Enter numbers" not in result.stdout
 print(f"Fresh setup offers all {len(apps)} registered web apps")

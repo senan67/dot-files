@@ -1,3 +1,11 @@
+profile laptop-and-hdmi {
+    output eDP-1 enable mode 1920x1080 position 0,0
+    output HDMI-A-1 enable mode 1920x1080 position 1920,0
+    exec ~/.local/bin/ws-monitor-layout restore HDMI-A-1
+    exec ~/.local/bin/ws-wallpaper-restore
+}
+
 profile laptop {
-    output eDP-1 enable
+    output eDP-1 enable mode 1920x1080 position 0,0
+    exec ~/.local/bin/ws-wallpaper-restore
 }

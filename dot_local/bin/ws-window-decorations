@@ -1,0 +1,4 @@
+#!/bin/sh
+# Wait until Sway finishes its reload before updating already-open windows.
+sleep 0.35
+exec swaymsg '[all] border normal 2'

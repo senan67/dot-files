@@ -47,11 +47,15 @@ if [[ ${1:-} == --packages ]]; then
   fi
 fi
 
-scripts/setup-webapps
-
 if [[ ${1:-} == --packages ]]; then
   scripts/provision --apply
 fi
+
+scripts/setup-webapps
+
+# The repository keeps the wallpaper library once per machine; each user's
+# theme and wallpaper selection remains in that user's home.
+scripts/workstation-wallpapers install
 
 for command in python3 zsh desktop-file-validate; do
   if ! command -v "$command" >/dev/null; then
@@ -62,7 +66,13 @@ done
 
 # Copy the managed files without requiring an active Sway display.
 scripts/install --offline
+if [[ ${1:-} == --packages ]]; then
+  scripts/workstation-login install
+fi
 echo
 echo 'Dotfiles applied. Existing files are backed up in ~/.local/state/workstation-backups/.'
-echo 'Fresh setup: log into Sway, then run scripts/bootstrap once.'
+echo 'Fresh setup: log out and sign into Sway. Theme, controls, and app defaults start with the session.'
+echo 'scripts/bootstrap is available for Sway diagnostics and reapplying setup.'
+echo 'To remove an existing Plasma desktop after switching to Sway, review scripts/workstation-remove-plasma --check, then run scripts/workstation-remove-plasma --remove.'
+echo 'To remove the GNOME desktop after switching sessions, run scripts/workstation-login remove-gnome from Sway.'
 echo 'Existing desktop: reopen the launcher and reload Sway for shortcut changes.'

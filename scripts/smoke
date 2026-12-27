@@ -20,6 +20,34 @@ for tool in sway swaymsg pkill dconf gsettings makoctl tmux fuzzel; do
   printf '#!/bin/sh\nexit 0\n' >"$HOME/.local/bin/$tool"
   chmod +x "$HOME/.local/bin/$tool"
 done
+# Model gsettings readback so theme tests verify persistence instead of only
+# accepting a successful no-op command.
+cat >"$HOME/.local/bin/gsettings" <<'MOCK'
+#!/bin/sh
+set -eu
+state="$HOME/.local/state/mock-gsettings"
+mkdir -p "$state"
+key=$(printf '%s_%s' "$2" "$3" | tr -c 'A-Za-z0-9_-' '_')
+case "$1" in
+  get)
+    if [ -r "$state/$key" ]; then
+      cat "$state/$key"
+    else
+      printf '%s\n' "'default'"
+    fi
+    ;;
+  set)
+    case "$4" in
+      true|false) printf '%s\n' "$4" >"$state/$key" ;;
+      *) printf '%s\n' "'$4'" >"$state/$key" ;;
+    esac
+    ;;
+  *) exit 2 ;;
+esac
+MOCK
+chmod +x "$HOME/.local/bin/gsettings"
+mkdir -p "$HOME/sddm-theme"
+export WORKSTATION_SDDM_THEME_DIR="$HOME/sddm-theme"
 mkdir -p ~/.config/workstation/community
 echo '["101010","202020","bbccee","ffeebb","ffffff"]' >~/.config/workstation/community/Test.json
 while read -r theme; do

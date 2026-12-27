@@ -1,7 +1,7 @@
 #!/usr/bin/python3
-"""Animated ASCII in the active desktop palette. The independent session locker handles authentication."""
+"""Theme-aware wallpaper screensaver; the session locker handles authentication."""
 
-import fcntl, os, signal, subprocess
+import fcntl, os, signal
 from pathlib import Path
 import gi
 
@@ -16,6 +16,7 @@ sys.path.insert(0, str(cfg))
 from saver_scene import paint
 from fonts import current
 from theme_catalog import catalog
+from wall_ascii import wallpaper as theme_wallpaper
 
 selected = Path.home() / ".local/state/workstation/current-theme"
 preview = sys.argv[2] if len(sys.argv) == 3 and sys.argv[1] == "--preview" else None
@@ -30,26 +31,17 @@ def appearance():
         palette = dict(zip(("bg", "surface", "accent", "secondary", "fg"), colors))
     else:
         palette = json.loads((cfg / "active.json").read_text())
-    return palette, current()
+    return palette, current(), theme_wallpaper(
+        Path.home(), name, palette, live=not bool(preview)
+    )
 
 
 style = appearance()
 started = time.monotonic()
 
-if not preview:
-    try:
-        subprocess.run(
-            ["notify-send", "--app-name=Workstation", "Screensaver", "ASCII Pac-Man is playing"],
-            check=False,
-            timeout=2,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-
-
 def animate(area, ctx):
     w, h = area.get_allocated_width(), area.get_allocated_height()
-    paint(ctx, w, h, *style, time.monotonic() - started)
+    paint(ctx, w, h, *style[:2], time.monotonic() - started, style[2])
 
 
 def update():
@@ -72,11 +64,28 @@ try:
 except BlockingIOError:
     raise SystemExit
 display = Gdk.Display.get_default()
+windows = []
+fade_started = None
+FADE_OUT_SECONDS = 0.18
 
 
-def dismiss(*args):
-    if Gtk.main_level():
-        Gtk.main_quit()
+def fade_out():
+    elapsed = time.monotonic() - fade_started
+    opacity = max(0.0, 1.0 - elapsed / FADE_OUT_SECONDS)
+    for window in windows:
+        window.set_opacity(opacity)
+    if opacity <= 0:
+        if Gtk.main_level():
+            Gtk.main_quit()
+        return False
+    return True
+
+
+def dismiss(*_args):
+    global fade_started
+    if fade_started is None:
+        fade_started = time.monotonic()
+        GLib.timeout_add(16, fade_out)
     return True
 
 
@@ -93,9 +102,9 @@ for i in range(display.get_n_monitors()):
     win.get_style_context().add_class("hidden")
     art = Gtk.DrawingArea()
     win.add(art)
-    # The cached maze lets the actors move at an arcade-like pace without
-    # repeatedly rasterizing the full screen.
-    GLib.timeout_add(80, schedule, art)
+    # A modest refresh rate keeps the entrance animation smooth without a
+    # constantly repainting high-FPS loop once the composition settles.
+    GLib.timeout_add(250, schedule, art)
     art.connect("draw", animate)
     win.add_events(
         Gdk.EventMask.POINTER_MOTION_MASK
@@ -111,6 +120,7 @@ for i in range(display.get_n_monitors()):
     ):
         win.connect(event, dismiss)
     win.show_all()
+    windows.append(win)
     win.get_window().set_cursor(
         Gdk.Cursor.new_for_display(display, Gdk.CursorType.BLANK_CURSOR)
     )

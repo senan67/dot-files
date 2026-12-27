@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import socket
 import subprocess
 import sys
 import tempfile
@@ -91,6 +92,7 @@ path.write_text(json.dumps(tree))
             )
             env = dict(
                 os.environ,
+                HOME=str(temp),
                 PATH=str(binary) + ":" + os.environ["PATH"],
                 XDG_RUNTIME_DIR=str(runtime),
                 WS_TEST_TREE=str(state),
@@ -99,6 +101,13 @@ path.write_text(json.dumps(tree))
                 WS_TEST_APP=name,
             )
             env.pop("WS_TEST_NO_IPC", None)
+            if name == "chromium":
+                profile = temp / ".config/chromium"
+                profile.mkdir(parents=True, exist_ok=True)
+                (profile / "SingletonLock").unlink(missing_ok=True)
+                (profile / "SingletonLock").symlink_to(
+                    f"{socket.gethostname()}-{os.getpid()}"
+                )
             if no_ipc:
                 env["WS_TEST_NO_IPC"] = "1"
             request = ["--new", "code"] if legacy else ["--new", name, str(app)]
@@ -124,6 +133,57 @@ path.write_text(json.dumps(tree))
                 ], issued
             else:
                 assert not actions.exists()
+
+# A browser launch must still work when the host Chromium process list is
+# hidden. It reuses the signed-in profile and leaves its preferences alone.
+with tempfile.TemporaryDirectory(prefix="ws-launch-error-") as folder:
+    home = Path(folder)
+    runtime = home / "runtime"
+    runtime.mkdir()
+    config = home / ".config/workstation"
+    config.mkdir(parents=True)
+    (config / "apps.json").write_text(
+        json.dumps({"linkedin": ["LinkedIn", "https://www.linkedin.com/"]})
+    )
+    bin_dir = home / "bin"
+    bin_dir.mkdir()
+    args_file = home / "browser-args.json"
+    browser = bin_dir / "chromium"
+    browser.write_text(
+        "#!/usr/bin/python3\nimport json,sys\n"
+        f"open({str(args_file)!r},'w').write(json.dumps(sys.argv[1:]))\n"
+    )
+    browser.chmod(0o700)
+    sway = bin_dir / "swaymsg"
+    sway.write_text("#!/usr/bin/python3\nimport sys\nsys.exit(1)\n")
+    sway.chmod(0o700)
+    old_profile = home / ".config/chromium"
+    old_profile.mkdir(parents=True)
+    old_preferences = old_profile / "Default/Preferences"
+    old_preferences.parent.mkdir()
+    old_preferences.write_text('{"session":{"restore_on_startup":5}}')
+    # Simulate an existing browser-owned profile. Unknown host process
+    # visibility is safe when Chromium's singleton broker is already present.
+    (old_profile / "SingletonLock").symlink_to("localhost-12345")
+    env = dict(
+        os.environ,
+        HOME=str(home),
+        XDG_RUNTIME_DIR=str(runtime),
+        PATH=str(bin_dir) + ":" + os.environ["PATH"],
+        WS_TEST_NO_IPC="1",
+    )
+    result = subprocess.run(
+        [sys.executable, str(launcher), "--new", "--web", "linkedin"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    assert result.returncode == 0, result.stderr
+    args = json.loads(args_file.read_text())
+    assert "--app=https://www.linkedin.com/" in args, args
+    assert "--user-data-dir=" + str(old_profile) in args, args
+    assert json.loads(old_preferences.read_text())["session"]["restore_on_startup"] == 5
 print(
-    "Real-process launches: VS Code, Chromium and Files request new windows on workspace 5; missing IPC does not block launch"
+    "Real-process launches: VS Code and Files request new windows; Chromium singleton safely arbitrates uncertain shared-profile launches"
 )
