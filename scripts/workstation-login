@@ -93,6 +93,13 @@ sudo install -m644 /usr/share/wayland-sessions/sway.desktop /usr/local/share/way
 printf '[Theme]\nThemeDir=/var/lib/workstation-theme\nCurrent=workstation\n\n[General]\nInputMethod=\nGreeterEnvironment=\n\n[Wayland]\nSessionDir=/usr/local/share/wayland-sessions\n\n[X11]\nSessionDir=/usr/local/share/xsessions\n\n[Users]\nRememberLastSession=false\n' >"$stage/workstation.conf"
 sudo rm -f /etc/sddm.conf.d/90-forest.conf
 sudo install -Dm644 "$stage/workstation.conf" /etc/sddm.conf.d/90-workstation.conf
+# Ubuntu Budgie's background cache unit waits for SDDM, while SDDM is ordered
+# after multi-user.target. That creates a boot ordering cycle and the cache is
+# unused by the Workstation theme, which renders its own wallpaper directly.
+sudo systemctl disable --now \
+  sddm-backgrounds-cache.path \
+  sddm-backgrounds-cache.timer \
+  sddm-backgrounds-cache.service >/dev/null 2>&1 || true
 if [[ -f /usr/share/sddm/themes/forest/metadata.desktop ]] && grep -Fqx 'Theme-Id=forest' /usr/share/sddm/themes/forest/metadata.desktop; then
   sudo rm -rf /usr/share/sddm/themes/forest
 fi

@@ -133,6 +133,9 @@ assert "systemctl --user stop mako.service" in notification_dispatch
 dbus_notifications = root / "dot_local/share/dbus-1/services/org.freedesktop.Notifications.service"
 assert "Name=org.freedesktop.Notifications" in dbus_notifications.read_text()
 assert "SystemdService=swaync.service" in dbus_notifications.read_text()
+mako_notifications = root / "dot_local/share/dbus-1/services/fr.emersion.mako.service"
+assert "Name=org.freedesktop.Notifications" in mako_notifications.read_text()
+assert "SystemdService=swaync.service" in mako_notifications.read_text()
 with tempfile.TemporaryDirectory() as folder:
     home = Path(folder)
     (home / ".local/bin").mkdir(parents=True)

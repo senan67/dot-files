@@ -120,6 +120,9 @@ assert "@session@" in Path("dot_config/workstation/sddm/Main.qml").read_text()
 assert "Theme-Id=workstation" in Path("dot_config/workstation/sddm/metadata.desktop").read_text()
 assert "SessionDir=/usr/local/share/wayland-sessions" in login
 assert "SessionDir=/usr/local/share/xsessions" in login
+assert "sddm-backgrounds-cache.path" in login
+assert "sddm-backgrounds-cache.timer" in login
+assert "sddm-backgrounds-cache.service" in login
 assert "! -name sway.desktop -delete" in login
 assert "install -m644 /usr/share/wayland-sessions/sway.desktop" in login
 assert "-name '*.desktop' -delete" in login
