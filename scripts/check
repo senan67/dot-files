@@ -9,6 +9,7 @@ zsh -n dot_config/workstation/aliases.zsh
 /usr/bin/python3 scripts/launch-test
 /usr/bin/python3 scripts/launch-process-test
 /usr/bin/python3 scripts/bar-test
+/usr/bin/python3 scripts/memory-test
 /usr/bin/python3 scripts/waybar-start-test
 /usr/bin/python3 scripts/settings-test
 /usr/bin/python3 scripts/setup-webapps-test

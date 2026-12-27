@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Read, append, and Git-sync the shared Obsidian AI memory."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+
+DEFAULT_VAULT = Path.home() / "Documents/Obsidian Vault"
+PROVIDERS = ("chatgpt", "claude", "gemini", "codex")
+
+
+def vault_root(value: str | None) -> Path:
+    configured = value or os.environ.get("OBSIDIAN_VAULT")
+    return Path(configured).expanduser() if configured else DEFAULT_VAULT
+
+
+def run_git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "-C", str(root), *args],
+        check=check,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+
+
+def append_memory(root: Path, provider: str, text: str) -> Path:
+    path = root / "AI Memory/Updates" / (provider.title() + ".md")
+    if not path.is_file():
+        raise FileNotFoundError(f"Memory update note is missing: {path}")
+    text = " ".join(text.split())
+    if not text:
+        raise ValueError("Memory text cannot be empty")
+    day = datetime.now().astimezone().date().isoformat()
+    content = path.read_text(encoding="utf-8")
+    heading = f"## {day}"
+    if heading not in content.splitlines():
+        content = content.rstrip() + f"\n\n{heading}\n"
+    content = content.rstrip() + f"\n- {text}\n"
+    path.write_text(content, encoding="utf-8")
+    return path
+
+
+def sync(root: Path) -> None:
+    if not (root / ".git").is_dir():
+        raise RuntimeError(f"Not a Git vault: {root}")
+    remote = run_git(root, "remote", "get-url", "origin", check=False)
+    if remote.returncode:
+        raise RuntimeError(
+            "No GitHub remote is configured yet. Follow AI Memory/Sync this vault with GitHub.md."
+        )
+    branch = run_git(root, "branch", "--show-current").stdout.strip() or "main"
+    run_git(root, "add", "-A")
+    changed = run_git(root, "diff", "--cached", "--quiet", check=False)
+    if changed.returncode == 1:
+        run_git(root, "commit", "-m", "Update shared AI memory")
+    elif changed.returncode > 1:
+        raise RuntimeError(changed.stderr.strip() or "Could not check staged changes")
+    remote_branch = run_git(root, "ls-remote", "--heads", "origin", branch)
+    if remote_branch.stdout.strip():
+        run_git(root, "pull", "--rebase", "--autostash", "origin", branch)
+    run_git(root, "push", "-u", "origin", branch)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--vault", help="Obsidian vault path (default: ~/Documents/Obsidian Vault)")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("show", help="Print the shared memory and provider update notes")
+    add = sub.add_parser("add", help="Append one dated durable memory item")
+    add.add_argument("--source", choices=PROVIDERS, required=True)
+    add.add_argument("text", nargs="?", help="Memory text; reads stdin if omitted")
+    sub.add_parser("sync", help="Commit vault changes and sync with GitHub")
+    sub.add_parser("status", help="Show local Git status and remote")
+    args = parser.parse_args()
+    root = vault_root(args.vault)
+    if args.command == "show":
+        for path in [
+            root / "AI Memory/Shared Memory.md",
+            root / "AI Memory/Memory Protocol.md",
+            *(root / "AI Memory/Updates" / f"{provider.title()}.md" for provider in PROVIDERS),
+        ]:
+            if path.is_file():
+                print(f"\n--- {path.relative_to(root)} ---\n")
+                print(path.read_text(encoding="utf-8"), end="")
+        return 0
+    if args.command == "add":
+        text = args.text if args.text is not None else sys.stdin.read()
+        path = append_memory(root, args.source, text)
+        print(f"Added memory to {path.relative_to(root)}")
+        return 0
+    if args.command == "status":
+        status = run_git(root, "status", "--short", "--branch", check=False)
+        if status.returncode:
+            raise RuntimeError(status.stderr.strip() or f"Not a Git vault: {root}")
+        print(status.stdout, end="")
+        remote = run_git(root, "remote", "get-url", "origin", check=False)
+        print("origin: " + (remote.stdout.strip() if not remote.returncode else "not configured"))
+        return 0
+    sync(root)
+    print("Obsidian vault synced with GitHub")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
+        print(f"ws-memory: {exc}", file=sys.stderr)
+        if isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
+            print(exc.stderr.strip(), file=sys.stderr)
+        raise SystemExit(1)

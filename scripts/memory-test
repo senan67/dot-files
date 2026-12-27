@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Check shared AI memory capture and Git sync between two vault copies."""
+
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+root = Path(__file__).resolve().parents[1]
+program = root / "dot_local/bin/ws-memory"
+
+
+def git(path, *args):
+    return subprocess.run(
+        ["git", "-C", str(path), *args],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+
+with tempfile.TemporaryDirectory() as temp:
+    base = Path(temp)
+    vault = base / "vault"
+    vault.mkdir()
+    updates = vault / "AI Memory/Updates"
+    updates.mkdir(parents=True)
+    (vault / "AI Memory/Shared Memory.md").write_text("# Shared memory\n")
+    for provider in ("ChatGPT", "Claude", "Gemini", "Codex"):
+        (updates / f"{provider}.md").write_text(f"# {provider}\n")
+    git(vault, "init", "-b", "main")
+    git(vault, "config", "user.name", "Memory test")
+    git(vault, "config", "user.email", "memory-test@example.invalid")
+    git(vault, "add", "-A")
+    git(vault, "commit", "-m", "Initial memory")
+    remote = base / "remote.git"
+    subprocess.run(["git", "init", "--bare", str(remote)], check=True, capture_output=True)
+    git(vault, "remote", "add", "origin", str(remote))
+    git(vault, "push", "-u", "origin", "main")
+
+    subprocess.run(
+        [str(program), "--vault", str(vault), "add", "--source", "claude", "User prefers direct answers."],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    note = (updates / "Claude.md").read_text()
+    assert "## " in note and "User prefers direct answers." in note
+    subprocess.run(
+        [str(program), "--vault", str(vault), "sync"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    clone = base / "second-device"
+    subprocess.run(
+        ["git", "clone", str(remote), str(clone)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert "User prefers direct answers." in (
+        clone / "AI Memory/Updates/Claude.md"
+    ).read_text()
+
+print("Shared memory capture and two-device Git sync passed")
