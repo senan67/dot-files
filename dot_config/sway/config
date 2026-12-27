@@ -14,14 +14,9 @@ set $menu ~/.local/bin/ws
 
 font pango:JetBrainsMono Nerd Font 13
 
-# Native title bars make app windows easy to grab and drag between displays.
-default_border normal 2
-default_floating_border normal 2
-titlebar_padding 8 4
-# Terminal UIs draw their own headers; keep their tiled/floating windows on a
-# thin pixel border so Sway does not add a second title row above the UI.
-for_window [app_id="^(com\\.mitchellh\\.ghostty|org\\.workstation\\..*)$"] border pixel 2
-for_window [app_id="^(com\\.mitchellh\\.ghostty|org\\.workstation\\..*)$"] floating_border pixel 2
+# Keep window chrome compact; terminal tools draw their own headers.
+default_border pixel 2
+default_floating_border pixel 2
 tiling_drag enable
 exec_always --no-startup-id ~/.local/bin/ws-window-decorations
 

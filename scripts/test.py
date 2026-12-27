@@ -98,11 +98,10 @@ assert airplane["exec"] == "$HOME/.local/bin/ws-airplane status"
 assert Path("dot_local/bin/ws-airplane").stat().st_mode & 0o111
 assert Path("dot_local/bin/ws-waybar-start").stat().st_mode & 0o111
 assert "exec_always ~/.local/bin/ws-waybar-start" in Path("dot_config/sway/config").read_text()
-terminal_pixel_border = r'[app_id="^(com\\.mitchellh\\.ghostty|org\\.workstation\\..*)$"] border pixel 2'
-terminal_floating_border = terminal_pixel_border.replace("border pixel", "floating_border pixel")
-assert "for_window " + terminal_pixel_border in Path("dot_config/sway/config").read_text()
-assert "for_window " + terminal_floating_border in Path("dot_config/sway/config").read_text()
-assert terminal_pixel_border in Path("dot_local/bin/ws-window-decorations").read_text()
+assert "default_border pixel 2" in Path("dot_config/sway/config").read_text()
+assert "default_floating_border pixel 2" in Path("dot_config/sway/config").read_text()
+assert "[all] border pixel 2" in Path("dot_local/bin/ws-window-decorations").read_text()
+assert "[all] floating_border pixel 2" in Path("dot_local/bin/ws-window-decorations").read_text()
 theme_service = Path("dot_config/systemd/user/ws-theme-apply.service").read_text()
 assert "ExecStart=%h/.local/bin/ws-theme-session" in theme_service
 assert "WantedBy=graphical-session.target" in theme_service
