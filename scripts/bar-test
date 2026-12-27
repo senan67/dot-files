@@ -66,6 +66,10 @@ assert bar["modules-left"][1:4] == [
 assert bar["custom/pomodoro-toggle"]["on-click"] == "~/.local/bin/ws-pomodoro bar-click"
 assert bar["custom/pomodoro-reset"]["on-click"] == "~/.local/bin/ws-pomodoro reset"
 assert "#custom-pomodoro-toggle" in template and "#custom-pomodoro-reset" in template
+pomodoro_script = (cfg.parent / "dot_local/bin/ws-pomodoro").read_text()
+assert 'label, action = "Ⅱ", "Pause"' in pomodoro_script
+assert 'label, action = "▶", "Resume"' in pomodoro_script
+assert '"text": "↻"' in pomodoro_script
 count = 0
 for module in bar["modules-left"] + bar["modules-right"] + bar["group/metrics"]["modules"]:
     for event, action in bar[module].items():

@@ -205,8 +205,9 @@ tooltip {
 #custom-pomodoro-toggle,
 #custom-pomodoro-reset {
   color: @accent;
-  font-size: 9pt;
-  padding: 0 8px;
+  font-size: 13pt;
+  min-width: 24px;
+  padding: 0 6px;
   border-right: 1px solid alpha(@surface, 0.90);
 }
 

@@ -231,16 +231,16 @@ def bar():
 def bar_toggle():
     state = transact("status")
     if state["running"]:
-        label, action = "Ⅱ Pause", "pause"
+        label, action = "Ⅱ", "Pause"
     elif state["mode"] != "idle":
-        label, action = "▶ Resume", "resume"
+        label, action = "▶", "Resume"
     else:
-        label, action = "▶ Start", "start focus"
+        label, action = "▶", "Start focus"
     print(json.dumps({"text": label, "tooltip": f"Pomodoro · click to {action}", "class": "running" if state["running"] else "paused"}))
 
 
 def bar_reset():
-    print(json.dumps({"text": "↻ Reset", "tooltip": "Reset the current Pomodoro and clear its timer"}))
+    print(json.dumps({"text": "↻", "tooltip": "Reset the current Pomodoro and clear its timer"}))
 
 
 def daemon():
