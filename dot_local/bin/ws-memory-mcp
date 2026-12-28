@@ -30,10 +30,13 @@ def tools() -> list[dict[str, object]]:
     return [
         {
             "name": "memory_read",
-            "description": "Read shared AI memory, its protocol, and one provider's dated notes. Call this at the start of substantial work.",
+            "description": "Read shared AI memory and provider notes, or read one specific note by its vault-relative path. Start substantial work with AI Memory/Shared Memory.md and AI Memory/Graph/Index.md, then open relevant graph nodes.",
             "inputSchema": {
                 "type": "object",
-                "properties": {"provider": {"type": "string", "enum": list(PROVIDERS)}},
+                "properties": {
+                    "provider": {"type": "string", "enum": list(PROVIDERS)},
+                    "note": {"type": "string", "description": "Optional vault-relative Markdown path, such as AI Memory/Graph/Workstation.md"},
+                },
                 "required": [],
             },
         },
@@ -63,6 +66,18 @@ def tools() -> list[dict[str, object]]:
 
 def call_tool(name: str, args: dict[str, object]) -> dict[str, object]:
     if name == "memory_read":
+        note = args.get("note")
+        if note is not None:
+            target = (VAULT / str(note)).resolve(strict=True)
+            try:
+                target.relative_to(MEMORY.resolve())
+            except ValueError as exc:
+                raise ValueError("Memory reads are limited to Markdown notes under AI Memory/") from exc
+            if target.suffix.lower() != ".md" or not target.is_file():
+                raise ValueError("Memory reads require an AI Memory Markdown note")
+            if target.stat().st_size > 100_000:
+                raise ValueError("Memory note is too large for one read; search it or open a smaller note")
+            return text_result(f"--- {target.relative_to(VAULT)} ---\n{target.read_text(encoding='utf-8')}")
         provider = args.get("provider", "codex")
         if provider not in PROVIDERS:
             raise ValueError("Unknown provider")
@@ -119,7 +134,7 @@ def main() -> None:
                     "protocolVersion": params.get("protocolVersion", "2024-11-05"),
                     "capabilities": {"tools": {}},
                     "serverInfo": {"name": "ws-memory", "version": "1.0.0"},
-                    "instructions": "Use memory_read before substantial work, memory_search for related saved context, and memory_remember at the end for concise durable outcomes only. Do not store secrets or full transcripts.",
+                    "instructions": "At the start of substantial work, read AI Memory/Shared Memory.md and AI Memory/Graph/Index.md, then read relevant linked nodes. Search when needed. At the end, remember concise durable outcomes only. Do not store secrets or full transcripts.",
                 })
             elif method == "ping":
                 result(request_id, {})

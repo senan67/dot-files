@@ -90,6 +90,7 @@ def main() -> int:
     if args.command == "show":
         for path in [
             root / "AI Memory/Shared Memory.md",
+            root / "AI Memory/Graph/Index.md",
             root / "AI Memory/Memory Protocol.md",
             *(root / "AI Memory/Updates" / f"{provider.title()}.md" for provider in PROVIDERS),
         ]:
