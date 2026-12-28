@@ -35,7 +35,11 @@ with tempfile.TemporaryDirectory() as temp:
     git(vault, "add", "-A")
     git(vault, "commit", "-m", "Initial memory")
     remote = base / "remote.git"
-    subprocess.run(["git", "init", "--bare", str(remote)], check=True, capture_output=True)
+    subprocess.run(
+        ["git", "init", "--bare", "--initial-branch=main", str(remote)],
+        check=True,
+        capture_output=True,
+    )
     git(vault, "remote", "add", "origin", str(remote))
     git(vault, "push", "-u", "origin", "main")
 
