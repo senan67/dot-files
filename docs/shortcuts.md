@@ -92,7 +92,7 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Super + Ctrl + Alt + X          | Open pinta                                  |
 | Super + Ctrl + Alt + D          | Open system-config-printer                  |
 | Super + Ctrl + Alt + H          | Open Resources                              |
-| Super + Ctrl + Alt + E          | Open Software                               |
+| Super + Ctrl + Alt + E          | Software menu                               |
 | Super + Ctrl + Alt + K          | Open update-manager                         |
 | Super + Ctrl + Alt + N          | Open Ptyxis                                 |
 | Super + Ctrl + Alt + Z          | Open TextEditor                             |

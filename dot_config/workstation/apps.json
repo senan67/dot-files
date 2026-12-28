@@ -1,7 +1,5 @@
 {
   "chatgpt": ["ChatGPT", "https://chatgpt.com/"],
-  "discord": ["Discord", "https://discord.com/app"],
-  "zoom": ["Zoom", "https://app.zoom.us/wc/home"],
   "google-meet": ["Google Meet", "https://meet.google.com/"],
   "teams": ["Microsoft Teams", "https://teams.microsoft.com/"],
   "grok": ["Grok", "https://grok.com/"],
@@ -19,7 +17,6 @@
   "calendar": ["Calendar", "https://calendar.google.com/"],
   "twitch": ["Twitch", "https://www.twitch.tv/"],
   "chrome-web-store": ["Chrome Web Store", "https://chromewebstore.google.com/"],
-  "spotify": ["Spotify", "https://open.spotify.com/"],
   "linkedin": ["LinkedIn", "https://www.linkedin.com/"],
   "yandex": ["Yandex", "https://yandex.com/"],
   "reddit": ["Reddit", "https://www.reddit.com/"]

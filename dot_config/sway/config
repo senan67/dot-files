@@ -228,7 +228,7 @@ bindsym $mod+Ctrl+Alt+y exec ~/.local/bin/ws-launch --new mpv gtk-launch mpv.des
 bindsym $mod+Ctrl+Alt+x exec ~/.local/bin/ws-launch --new pinta gtk-launch pinta.desktop
 bindsym $mod+Ctrl+Alt+d exec ~/.local/bin/ws-launch --new system-config-printer gtk-launch system-config-printer.desktop
 bindsym $mod+Ctrl+Alt+h exec ~/.local/bin/ws-launch --new net.nokyan.Resources gtk-launch net.nokyan.Resources.desktop
-bindsym $mod+Ctrl+Alt+e exec ~/.local/bin/ws-launch --new org.gnome.Software gtk-launch org.gnome.Software.desktop
+bindsym $mod+Ctrl+Alt+e exec ~/.local/bin/ws software
 bindsym $mod+Ctrl+Alt+k exec ~/.local/bin/ws-launch --new update-manager gtk-launch update-manager.desktop
 bindsym $mod+Ctrl+Alt+n exec ~/.local/bin/ws-launch --new org.gnome.Ptyxis gtk-launch org.gnome.Ptyxis.desktop
 bindsym $mod+Ctrl+Alt+z exec ~/.local/bin/ws-launch --new org.gnome.TextEditor gtk-launch org.gnome.TextEditor.desktop
