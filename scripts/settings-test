@@ -113,9 +113,9 @@ assert not clipboard("cut", {"app_id": "ghostty"})
 
 sway_config = (root / "dot_config/sway/config").read_text()
 for key in (
-    "bindsym $mod+comma exec ~/.local/bin/ws notifications toggle-panel",
+    "bindsym $mod+comma exec ~/.local/bin/ws notifications action-latest",
     "bindsym $mod+Shift+comma exec ~/.local/bin/ws notifications clear",
-    "bindsym $mod+Ctrl+comma exec ~/.local/bin/ws notifications action-latest",
+    "bindsym $mod+Ctrl+comma exec ~/.local/bin/ws notifications toggle-panel",
     "bindsym $mod+Shift+Alt+comma exec ~/.local/bin/ws notifications open",
     "bindsym $mod+Ctrl+Alt+comma exec ~/.local/bin/ws notifications dnd",
 ):

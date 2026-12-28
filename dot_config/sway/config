@@ -464,9 +464,9 @@ bindsym $mod+Shift+Ctrl+Up move container to output up
 bindsym $mod+Shift+Ctrl+Down move container to output down
 bindsym Ctrl+Alt+Tab focus output right
 bindsym Ctrl+Alt+Shift+Tab focus output left
-bindsym $mod+comma exec ~/.local/bin/ws notifications toggle-panel
+bindsym $mod+comma exec ~/.local/bin/ws notifications action-latest
 bindsym $mod+Shift+comma exec ~/.local/bin/ws notifications clear
-bindsym $mod+Ctrl+comma exec ~/.local/bin/ws notifications action-latest
+bindsym $mod+Ctrl+comma exec ~/.local/bin/ws notifications toggle-panel
 bindsym $mod+Shift+Alt+comma exec ~/.local/bin/ws notifications open
 bindsym $mod+Ctrl+Alt+comma exec ~/.local/bin/ws notifications dnd
 bindsym --whole-window $mod+button4 workspace prev_on_output

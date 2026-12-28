@@ -267,9 +267,9 @@ Change a shortcut in the Sway config. Change its name in `dot_config/workstation
 | Super + Shift + Ctrl + Down     | Move container to output down               |
 | Ctrl + Alt + Tab                | Focus output right                          |
 | Ctrl + Alt + Shift + Tab        | Focus output left                           |
-| Super + ,                       | Ws notifications toggle-panel               |
+| Super + ,                       | Ws notifications action-latest              |
 | Super + Shift + ,               | Ws notifications clear                      |
-| Super + Ctrl + ,                | Ws notifications action-latest              |
+| Super + Ctrl + ,                | Ws notifications toggle-panel               |
 | Super + Shift + Alt + ,         | Ws notifications open                       |
 | Super + Ctrl + Alt + ,          | Ws notifications dnd                        |
 | Super + Scroll Up               | Previous workspace                          |
