@@ -222,17 +222,20 @@ tooltip {
   background: alpha(@accent, 0.14);
 }
 
-#custom-pomodoro.focus {
+#custom-pomodoro.work {
   color: @accent;
   background: alpha(@accent, 0.14);
 }
 
-#custom-pomodoro.short_break,
-#custom-pomodoro.long_break {
+#custom-pomodoro.break,
+#custom-pomodoro.long-break {
   color: @green;
   background: alpha(@green, 0.12);
 }
 
+#custom-pomodoro.work-paused,
+#custom-pomodoro.break-paused,
+#custom-pomodoro.long-break-paused,
 #custom-pomodoro.paused {
   color: @yellow;
 }

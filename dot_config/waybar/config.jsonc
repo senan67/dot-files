@@ -42,28 +42,26 @@
     "on-click-right": "~/.local/bin/ws settings"
   },
   "custom/pomodoro": {
-    "exec": "~/.local/bin/ws-pomodoro bar",
+    "exec": "~/.local/bin/ws-tomat bar",
     "return-type": "json",
     "interval": 1,
     "format": "{}",
-    "on-click": "~/.local/bin/ws-pomodoro bar-click",
-    "on-click-right": "~/.local/bin/ws-pomodoro panel",
-    "on-click-middle": "~/.local/bin/ws-pomodoro skip",
+    "on-click": "~/.local/bin/ws-tomat toggle",
+    "on-click-right": "~/.local/bin/ws-tomat skip",
+    "on-click-middle": "~/.local/bin/ws-tomat reset",
     "exec-on-event": true
   },
   "custom/pomodoro-toggle": {
-    "exec": "~/.local/bin/ws-pomodoro bar-toggle",
+    "exec": "~/.local/bin/ws-tomat bar-toggle",
     "return-type": "json",
     "interval": 1,
     "format": "{}",
-    "on-click": "~/.local/bin/ws-pomodoro bar-click"
+    "on-click": "~/.local/bin/ws-tomat toggle"
   },
   "custom/pomodoro-reset": {
-    "exec": "~/.local/bin/ws-pomodoro bar-reset",
-    "return-type": "json",
-    "interval": 1,
-    "format": "{}",
-    "on-click": "~/.local/bin/ws-pomodoro reset"
+    "format": "↻",
+    "tooltip-format": "Reset Pomodoro",
+    "on-click": "~/.local/bin/ws-tomat reset"
   },
   "custom/recording": {
     "exec": "~/.local/bin/ws-capture record --bar",
