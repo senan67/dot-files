@@ -32,10 +32,11 @@ case ${1:-menu} in
     shift
     exec ws-webapp "$@"
     ;;
+  calendar) exec ws-launch --focus org.mozilla.thunderbird flatpak run org.mozilla.thunderbird -calendar ;;
   clipboard | picker | record | dictate | camera) exec ws-capture "$@" ;;
   screenrecord) exec ws-capture record --menu ;;
   capture) exec ws-center capture ;;
-  menu | apps | terminal-tools | links | profiles | profile-tools | projects | functionhelp | toolhelp | status | benchmark | doctor | update | preview-updates | refresh-rates | security | validate | apply | ai | docker | devops | kubernetes | backup | rollback | restore | recovery | learn | appearance | networks | configuration | system | ssh) exec ws-center "${1:-menu}" ;;
+  menu | apps | terminal-tools | links | profiles | profile-tools | projects | functionhelp | toolhelp | status | benchmark | doctor | update | refresh-rates | security | validate | apply | ai | docker | devops | kubernetes | backup | rollback | restore | recovery | learn | appearance | networks | configuration | system | ssh) exec ws-center "${1:-menu}" ;;
   theme)
     shift
     exec ws-theme "$@"

@@ -4,6 +4,7 @@ pages = {
     "Workstation": [
         ("󰀻   Applications", "Applications"),
         ("   Terminal tools", "Terminal tools"),
+        ("󰃭   Calendar", ["ws", "calendar"]),
         ("󰖲   Windows & projects", "Windows & projects"),
         ("󰏘   Appearance", "Appearance"),
         ("󰄀   Capture & share", "Capture & share"),
@@ -178,7 +179,7 @@ pages = {
         ("󰏗   Install software", "Install software"),
         ("󰆴   Remove software · Uninstall", "Remove software"),
         ("󰚰   Update software", "Update"),
-        ("󰏗   Software center", ["gnome-software", "--mode=overview"]),
+        ("󰏗   Browse Flatpak apps · Bazaar", ["bazaar"]),
         ("󰛖   Fonts", "Fonts"),
         ("󰒋   Tool profiles", "toolhelp"),
     ],
@@ -190,7 +191,6 @@ pages = {
         ("Update one Flatpak", "Update Flatpak"),
         ("Update all Snaps", ("manage", "Snap", "Update", "*")),
         ("Update one Snap", "Update Snap"),
-        ("Software center updates", ["gnome-software", "--mode=updates"]),
         ("Currency rates", ["ws-rates", "--force"]),
     ],
     "Learn": [
@@ -199,6 +199,7 @@ pages = {
         ("󰆍   Shell commands", "aliashelp"),
     ],
     "System": [
+        ("󰃢   Clean cache", ["ws-cache-clean"]),
         ("󰍹   System information", "about"),
         ("󰂚   Notifications", "notifications"),
         ("󰓅   Diagnostics", "doctor"),

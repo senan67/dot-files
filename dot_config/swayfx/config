@@ -1,8 +1,8 @@
 # Workstation SwayFX profile with short transitions and low compositor overhead.
 include ~/.config/sway/config
 
-# Keep transitions brief to reduce GPU work while preserving responsive feedback.
-animation_duration_ms 300
+# Keep window open/close and move transitions short so launch feels immediate.
+animation_duration_ms 180
 
 # Glass surfaces for transparent windows across the desktop.
 blur enable

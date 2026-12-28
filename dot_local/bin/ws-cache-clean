@@ -1,0 +1,86 @@
+#!/usr/bin/python3
+"""Preview and remove disposable per-user caches with BleachBit."""
+
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+
+def main():
+    bleachbit = shutil.which("bleachbit") or str(Path.home() / ".local/bin/bleachbit")
+    if not Path(bleachbit).is_file():
+        subprocess.run(
+            ["zenity", "--error", "--title=Cache cleaner", "--text=BleachBit is not installed for this user."],
+            check=False,
+        )
+        return 1
+
+    cleaners = ("system.cache", "thumbnails.cache")
+    preview = subprocess.run(
+        [bleachbit, "--preview", *cleaners],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if preview.returncode:
+        message = (preview.stderr or preview.stdout).strip()[-1200:]
+        subprocess.run(
+            ["zenity", "--error", "--title=Cache cleaner", "--text=" + (message or "Preview failed.")],
+            check=False,
+        )
+        return preview.returncode
+
+    output = preview.stdout
+    count_match = re.search(r"Files to be deleted:\s*([\d,]+)", output)
+    space_match = re.search(r"Disk space to be recovered:\s*(.+)", output)
+    count = int(count_match.group(1).replace(",", "")) if count_match else 0
+    space = space_match.group(1).strip() if space_match else "unknown space"
+    if count == 0:
+        subprocess.run(
+            ["zenity", "--info", "--title=Cache cleaner", "--text=No disposable cache files were found."],
+            check=False,
+        )
+        return 0
+
+    confirmed = subprocess.run(
+        [
+            "zenity",
+            "--question",
+            "--title=Clean user cache",
+            "--ok-label=Clean cache",
+            "--cancel-label=Cancel",
+            "--text=Preview found " + f"{count:,} disposable cache files ({space}).\n\n"
+            "This clears user cache and thumbnails only. Browser data, downloads, saved files, and /tmp are left alone.",
+        ],
+        check=False,
+    )
+    if confirmed.returncode:
+        return 0
+
+    cleaned = subprocess.run(
+        [bleachbit, "--clean", *cleaners],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+    if cleaned.returncode:
+        detail = (cleaned.stderr or cleaned.stdout).strip()[-1200:]
+        subprocess.run(
+            ["zenity", "--error", "--title=Cache cleaner", "--text=" + (detail or "Cache cleanup failed.")],
+            check=False,
+        )
+        return cleaned.returncode
+
+    subprocess.run(
+        ["notify-send", "--app-name=Workstation", "Cache cleaned", f"Removed disposable user cache files · {space}"],
+        check=False,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

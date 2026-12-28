@@ -39,7 +39,7 @@ for glyph in "󰃠󰀝󰀟󰅩𝕏":
             box.width,
         )
 assert "custom/airplane" in bar["modules-right"]
-assert bar["height"] == 48 and bar["tray"]["icon-size"] == 22
+assert bar["height"] == 48 and "tray" not in bar["modules-right"]
 assert "font-size: 20pt" in template and "font-size: 14pt" in template
 assert "transition: 120ms cubic-bezier(0.23, 1, 0.32, 1);" in template
 assert "#workspaces button.visible:not(.focused):hover" in template

@@ -1,0 +1,53 @@
+#!/usr/bin/python3
+"""Check fresh Wi-Fi scans and safe network switching actions."""
+
+from pathlib import Path
+import sys
+from unittest.mock import patch
+import subprocess as sp
+
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / "dot_config/workstation"))
+import controls
+
+
+scan_result = sp.CompletedProcess(
+    [], 0,
+    "*:78:WPA2:Current network\n:65:WPA2:Nearby: guest\n:41::Cafe\\: WiFi\n",
+    "",
+)
+with patch.object(
+    controls.sp,
+    "run",
+    side_effect=[sp.CompletedProcess([], 0, "enabled\n", ""), scan_result],
+) as run:
+    rows = controls.network_list()
+    assert run.call_args_list[1].args[0][-3:] == ["wifi", "list", "--rescan"] or (
+        "--rescan" in run.call_args_list[1].args[0]
+        and run.call_args_list[1].args[0][-1] == "yes"
+    )
+    assert any("Nearby: guest" in row[0] for row in rows)
+    assert any("Cafe: WiFi" in row[0] for row in rows)
+    current = next(row for row in rows if "Current network" in row[0])
+    assert "Connected" in current[0]
+    assert callable(current[1])
+    current[1]()
+    assert len(run.call_args_list) == 2  # Clicking current network never disconnects.
+
+
+profile_uuid = "01234567-89ab-cdef-0123-456789abcdef"
+with patch.object(
+    controls.sp,
+    "run",
+    side_effect=[
+        sp.CompletedProcess([], 0, profile_uuid + "\n", ""),
+        sp.CompletedProcess([], 0, "Nearby network\n", ""),
+        sp.CompletedProcess([], 0, "activated\n", ""),
+    ],
+) as run:
+    controls.connect_wifi("Nearby network", secured=True)
+    assert run.call_args_list[-1].args[0] == [
+        "nmcli", "--wait", "15", "connection", "up", "uuid", profile_uuid
+    ]
+
+print("Wi-Fi menu requests fresh scans and switches through saved profiles safely")

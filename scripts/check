@@ -19,6 +19,7 @@ zsh -n dot_config/workstation/aliases.zsh
 /usr/bin/python3 scripts/alias-help-test
 /usr/bin/python3 scripts/ssh-connect-test
 /usr/bin/python3 scripts/airplane-test
+/usr/bin/python3 scripts/wifi-menu-test
 /usr/bin/python3 scripts/theme-session-test
 /usr/bin/python3 scripts/default-apps-test
 /usr/bin/python3 scripts/cli-theme-test

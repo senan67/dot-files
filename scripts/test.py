@@ -96,6 +96,7 @@ wifi = bar["custom/network"]
 assert "custom/network" in bar["modules-right"]
 assert wifi["on-click"].endswith("ws wifi")
 assert wifi["on-click-right"] == "nm-connection-editor"
+assert "tray" not in bar["modules-right"]
 assert Path("dot_config/waybar/network-status.py").is_file()
 airplane = bar["custom/airplane"]
 assert "custom/airplane" in bar["modules-right"]

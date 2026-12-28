@@ -19,7 +19,6 @@
     "custom/recording"
   ],
   "modules-right": [
-    "tray",
     "custom/camera",
     "pulseaudio",
     "pulseaudio#mic",
@@ -31,6 +30,7 @@
     "group/metrics",
     "backlight",
     "custom/battery",
+    "custom/cache-clean",
     "sway/language",
     "custom/bell",
     "custom/power"
@@ -117,6 +117,8 @@
       "class<code>": " 󰨞 ",
       "class<Code>": " 󰨞 ",
       "class<com.microsoft.VSCode>": " 󰨞 ",
+      "class<org.mozilla.thunderbird>": " 󰃭 ",
+      "class<thunderbird>": " 󰃭 ",
       "class<obsidian>": " 󰠮 ",
       "class<md.obsidian.Obsidian>": " 󰠮 ",
       "class<mpv>": "  ",
@@ -240,10 +242,6 @@
     "on-click": "~/.local/bin/ws light",
     "on-click-right": "wdisplays"
   },
-  "tray": {
-    "icon-size": 22,
-    "spacing": 9
-  },
   "clock": {
     "format": "{:%a %d %b  ·  %H:%M}",
     "format-alt": "{:%Y-%m-%d  %H:%M:%S}",
@@ -321,6 +319,11 @@
     "return-type": "json",
     "interval": 30,
     "signal": 8
+  },
+  "custom/cache-clean": {
+    "format": "󰃢",
+    "tooltip-format": "Clean disposable user cache",
+    "on-click": "~/.local/bin/ws-cache-clean"
   },
   "sway/language": {
     "format": "{short}",

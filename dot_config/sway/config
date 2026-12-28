@@ -187,7 +187,7 @@ bindsym $mod+Shift+t exec ~/.local/bin/ws-launch --new org.workstation.Btop ghos
 bindsym $mod+Shift+Return exec ~/.local/bin/ws-launch --new chromium /usr/bin/chromium
 bindsym $mod+Shift+b exec ~/.local/bin/ws-launch --new chromium /usr/bin/chromium
 bindsym $mod+Shift+Alt+b exec ~/.local/bin/ws-launch --new chromium /usr/bin/chromium --incognito
-bindsym $mod+Shift+c exec ~/.local/bin/ws-launch --new --web calendar
+bindsym $mod+Shift+c exec ~/.local/bin/ws calendar
 bindsym $mod+Shift+e exec ~/.local/bin/ws-launch --new --web gmail
 bindsym $mod+Shift+Alt+e exec ~/.local/bin/ws-launch --new chromium /usr/bin/chromium 'https://mail.google.com/mail/u/0/#compose'
 bindsym $mod+Shift+a exec ~/.local/bin/ws-launch --new --web chatgpt

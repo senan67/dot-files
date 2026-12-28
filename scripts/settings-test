@@ -12,12 +12,17 @@ from unittest.mock import patch
 import textwrap
 
 root = Path(__file__).resolve().parents[1]
+assert "gnome-software" not in (root / "dot_config/workstation/pages.py").read_text()
+assert "gnome-software" not in (root / "dot_local/bin/ws-center").read_text()
 sys.path.insert(0, str(root / "dot_config/workstation"))
 import panel
 import pages
 import controls
 import display_settings
 from desktop_keys import clipboard
+
+assert any("Browse Flatpak apps · Bazaar" in row[0] for row in pages.pages["Software"])
+assert any(row[0].endswith("Calendar") for row in pages.pages["Workstation"])
 
 
 class Checked(Exception):

@@ -30,6 +30,7 @@ def shortcuts(config):
         "ws profiles": "Switch profile",
         "ws desktop": "Show desktop or return",
         "ws markdown": "Markdown writer",
+        "ws calendar": "Calendar • Thunderbird",
         "ws scale": "Display scale",
         "ws mic": "Toggle microphone mute",
         "ws camera": "Toggle webcam",
@@ -260,23 +261,39 @@ def network_list():
         )
     ]
     if enabled:
-        data = output(
-            "nmcli",
-            "-t",
-            "--escape",
-            "no",
-            "-f",
-            "IN-USE,SIGNAL,SECURITY,SSID",
-            "device",
-            "wifi",
-            "list",
-            "--rescan",
-            "no",
-            timeout=2,
+        # Ask NetworkManager for a real scan on every open. Cached results
+        # routinely omit newly visible APs after roaming or switching networks.
+        scan = sp.run(
+            [
+                "nmcli", "-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID",
+                "device", "wifi", "list", "--rescan", "yes",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=15,
         )
+        if scan.returncode:
+            raise ValueError(
+                scan.stderr.strip()[-240:] or "Could not scan for nearby Wi-Fi networks"
+            )
         seen = set()
-        for row in data.splitlines():
-            fields = row.split(":", 3)
+        for row in scan.stdout.splitlines():
+            fields = []
+            field = []
+            escaped = False
+            for char in row:
+                if escaped:
+                    field.append(char)
+                    escaped = False
+                elif char == "\\":
+                    escaped = True
+                elif char == ":" and len(fields) < 3:
+                    fields.append("".join(field))
+                    field = []
+                else:
+                    field.append(char)
+            fields.append("".join(field))
             if len(fields) != 4:
                 continue
             active, strength, security, ssid = fields
@@ -290,21 +307,10 @@ def network_list():
             )
             cmd = lambda name=ssid, secured=bool(security): connect_wifi(name, secured)
             if active == "*":
-                device = next(
-                    (
-                        line.split(":", 1)[0]
-                        for line in output(
-                            "nmcli", "-t", "-f", "DEVICE,TYPE,STATE", "device", "status"
-                        ).splitlines()
-                        if ":wifi:connected" in line
-                    ),
-                    None,
-                )
-                if device:
-                    cmd = lambda name=device: checked(
-                        "nmcli", "device", "disconnect", name
-                    )
-                    hint = "Connected · disconnect"
+                # Clicking the current network must never unexpectedly drop
+                # the connection. Leave it as an informational row.
+                cmd = lambda: None
+                hint = "Connected · " + strength + "%"
             choices.append(
                 (
                     ("" if active == "*" else "" if security else "")
@@ -315,14 +321,6 @@ def network_list():
                     cmd,
                 )
             )
-        def scan_networks():
-            import time
-
-            checked("nmcli", "device", "wifi", "rescan")
-            # Scanning continues in NetworkManager after the request returns.
-            time.sleep(2)
-
-        choices.append(("󰑐   Refresh nearby networks", scan_networks))
     return choices
 
 
@@ -391,7 +389,7 @@ def connect_wifi(ssid, secured=False):
         return None
 
     profile = profiles()
-    if profile and not secured:
+    if profile:
         result = sp.run(
             ["nmcli", "--wait", "15", "connection", "up", "uuid", profile],
             check=False,
@@ -402,8 +400,12 @@ def connect_wifi(ssid, secured=False):
         if not result.returncode:
             return
         error = (result.stdout + result.stderr).strip()
-        raise ValueError(error[-240:] or "Could not connect to this Wi-Fi network")
-    elif not profile and not secured:
+        if not secured or not any(
+            word in error.lower()
+            for word in ("secret", "password", "no agents", "authentication")
+        ):
+            raise ValueError(error[-240:] or "Could not connect to this Wi-Fi network")
+    elif not secured:
         # Let NetworkManager handle open networks and any already-known secrets.
         result = sp.run(
             ["nmcli", "--wait", "15", "device", "wifi", "connect", ssid],
@@ -420,36 +422,6 @@ def connect_wifi(ssid, secured=False):
             for word in ("secret", "password", "no agents", "authentication")
         ):
             raise ValueError(error[-240:] or "Could not connect to this Wi-Fi network")
-    elif profile and secured:
-        saved = sp.run(
-            [
-                "nmcli", "--show-secrets", "-g",
-                "802-11-wireless-security.psk", "connection", "show", "uuid", profile,
-            ],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        psk = saved.stdout.rstrip("\n") if not saved.returncode else ""
-        if psk:
-            # Use NetworkManager's normal SSID path for known networks. It
-            # selects the saved profile and its secret agent/key storage.
-            result = sp.run(
-                ["nmcli", "--wait", "20", "device", "wifi", "connect", ssid],
-                check=False,
-                capture_output=True,
-                text=True,
-                timeout=25,
-            )
-            if not result.returncode:
-                return
-            error = (result.stdout + result.stderr).strip()
-            if not any(
-                word in error.lower()
-                for word in ("secret", "password", "no agents", "authentication")
-            ):
-                raise ValueError(error[-240:] or "Could not connect to this Wi-Fi network")
     # For a new secured network, don't make a credential-less attempt first:
     # NetworkManager may start its own secret prompt, followed by our password box.
 

@@ -174,7 +174,72 @@ def root():
     return Path((cfg / "source").read_text().strip())
 
 
+def power_profile_snapshot():
+    """Return a cached power-profile view and refresh it without blocking UI."""
+    cache = home / ".cache/workstation/power-profile-available"
+    current = ""
+    try:
+        source = (home / ".local/state/workstation/power-profile-auto").read_text().strip()
+        if source in ("ac", "battery"):
+            current = (
+                home / ".local/state/workstation/power-profiles" / source
+            ).read_text().strip()
+    except OSError:
+        pass
+
+    available = None
+    fresh = False
+    try:
+        fresh = time.time() - cache.stat().st_mtime < 600
+        if fresh:
+            available = set(cache.read_text().split())
+    except OSError:
+        pass
+    if not fresh:
+        _refresh_power_profiles(cache)
+    return current, available
+
+
+def _refresh_power_profiles(cache):
+    """Refresh profile capabilities off the keybinding's critical path."""
+    cache.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR", cache.parent))
+    lock_path = runtime / "ws-power-profile-menu-refresh.lock"
+    try:
+        lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        import fcntl
+
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            os.close(lock_fd)
+            return
+        command = (
+            'tmp="$1.$$"; '
+            'if ws-power-profile available >"$tmp"; then '
+            'mv -f -- "$tmp" "$1"; else rm -f -- "$tmp"; fi'
+        )
+        sp.Popen(
+            ["/bin/sh", "-c", command, "ws-power-profile-cache", str(cache)],
+            stdin=sp.DEVNULL,
+            stdout=sp.DEVNULL,
+            stderr=sp.DEVNULL,
+            start_new_session=True,
+            pass_fds=(lock_fd,),
+        )
+        os.close(lock_fd)
+    except OSError:
+        try:
+            os.close(lock_fd)
+        except (OSError, UnboundLocalError):
+            pass
+
+
 def apps():
+    # Enumerating desktop files can be noticeably expensive on systems with
+    # many installed Flatpaks. Reuse one snapshot for filtering and Chromium's
+    # fallback instead of asking Gio to scan the whole desktop twice.
+    all_apps = Gio.AppInfo.get_all()
     managed_webapp_names = {
         name.casefold()
         for name, _url in json.loads((cfg / "apps.json").read_text()).values()
@@ -184,7 +249,7 @@ def apps():
     result = sorted(
         (
             app
-            for app in Gio.AppInfo.get_all()
+            for app in all_apps
             if app.should_show()
             and app.get_id()
             and app.get_display_name().strip().casefold() not in hidden_names
@@ -206,7 +271,7 @@ def apps():
     chromium = next(
         (
             app
-            for app in Gio.AppInfo.get_all()
+            for app in all_apps
             if app.should_show()
             and app.get_id()
             and "chromium" in app.get_id().casefold()
@@ -560,30 +625,7 @@ def menu(mode):
         from appkeys import extra
 
         book = {}
-        power_profile = ""
-        power_profiles = set()
-        try:
-            result = sp.run(
-                ["ws-power-profile", "status"],
-                capture_output=True,
-                text=True,
-                timeout=2,
-            )
-            if result.returncode == 0:
-                power_profile = result.stdout.strip()
-        except (OSError, sp.TimeoutExpired):
-            pass
-        try:
-            result = sp.run(
-                ["ws-power-profile", "available"],
-                capture_output=True,
-                text=True,
-                timeout=2,
-            )
-            if result.returncode == 0:
-                power_profiles = set(result.stdout.split())
-        except (OSError, sp.TimeoutExpired):
-            pass
+        power_profile, power_profiles = power_profile_snapshot()
         seen = {row[0].split("\t")[0].split("   ")[-1].casefold() for row in entries}
         for page, rows in pages.items():
             section = []
@@ -594,6 +636,7 @@ def menu(mode):
                     and target[:1] == ["ws-power-profile"]
                     and len(target) > 1
                     and target[1:2] != ["status"]
+                    and power_profiles is not None
                     and target[1] not in power_profiles
                 ):
                     continue
@@ -1231,8 +1274,6 @@ def main(mode):
             "-c",
             "systemctl --failed --no-pager; ss -lnt; systemd-analyze security --no-pager",
         )
-    if mode == "preview-updates":
-        run("gnome-software", "--mode=updates")
     if mode == "refresh-rates":
         run("ws-rates", "--force")
     if mode in ("doctor", "validate", "apply"):

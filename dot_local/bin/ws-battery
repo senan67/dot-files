@@ -103,9 +103,15 @@ def read(root):
         "tlp-ac": "TLP AC",
         "tlp-battery": "TLP BAT",
     }
+    profile_icons = {
+        "power-saver": "󰌪",
+        "balanced": "󰾅",
+        "performance": "",
+    }
     profile_label = profile_labels.get(profile, "")
     if profile_label:
-        icon += " · " + profile_label
+        if profile in profile_icons:
+            icon += " " + profile_icons[profile]
         label += "\nPower profile: " + profile_label
     if profile in ("tlp-ac", "tlp-battery"):
         label += "\nTLP power profile selected automatically"
