@@ -27,7 +27,7 @@ description = Pango.FontDescription()
 description.set_family(face)
 description.set_size(13 * Pango.SCALE)
 layout.set_font_description(description)
-for glyph in "󰃠󰀝󰀟":
+for glyph in "󰃠󰀝󰀟󰆍✳":
     layout.set_text(glyph, -1)
     ink, box = layout.get_pixel_extents()
     assert not layout.get_unknown_glyphs_count()
@@ -52,6 +52,18 @@ assert "box-shadow: inset 3px 0 @accent;" in template
 assert "background: alpha(@surface, 0.76);" in template
 assert "$block_audio" not in template and "$block_net" not in template
 assert '<span size="larger">{windows}</span>' in bar["sway/workspaces"]["format"]
+rewrites = bar["sway/workspaces"]["window-rewrite"]
+for first, second in (
+    ("class<org.workstation.codex>", "class<webapp-chatgpt>"),
+    ("class<org.workstation.grok>", "class<org.workstation.copilot>"),
+):
+    assert rewrites[first].strip() != rewrites[second].strip(), (first, second)
+grok_aliases = (
+    "class<org.workstation.grok>",
+    "class<webapp-grok>",
+    "class<chrome-grok.com_.*>",
+)
+assert len({rewrites[key].strip() for key in grok_aliases}) == 1
 assert bar["custom/airplane"]["return-type"] == "json"
 assert bar["custom/airplane"]["on-click"] == "$HOME/.local/bin/ws-airplane toggle"
 pomodoro = bar["custom/pomodoro"]
@@ -82,4 +94,4 @@ for module in bar["modules-left"] + bar["modules-right"] + bar["group/metrics"][
             assert shutil.which(program), program
         count += 1
 assert bar["group/metrics"]["drawer"]["click-to-reveal"]
-print(len(palettes), "themes, 10 glyphs and", count, "action targets checked")
+print(len(palettes), "themes, 12 glyphs and", count, "action targets checked")

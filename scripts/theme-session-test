@@ -9,6 +9,9 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 wrapper = ROOT / "dot_local/bin/ws-theme-session"
+theme_script = (ROOT / "dot_local/bin/ws-theme").read_text()
+assert '"try-restart", "--no-block", "ws-dock.service"' in theme_script
+assert '"restart", "--no-block", "ws-dock.service"' not in theme_script
 
 with tempfile.TemporaryDirectory(prefix="ws-theme-session-") as folder:
     home = Path(folder)

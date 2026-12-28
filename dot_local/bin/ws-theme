@@ -1426,7 +1426,7 @@ if (
 ):
     run("tmux", "source-file", str(CONFIG / "workstation/tmux.conf"), check=False)
 if sway_available:
-    # The dock renders its palette when it starts, so reload it after the
-    # active theme has been committed. Keep theme selection non-blocking.
-    run("systemctl", "--user", "restart", "--no-block", "ws-dock.service", check=False)
+    # Refresh the dock palette when a dock is already open. A restart would
+    # start the dock during login even when the user had left it closed.
+    run("systemctl", "--user", "try-restart", "--no-block", "ws-dock.service", check=False)
 print("Applied", name, "Backup", backup.name)
