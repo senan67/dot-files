@@ -322,7 +322,7 @@
   },
   "custom/cache-clean": {
     "format": "󰃢",
-    "tooltip-format": "Clean disposable user cache",
+    "tooltip-format": "Choose and preview cache cleaners in BleachBit",
     "on-click": "~/.local/bin/ws-cache-clean"
   },
   "sway/language": {

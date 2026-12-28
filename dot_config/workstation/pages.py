@@ -199,7 +199,7 @@ pages = {
         ("󰆍   Shell commands", "aliashelp"),
     ],
     "System": [
-        ("󰃢   Clean cache", ["ws-cache-clean"]),
+        ("󰃢   Choose cache cleaners · BleachBit", ["ws-cache-clean"]),
         ("󰍹   System information", "about"),
         ("󰂚   Notifications", "notifications"),
         ("󰓅   Diagnostics", "doctor"),
