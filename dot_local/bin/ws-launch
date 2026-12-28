@@ -5,6 +5,7 @@ import json
 import os
 import re
 from pathlib import Path
+import shutil
 import socket
 import subprocess as sp
 import sys
@@ -386,6 +387,13 @@ def main(app, *cmd):
             "md.obsidian.obsidian": ["flatpak", "run", "md.obsidian.Obsidian"],
         }
         cmd = known.get(app.lower(), [])
+    # Sway's systemd-launched environment may not inherit the interactive
+    # shell PATH. VS Code is installed in ~/.local/bin on this workstation,
+    # so resolve it explicitly instead of recording a failed "code" launch.
+    if cmd and cmd[0] == "code" and shutil.which("code") is None:
+        local_code = Path.home() / ".local/bin/code"
+        if local_code.is_file() and os.access(local_code, os.X_OK):
+            cmd[0] = str(local_code)
     if app == "--web":
         (key,) = cmd
         if key == "spotify":
