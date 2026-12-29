@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Meeting links must reach Zoom's existing single instance. The window-focus
+# helper intentionally consumes ordinary launches, so pass URI arguments
+# straight to Flatpak for Zoom to forward them to the running client.
+if (($#)); then
+    exec /usr/bin/flatpak run --branch=stable --arch=x86_64 --command=zoom \
+        --file-forwarding us.zoom.Zoom @@u "$@" @@
+fi
+
+exec "$HOME/.local/bin/ws-launch" --focus zoom,us.zoom.Zoom \
+    /usr/bin/flatpak run --branch=stable --arch=x86_64 --command=zoom \
+    --file-forwarding us.zoom.Zoom @@u "$@" @@

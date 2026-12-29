@@ -92,6 +92,16 @@ def match(tree, identities, exclude=()):
             return int(w["id"])
 
 
+def reset_stale_zoom_singleton():
+    """Clear Zoom's stale Qt activation socket before a windowless relaunch."""
+    zoom_dir = Path.home() / ".var/app/us.zoom.Zoom/config/zoom"
+    for marker in zoom_dir.glob("qtsingleapp-zoom-*"):
+        try:
+            marker.unlink()
+        except OSError:
+            pass
+
+
 def restore_tabs(profile):
     """Restore normal sessions and remove legacy Workstation page styling."""
     import tempfile
@@ -484,7 +494,16 @@ def main(app, *cmd):
         )
         ids.append("chrome-" + (parts.hostname or "local") + "__-default")
     lock = Path(os.environ["XDG_RUNTIME_DIR"]) / ("ws-" + ids[0].replace("/", "_"))
-    with lock.open("w") as fd, chromium_profile_launch(
+    try:
+        lock_file = lock.open("w")
+    except OSError:
+        if set(ids) & {"zoom", "us.zoom.zoom"}:
+            # Keep the single-instance app activatable in restricted launch
+            # contexts that cannot create a Sway runtime lock.
+            os.execvp(cmd[0], cmd)
+            return
+        raise
+    with lock_file as fd, chromium_profile_launch(
         locals().get("profile"), Path(os.environ["XDG_RUNTIME_DIR"])
     ):
         if "profile" in locals():
@@ -513,6 +532,13 @@ def main(app, *cmd):
                     # Workstation may have started while Sway IPC was queried.
                     if "profile" in locals():
                         wait_for_profile_startup(profile)
+                    os.execvp(cmd[0], cmd)
+                    return
+                if set(ids) & {"zoom", "us.zoom.zoom"} and not attempt:
+                    # Zoom's focus-only launch must still activate its desktop
+                    # entry when Sway IPC is temporarily unavailable. Its own
+                    # single-instance handler forwards activation to the
+                    # running app, so calling gtk-launch is safe here.
                     os.execvp(cmd[0], cmd)
                     return
                 if force_new:
@@ -545,6 +571,13 @@ def main(app, *cmd):
                     time.sleep(0.2)
                     continue
             if not attempt:
+                if app.casefold().split(",", 1)[0] in {"zoom", "us.zoom.zoom"}:
+                    # Zoom's Flatpak can leave a Qt single-instance socket
+                    # behind while no Sway window exists. A later launch then
+                    # exits as "another instance is running" without showing
+                    # anything. Sway's tree was checked above, so reset those
+                    # markers only when there is no existing Zoom window.
+                    reset_stale_zoom_singleton()
                 if "profile" in locals() and profile_in_use is False:
                     restore_tabs(profile)
                 if locals().get("key") == "twitch":

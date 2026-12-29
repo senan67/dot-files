@@ -203,7 +203,7 @@ bindsym $mod+Shift+Alt+n exec ~/.local/bin/ws-launch --new nm-connection-editor 
 bindsym $mod+Shift+k exec ~/.local/bin/ws-launch --new antigravity-app gtk-launch antigravity-app.desktop
 bindsym $mod+Shift+Alt+r exec ~/.local/bin/ws-launch --new ai.storyteller.artcraft-launcher gtk-launch ai.storyteller.artcraft-launcher.desktop
 bindsym $mod+Shift+Alt+l exec ~/.local/bin/ws-launch --new blueman-manager gtk-launch blueman-manager.desktop
-bindsym $mod+Shift+Alt+w exec ~/.local/bin/ws-launch --new org.workstation.Camera gtk-launch org.workstation.Camera.desktop
+bindsym $mod+Shift+Alt+w exec ~/.local/bin/ws camera
 bindsym $mod+Shift+Alt+y exec ~/.local/bin/ws-launch --new org.gnome.Characters gtk-launch org.gnome.Characters.desktop
 bindsym $mod+Shift+Alt+q exec ~/.local/bin/ws-launch --new com.github.hluk.copyq gtk-launch com.github.hluk.copyq.desktop
 bindsym $mod+Shift+Alt+d exec ~/.local/bin/ws-launch --new ai.storyteller.deckcraft gtk-launch ai.storyteller.deckcraft.desktop

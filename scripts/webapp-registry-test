@@ -12,7 +12,6 @@ SCRIPT = ROOT / "dot_local/bin/ws-webapp"
 source_apps = json.loads((ROOT / "dot_config/workstation/apps.json").read_text())
 assert source_apps["linkedin"] == ["LinkedIn", "https://www.linkedin.com/"]
 assert source_apps["discord"] == ["Discord", "https://discord.com/app"]
-assert source_apps["zoom"] == ["Zoom", "https://app.zoom.us/wc/home"]
 assert source_apps["google-meet"] == ["Google Meet", "https://meet.google.com/"]
 assert source_apps["teams"] == ["Microsoft Teams", "https://teams.microsoft.com/"]
 assert source_apps["yandex"] == ["Yandex", "https://yandex.com/"]

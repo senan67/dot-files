@@ -244,6 +244,24 @@ if chromium_desktop.is_file():
     sp.run(["desktop-file-validate", tmp], check=True)
     files[rel] = (chromium_entry.encode(), 0o600)
 
+# Zoom is single-instance. Route desktop-menu launches through the Sway-aware
+# wrapper so existing Zoom windows are focused instead of starting a duplicate
+# Flatpak process that immediately exits.
+zoom_desktop = Path("/var/lib/flatpak/exports/share/applications/us.zoom.Zoom.desktop")
+if zoom_desktop.is_file():
+    zoom_entry = zoom_desktop.read_text()
+    zoom_entry = re.sub(
+        r"(?m)^Exec=.*$",
+        f"Exec={home}/.local/bin/ws-zoom %U",
+        zoom_entry,
+        count=1,
+    )
+    rel = Path(".local/share/applications/us.zoom.Zoom.desktop")
+    tmp = b / rel.name
+    tmp.write_text(zoom_entry)
+    sp.run(["desktop-file-validate", tmp], check=True)
+    files[rel] = (zoom_entry.encode(), 0o600)
+
 # Chromium's older installed-PWA shortcuts use their own user-data-dir and
 # bypass the shared-profile launcher. Keep their profile and app identity, but
 # route every desktop/action Exec through the lock-aware launcher.
@@ -286,18 +304,6 @@ for name, icon in {
             f"[Desktop Entry]\nType=Application\nName={name}\nIcon={icon}\nNoDisplay=true\nExec=ghostty\n".encode(),
             0o600,
         )
-files[Path(".local/share/applications/org.workstation.Camera.desktop")] = (
-    f"""[Desktop Entry]
-Type=Application
-Name=Camera
-Comment=Preview your webcam and take photos
-Exec="{home}/.local/bin/ws-camera"
-Icon=accessories-camera
-Categories=AudioVideo;Video;
-Keywords=webcam;camera;photo;
-""".encode(),
-    0o600,
-)
 # Deployment must preserve the user's font and size selection.
 for rel, (data, mode) in list(files.items()):
     if str(rel).startswith(".config/"):

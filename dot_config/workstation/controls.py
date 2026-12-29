@@ -216,6 +216,66 @@ def output(*argv, timeout=0.6):
     ).stdout.strip()
 
 
+def terse_fields(row, count):
+    fields, field = [], []
+    escaped = False
+    for char in row:
+        if escaped:
+            field.append(char)
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == ":" and len(fields) < count - 1:
+            fields.append("".join(field))
+            field = []
+        else:
+            field.append(char)
+    fields.append("".join(field))
+    return fields
+
+
+def all_wifi_profiles():
+    result = sp.run(
+        ["nmcli", "-t", "-f", "UUID,TYPE", "connection", "show"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    if result.returncode:
+        raise ValueError(
+            result.stderr.strip()[-240:] or "Could not read saved Wi-Fi profiles"
+        )
+    profiles = []
+    for row in result.stdout.splitlines():
+        uuid, sep, kind = row.partition(":")
+        if not sep or kind != "802-11-wireless":
+            continue
+        # Read each field separately: the terse `-f` combination differs
+        # across NetworkManager versions, while these individual properties
+        # are supported by the versions this menu targets.
+        ssid = output(
+            "nmcli", "-g", "802-11-wireless.ssid", "connection", "show",
+            "uuid", uuid, timeout=3,
+        )
+        if not ssid:
+            continue
+        psk_flags = output(
+            "nmcli", "-g", "802-11-wireless-security.psk-flags", "connection",
+            "show", "uuid", uuid, timeout=3,
+        )
+        try:
+            psk_flags = int(psk_flags or "0")
+        except ValueError:
+            psk_flags = 0
+        profiles.append({
+            "uuid": uuid,
+            "ssid": ssid,
+            "psk_flags": psk_flags,
+        })
+    return profiles
+
+
 def network_list():
     status = sp.run(
         ["nmcli", "radio", "wifi"],
@@ -277,7 +337,12 @@ def network_list():
             raise ValueError(
                 scan.stderr.strip()[-240:] or "Could not scan for nearby Wi-Fi networks"
             )
-        seen = set()
+        # A single SSID can appear several times when an access point has
+        # multiple radios or nearby mesh nodes. Keep the active BSSID if any
+        # duplicate is in use, otherwise retain the strongest signal. Without
+        # this, an earlier inactive duplicate can hide the connected row and
+        # make a click open the password flow again.
+        seen = {}
         for row in scan.stdout.splitlines():
             fields = []
             field = []
@@ -297,20 +362,77 @@ def network_list():
             if len(fields) != 4:
                 continue
             active, strength, security, ssid = fields
-            if not ssid or ssid in seen:
+            if not ssid:
                 continue
-            seen.add(ssid)
-            hint = (
-                "Connected"
-                if active == "*"
-                else strength + "%  " + (security or "Open")
-            )
+            current = seen.get(ssid)
+            if current is None:
+                seen[ssid] = {
+                    "active": active == "*",
+                    "strength": strength,
+                    "security": security,
+                }
+            else:
+                current["active"] = current["active"] or active == "*"
+                try:
+                    stronger = int(strength) > int(current["strength"])
+                except (TypeError, ValueError):
+                    stronger = bool(strength and not current["strength"])
+                if stronger:
+                    current["strength"] = strength
+                if not current["security"] and security:
+                    current["security"] = security
+
+        try:
+            saved_profiles = {}
+            for profile in all_wifi_profiles():
+                saved_profiles.setdefault(profile["ssid"], []).append(profile)
+        except (OSError, sp.TimeoutExpired, ValueError):
+            saved_profiles = None
+
+        def signal_rank(info):
+            try:
+                return int(info["strength"])
+            except (TypeError, ValueError):
+                return 0
+
+        network_rows = sorted(
+            seen.items(),
+            key=lambda item: (
+                not item[1]["active"],
+                saved_profiles is None or item[0] not in saved_profiles,
+                -signal_rank(item[1]),
+                item[0].casefold(),
+            ),
+        )
+        for ssid, info in network_rows:
+            active = "*" if info["active"] else ""
+            strength = info["strength"]
+            security = info["security"]
+            if active == "*":
+                hint = "Connected"
+            elif saved_profiles is None:
+                hint = strength + "% · " + (security or "Open")
+            elif ssid in saved_profiles:
+                asks_each_time = all(
+                    profile["psk_flags"] & 2 for profile in saved_profiles[ssid]
+                )
+                hint = (
+                    "Saved · Ask each time"
+                    if asks_each_time and security
+                    else "Saved · " + strength + "% · " + (security or "Open")
+                )
+            elif security and saved_profiles is not None:
+                hint = "New · " + strength + "% · " + security
+            else:
+                # A secured network may already know us through another agent;
+                # don't claim that a password is definitely required.
+                hint = strength + "% · " + (security or "Open")
             cmd = lambda name=ssid, secured=bool(security): connect_wifi(name, secured)
             if active == "*":
-                # Clicking the current network must never unexpectedly drop
-                # the connection. Leave it as an informational row.
-                cmd = lambda: None
-                hint = "Connected · " + strength + "%"
+                # The active network has an explicit disconnect action, never
+                # the connect/password path used for other networks.
+                cmd = lambda name=ssid: disconnect_wifi(name)
+                hint = "Connected · " + strength + "% · Disconnect"
             choices.append(
                 (
                     ("" if active == "*" else "" if security else "")
@@ -333,7 +455,7 @@ def networks():
     return rows + [
         (
             "󰒓   Saved connections",
-            ["ws-launch", "--focus", "nm-connection-editor", "nm-connection-editor"],
+            "Saved connections",
         )
     ]
 
@@ -346,69 +468,169 @@ def checked(*args):
         )
 
 
-def connect_wifi(ssid, secured=False):
-    def profiles():
-        # Most desktop-created profiles use the SSID as their profile name.
-        # Try that exact profile first so the common case is one NM request.
-        direct = sp.run(
-            ["nmcli", "-g", "connection.uuid", "connection", "show", "id", ssid],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=4,
+def disconnect_wifi(ssid):
+    active = sp.run(
+        ["nmcli", "-t", "-f", "UUID,TYPE,DEVICE", "connection", "show", "--active"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    if active.returncode:
+        raise ValueError(
+            active.stderr.strip()[-240:] or "Could not read the active Wi-Fi connection"
         )
-        candidate = direct.stdout.strip() if not direct.returncode else ""
-        if candidate:
-            saved_ssid = output(
-                "nmcli", "-g", "802-11-wireless.ssid", "connection", "show",
-                "uuid", candidate, timeout=2,
-            )
-            if saved_ssid == ssid:
-                return candidate
-        result = sp.run(
-            ["nmcli", "-t", "-f", "UUID,TYPE", "connection", "show"],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=5,
+    for line in active.stdout.splitlines():
+        fields = terse_fields(line, 3)
+        if len(fields) != 3:
+            continue
+        profile, kind, device = fields
+        if kind != "802-11-wireless" or not device:
+            continue
+        saved_ssid = output(
+            "nmcli", "-g", "802-11-wireless.ssid", "connection", "show",
+            "uuid", profile, timeout=3,
         )
-        if result.returncode:
-            raise ValueError(
-                result.stderr.strip()[-240:] or "Could not read saved Wi-Fi profiles"
-            )
-        for line in result.stdout.splitlines():
-            uuid, sep, kind = line.partition(":")
-            if not sep or kind != "802-11-wireless":
-                continue
-            saved_ssid = output(
-                "nmcli", "-g", "802-11-wireless.ssid", "connection", "show",
-                "uuid", uuid, timeout=2,
-            )
-            if saved_ssid == ssid:
-                return uuid
-        return None
-
-    profile = profiles()
-    if profile:
-        result = sp.run(
-            ["nmcli", "--wait", "15", "connection", "up", "uuid", profile],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=20,
-        )
-        if not result.returncode:
+        if saved_ssid == ssid:
+            # Disconnect the Wi-Fi device so autoconnect does not immediately
+            # bring the same profile back up after the user asks to disconnect.
+            checked("nmcli", "device", "disconnect", device)
             return
-        error = (result.stdout + result.stderr).strip()
-        if not secured or not any(
-            word in error.lower()
-            for word in ("secret", "password", "no agents", "authentication")
-        ):
+    raise ValueError("That Wi-Fi network is no longer connected")
+
+
+def wifi_profiles(ssid):
+    matches = [profile for profile in all_wifi_profiles() if profile["ssid"] == ssid]
+    # Try each stored profile for the SSID. Duplicate profile order is not a
+    # credential priority: a failed one must never hide a later valid profile.
+    return matches
+
+
+def saved_wifi_connections():
+    profiles = all_wifi_profiles()
+    active = sp.run(
+        ["nmcli", "-t", "-f", "UUID,TYPE", "connection", "show", "--active"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=4,
+    )
+    active_uuids = set()
+    if not active.returncode:
+        active_uuids = {
+            uuid
+            for row in active.stdout.splitlines()
+            for uuid, sep, kind in [row.partition(":")]
+            if sep and kind == "802-11-wireless"
+        }
+    by_ssid = {}
+    for profile in profiles:
+        entry = by_ssid.setdefault(profile["ssid"], profile)
+        if profile["uuid"] in active_uuids:
+            entry = profile
+            by_ssid[profile["ssid"]] = entry
+    rows = [("No saved Wi-Fi networks", "")] if not profiles else []
+    for ssid, profile in sorted(by_ssid.items()):
+        connected = profile["uuid"] in active_uuids
+        asks_each_time = all(
+            item["psk_flags"] & 2
+            for item in profiles if item["ssid"] == ssid
+        )
+        hint = (
+            "Connected · Disconnect"
+            if connected
+            else "Saved · Ask each time"
+            if asks_each_time
+            else "Saved · Connect"
+        )
+        action = (
+            (lambda name=ssid: disconnect_wifi(name))
+            if connected
+            else (lambda name=ssid: connect_wifi(name, secured=True))
+        )
+        rows.append((
+            ("" if connected else "󰌾") + "   " + ssid + "\t" + hint,
+            action,
+        ))
+    rows.append((
+        "󰒓   Manage connection settings",
+        ["ws-launch", "--focus", "nm-connection-editor", "nm-connection-editor"],
+    ))
+    return rows
+
+
+def active_wifi_profile(ssid):
+    active = sp.run(
+        ["nmcli", "-t", "-f", "UUID,TYPE", "connection", "show", "--active"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=4,
+    )
+    if active.returncode:
+        return None
+    for line in active.stdout.splitlines():
+        uuid, sep, kind = line.partition(":")
+        if sep and kind == "802-11-wireless":
+            if output(
+                "nmcli", "-g", "802-11-wireless.ssid", "connection", "show",
+                "uuid", uuid, timeout=3,
+            ) == ssid:
+                return uuid
+    return None
+
+
+def connect_wifi(ssid, secured=False):
+    if active_wifi_profile(ssid):
+        return
+
+    radio = output("nmcli", "radio", "wifi", timeout=3).lower()
+    if radio == "disabled":
+        sp.run(
+            ["rfkill", "unblock", "wifi"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        checked("nmcli", "radio", "wifi", "on")
+        if output("nmcli", "radio", "wifi", timeout=3).lower() != "enabled":
+            raise ValueError("Wi-Fi could not be turned on")
+
+    profiles = wifi_profiles(ssid)
+    profile = profiles[0]["uuid"] if profiles else None
+    if profiles:
+        errors = []
+        secret_words = ("secret", "password", "no agents", "authentication")
+        credential_profile = None
+        for saved in profiles:
+            candidate = saved["uuid"]
+            # NetworkManager marks one-time secrets explicitly. Ask before
+            # activation so its GUI agent cannot race our password dialog.
+            if saved["psk_flags"] & 2:
+                credential_profile = credential_profile or candidate
+                continue
+            result = sp.run(
+                ["nmcli", "--wait", "20", "connection", "up", "uuid", candidate],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=24,
+            )
+            if not result.returncode:
+                return
+            error = (result.stdout + result.stderr).strip()
+            errors.append(error)
+            if any(word in error.lower() for word in secret_words):
+                credential_profile = credential_profile or candidate
+        if not secured or not credential_profile:
+            error = next((item for item in reversed(errors) if item), "")
             raise ValueError(error[-240:] or "Could not connect to this Wi-Fi network")
+        profile = credential_profile
     elif not secured:
         # Let NetworkManager handle open networks and any already-known secrets.
         result = sp.run(
-            ["nmcli", "--wait", "15", "device", "wifi", "connect", ssid],
+            ["nmcli", "--wait", "12", "device", "wifi", "connect", ssid],
             check=False,
             capture_output=True,
             text=True,
@@ -422,8 +644,8 @@ def connect_wifi(ssid, secured=False):
             for word in ("secret", "password", "no agents", "authentication")
         ):
             raise ValueError(error[-240:] or "Could not connect to this Wi-Fi network")
-    # For a new secured network, don't make a credential-less attempt first:
-    # NetworkManager may start its own secret prompt, followed by our password box.
+    # Ask before activation when there is no reusable secret. This avoids a
+    # failed connection attempt followed by a second, confusing password step.
 
     password = sp.run(
         ["zenity", "--password", "--title=Wi-Fi: " + ssid],
@@ -442,7 +664,9 @@ def connect_wifi(ssid, secured=False):
             "802-11-wireless-security.psk:" + password.stdout.rstrip("\n") + "\n"
         )
         secret.flush()
-        profile = profiles()
+        if not profile:
+            profiles = wifi_profiles(ssid)
+            profile = profiles[0]["uuid"] if profiles else None
         if not profile:
             added = sp.run(
                 [
@@ -489,50 +713,236 @@ def connect_wifi(ssid, secured=False):
             )
 
 
-def bluetooth():
+def _bluetooth_audio_sink(address, wait=0.0):
+    """Find a PipeWire/PulseAudio sink for a connected Bluetooth address."""
+    import time
+
+    address_key = re.sub(r"[^0-9a-f]", "", address.casefold())
+    address_name = address.casefold().replace(":", "_")
+    deadline = time.monotonic() + wait
+    while True:
+        result = sp.run(
+            ["pactl", "-f", "json", "list", "sinks"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+        if result.returncode == 0:
+            try:
+                sinks = json.loads(result.stdout)
+            except ValueError:
+                sinks = []
+            for sink in sinks:
+                name = str(sink.get("name", ""))
+                props = sink.get("properties") or {}
+                addresses = [
+                    str(value)
+                    for key, value in props.items()
+                    if key in ("api.bluez5.address", "device.string")
+                ]
+                matched = any(
+                    re.sub(r"[^0-9a-f]", "", value.casefold()) == address_key
+                    for value in addresses
+                ) or (
+                    name.casefold().startswith("bluez_output.")
+                    and address_name in name.casefold()
+                )
+                if matched:
+                    return name
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(0.35)
+
+
+def set_audio_sink(sink, volume=None):
+    """Switch the default output and move currently playing audio to it."""
+    checked("pactl", "set-default-sink", sink)
+    if volume is not None:
+        checked("pactl", "set-sink-volume", sink, volume)
     try:
-        status = output("bluetoothctl", "show")
-    except (OSError, sp.TimeoutExpired):
-        return [
-            (
-                "Bluetooth settings…",
-                "",
-                ["ws-launch", "--focus", "blueman-manager", "blueman-manager"],
+        streams = json.loads(
+            output("pactl", "-f", "json", "list", "sink-inputs", timeout=1.2)
+            or "[]"
+        )
+    except (OSError, ValueError, sp.TimeoutExpired):
+        streams = []
+    for stream in streams:
+        stream_id = stream.get("index")
+        if stream_id is None:
+            continue
+        # A stream may end between listing and moving; don't fail the whole
+        # output switch for that normal race.
+        try:
+            sp.run(
+                ["pactl", "move-sink-input", str(stream_id), sink],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=2,
             )
+        except (OSError, sp.TimeoutExpired):
+            pass
+
+
+def use_bluetooth_audio(address, wait=0.0):
+    sink = _bluetooth_audio_sink(address, wait)
+    if sink is None:
+        return False
+    set_audio_sink(sink)
+    return True
+
+
+def bluetooth():
+    """List Bluetooth devices and provide short, explicit scan controls."""
+    try:
+        status = sp.run(
+            ["bluetoothctl", "show"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+    except (OSError, sp.TimeoutExpired):
+        status = None
+
+    manager = ["ws-launch", "--focus", "blueman-manager", "blueman-manager"]
+    if status is None or status.returncode or "Controller " not in status.stdout:
+        return [
+            ("Bluetooth adapter unavailable", "", ""),
+            ("Open Bluetooth settings…", "", manager),
         ]
-    powered = "Powered: yes" in status
+
+    powered = "Powered: yes" in status.stdout
 
     def row(label, command):
-        return (label, "", ("page-action", lambda c=command: checked(*c), "Bluetooth"))
+        action = command if callable(command) else lambda c=command: checked(*c)
+        return (label, "", ("page-action", action, "Bluetooth"))
+
+    def scan_nearby():
+        if not powered:
+            checked("bluetoothctl", "power", "on")
+        checked("bluetoothctl", "--timeout", "8", "scan", "on")
 
     rows = [
         row(
-            "Bluetooth\t" + ("Turn off" if powered else "Turn on"),
+            "󰂯   Bluetooth · " + ("On\tTurn off" if powered else "Off\tTurn on"),
             ["bluetoothctl", "power", "off" if powered else "on"],
-        )
+        ),
+        row("󰔉   Scan nearby devices · 8 sec", scan_nearby),
     ]
-    if powered:
-        for line in output("bluetoothctl", "devices").splitlines():
+    try:
+        paired_text = output("bluetoothctl", "devices", "Paired")
+        connected_text = output("bluetoothctl", "devices", "Connected") if powered else ""
+        discovered_text = output("bluetoothctl", "devices") if powered else ""
+    except (OSError, sp.TimeoutExpired):
+        paired_text = connected_text = discovered_text = ""
+
+    def parse_devices(text):
+        devices = {}
+        for line in text.splitlines():
+            # Device names can contain terminal escape sequences (some
+            # Bluetooth firmware includes them literally in its advertised
+            # name). Strip ANSI controls before handing labels to GTK.
+            line = re.sub(
+                r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))",
+                "",
+                line,
+            )
             parts = line.split(" ", 2)
             if len(parts) != 3 or not re.fullmatch(
                 r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", parts[1]
             ):
                 continue
-            _, address, name = parts
-            connected = "Connected: yes" in output("bluetoothctl", "info", address)
+            name = "".join(
+                char
+                for char in parts[2]
+                if char.isprintable() and char != "\ufffd"
+            ).strip()
+            if name:
+                devices[parts[1].upper()] = name
+        return devices
+
+    paired = parse_devices(paired_text)
+    connected = parse_devices(connected_text)
+    discovered = parse_devices(discovered_text)
+
+    def device_info(address):
+        try:
+            return output("bluetoothctl", "info", address, timeout=1.2)
+        except (OSError, sp.TimeoutExpired):
+            return ""
+
+    def battery_percentage(info):
+        match = re.search(
+            r"^\s*Battery Percentage:\s*(?:0x[0-9a-fA-F]+\s*)?\((\d{1,3})\)",
+            info,
+            re.MULTILINE,
+        ) or re.search(
+            r"^\s*Battery Percentage:\s*(\d{1,3})\s*%?\s*$",
+            info,
+            re.MULTILINE,
+        )
+        if not match:
+            return None
+        percentage = int(match.group(1))
+        return percentage if 0 <= percentage <= 100 else None
+
+    devices = {**discovered, **paired, **connected}
+
+    def connect_saved_device(address, power_on=False):
+        if power_on:
+            checked("bluetoothctl", "power", "on")
+        checked("bluetoothctl", "trust", address)
+        checked("bluetoothctl", "connect", address)
+        info = device_info(address).casefold()
+        if any(term in info for term in ("audio sink", "headset", "handsfree")):
+            use_bluetooth_audio(address, wait=4.0)
+
+    for address, name in sorted(
+        devices.items(), key=lambda item: (item[0] not in connected, item[1].casefold())
+    ):
+        active = address in connected
+        saved = address in paired
+        if active:
+            info = device_info(address)
+            battery = battery_percentage(info)
+            battery_status = f"{battery}%" if battery is not None else "Battery n/a"
             rows.append(
                 row(
-                    name + ("\tDisconnect" if connected else "\tConnect"),
-                    ["bluetoothctl", "disconnect" if connected else "connect", address],
+                    name + f"\tConnected · {battery_status} · Disconnect",
+                    ["bluetoothctl", "disconnect", address],
                 )
             )
-    rows.append(
-        (
-            "Pair a new device…",
-            "",
-            ["ws-launch", "--focus", "blueman-manager", "blueman-manager"],
-        )
-    )
+            def select_audio(address=address):
+                if not use_bluetooth_audio(address):
+                    raise ValueError(
+                        "No Bluetooth audio output is available for this device"
+                    )
+
+            rows.append(row("Use " + name + " for audio", select_audio))
+        elif saved and powered:
+            rows.append(
+                row(
+                    name + "\tPaired · Connect",
+                    lambda address=address: connect_saved_device(address),
+                )
+            )
+        elif saved:
+            rows.append(
+                row(
+                    name + "\tPaired · Turn on and connect",
+                    lambda address=address: connect_saved_device(
+                        address, power_on=True
+                    ),
+                )
+            )
+        else:
+            rows.append(row(name + "\tNearby · Pair in settings", manager))
+
+    if not devices:
+        rows.append(("No devices found yet · run a scan", "", ""))
+    rows.append(("󰒓   Pair or manage devices…", "", manager))
     return rows
 
 
@@ -540,19 +950,51 @@ def audio_devices(kind):
     page = "Audio outputs" if kind == "sink" else "Audio inputs"
     active = output("pactl", "get-default-" + kind)
     devices = json.loads(output("pactl", "-f", "json", "list", kind + "s") or "[]")
-    return [
+
+    def select_device(name):
+        if kind == "sink":
+            set_audio_sink(name)
+        else:
+            checked("pactl", "set-default-source", name)
+
+    rows = [
         (
             device.get("description", device["name"])
             + ("\tActive" if device["name"] == active else ""),
             "",
             (
                 "page-action",
-                lambda name=device["name"]: checked(
-                    "pactl", "set-default-" + kind, name
-                ),
+                lambda name=device["name"]: select_device(name),
                 page,
             ),
         )
         for device in devices
         if not device["name"].endswith(".monitor")
     ]
+    if kind == "sink":
+        def pavilion_speaker_full_volume():
+            speaker = next(
+                (
+                    device["name"]
+                    for device in devices
+                    if "sofhdadsp" in device["name"].casefold()
+                ),
+                None,
+            )
+            if speaker is None:
+                raise ValueError("HP Pavilion built-in speaker output was not found")
+            checked(
+                "amixer", "-c", "sofhdadsp", "sset",
+                "Speaker Playback Volume", "100%", "unmute",
+            )
+            set_audio_sink(speaker, volume="100%")
+
+        rows.insert(
+            0,
+            (
+                "HP Pavilion built-in speakers\tSet full volume",
+                "",
+                ("page-action", pavilion_speaker_full_volume, page),
+            ),
+        )
+    return rows

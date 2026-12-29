@@ -1,49 +1,34 @@
 #!/bin/bash
-# Toggle only our preview. Leave USB authorization and other applications alone.
+# Use the installed GTK UVC viewer for the selected Video4Linux camera.
 set -eu
 shopt -s nullglob
-devices=(/sys/bus/usb/devices/*/product)
-camera=
-for product in "${devices[@]}"; do
-  if grep -qiE 'camera|webcam' "$product"; then
-    camera=${product%/*}
-    if [[ $(cat "$camera/idVendor") == 30c9 && $(cat "$camera/idProduct") == 000e ]]; then break; fi
+node=
+for entry in /sys/class/video4linux/video*; do
+  if [[ $(cat "$entry/index" 2>/dev/null || true) == 0 && -c /dev/${entry##*/} ]]; then
+    node=/dev/${entry##*/}
+    break
   fi
 done
-node=
-if [[ -n $camera ]]; then
-  for entry in "$camera"/*/video4linux/video*; do
-    if [[ $(cat "$entry/index") == 0 && -c /dev/${entry##*/} ]]; then
-      node=/dev/${entry##*/}
-      break
-    fi
-  done
-fi
-if [[ -z $node ]]; then
-  for entry in /sys/class/video4linux/video*; do
-    if [[ $(cat "$entry/index") == 0 && -c /dev/${entry##*/} ]]; then
-      node=/dev/${entry##*/}
-      break
-    fi
-  done
-fi
-state=unknown
+state=unavailable
 icon='󰕨'
-tip='Camera unavailable • Click for details'
-if [[ -n $camera && $(cat "$camera/authorized") == 0 ]]; then
-  state=disabled
-  tip='USB camera disabled • Reboot to restore access'
-elif [[ -n $node ]]; then
+tip='Camera unavailable • Check the USB connection'
+if [[ -n $node ]]; then
   state=ready
-  tip='Open camera preview'
-  if [[ -e $XDG_RUNTIME_DIR/ws-camera.live ]] && ! flock -n "$XDG_RUNTIME_DIR/ws-camera.live" true; then
+  tip='Open Guvcview'
+  if pgrep -u "$UID" -x guvcview >/dev/null 2>&1; then
     state=enabled
     icon='󰕧'
-    tip='Camera preview open • Click to close'
+    tip='Guvcview is open'
   fi
 fi
-case ${1:-toggle} in
+case ${1:-open} in
   bar) printf '{"text":"%s","class":"%s","tooltip":"%s"}\n' "$icon" "$state" "$tip" ;;
   status) printf '%s %s\n' "$tip" "$node" ;;
-  *) exec "$HOME/.local/bin/ws-preview" "$node" "$state" ;;
+  *)
+    if [[ -z $node ]]; then
+      notify-send --app-name=Camera 'No webcam detected' 'Connect the UGREEN webcam and try again.'
+      exit 1
+    fi
+    exec "$HOME/.local/bin/ws-launch" --focus guvcview guvcview -d "$node"
+    ;;
 esac

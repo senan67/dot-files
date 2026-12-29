@@ -46,7 +46,6 @@ assert "#workspaces button.visible:not(.focused):hover" in template
 assert "#workspaces button.focused:hover" in template
 assert "background: alpha(@accent, 0.10);" in template
 assert "background: alpha(@surface, 0.92);" in template
-assert "#custom-pomodoro" in template
 assert "border-right: 1px solid alpha(@surface, 0.90);" in template
 assert "box-shadow: inset 3px 0 @accent;" in template
 assert "background: alpha(@surface, 0.76);" in template
@@ -69,24 +68,9 @@ assert rewrites["class<org.workstation.copilot>"].strip() == ""
 assert rewrites["class<org.workstation.grok>"].strip() == "𝕏"
 assert bar["custom/airplane"]["return-type"] == "json"
 assert bar["custom/airplane"]["on-click"] == "$HOME/.local/bin/ws-airplane toggle"
-pomodoro = bar["custom/pomodoro"]
-assert "custom/pomodoro" in bar["modules-left"] and pomodoro["interval"] == 1
-assert pomodoro["exec"] == "~/.local/bin/ws-tomat bar"
-assert pomodoro["on-click"] == "~/.local/bin/ws-tomat toggle"
-assert pomodoro["on-click-right"] == "~/.local/bin/ws-tomat skip"
-assert pomodoro["on-click-middle"] == "~/.local/bin/ws-tomat reset"
-assert bar["modules-left"][1:4] == [
-    "custom/pomodoro",
-    "custom/pomodoro-toggle",
-    "custom/pomodoro-reset",
-]
-assert bar["custom/pomodoro-toggle"]["exec"] == "~/.local/bin/ws-tomat bar-toggle"
-assert bar["custom/pomodoro-toggle"]["on-click"] == "~/.local/bin/ws-tomat toggle"
-assert bar["custom/pomodoro-reset"]["on-click"] == "~/.local/bin/ws-tomat reset"
-assert "#custom-pomodoro-toggle" in template and "#custom-pomodoro-reset" in template
-pomodoro_script = (cfg.parent / "dot_local/bin/ws-tomat").read_text()
-assert 'TOMAT = Path.home() / ".local/bin/tomat"' in pomodoro_script
-assert '"text": "25:00"' in pomodoro_script
+assert "custom/pomodoro" not in bar["modules-left"]
+assert "custom/pomodoro" not in bar
+assert "pomodoro" not in template.lower()
 count = 0
 for module in bar["modules-left"] + bar["modules-right"] + bar["group/metrics"]["modules"]:
     for event, action in bar[module].items():

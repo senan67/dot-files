@@ -298,7 +298,12 @@ def launch(app):
         if i.lower()
         not in ("env", "flatpak", "sh", "bash", "snap", "python3", "electron")
     ]
-    run("ws-launch", "--new", ",".join(ids), "gtk-launch", app.get_id())
+    # Zoom is single-instance: route all launch paths through the dedicated
+    # wrapper so an existing Sway window is focused before Flatpak is started.
+    if identity.casefold() == "us.zoom.zoom":
+        run("ws-zoom")
+    launch_mode = "--new"
+    run("ws-launch", launch_mode, ",".join(ids), "gtk-launch", app.get_id())
 
 
 def key_in_entries(entries, start, label):
@@ -910,7 +915,20 @@ def menu(mode):
                 for label, cmd in networks()
             ], None
 
+        def saved_wireless():
+            from controls import saved_wifi_connections
+
+            return [
+                (
+                    label,
+                    "",
+                    ("page-action", cmd, "Saved connections") if callable(cmd) else cmd,
+                )
+                for label, cmd in saved_wifi_connections()
+            ], None
+
         book["Wi-Fi"] = wireless
+        book["Saved connections"] = saved_wireless
         from controls import bluetooth, audio_devices
 
         book["Bluetooth"] = lambda: (bluetooth(), None)

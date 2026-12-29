@@ -18,7 +18,7 @@ groups = {
     "AI helpers": ["chatgpt", "claude", "gemini", "grok"],
     "Work and learning": ["github", "udemy"],
     "Media and browser tools": ["youtube", "twitch", "spotify", "chrome-web-store"],
-    "Meetings and chat": ["discord", "zoom", "google-meet", "teams"],
+    "Meetings and chat": ["discord", "google-meet", "teams"],
     "News and community": ["reddit"],
     "Other sites": ["whatsapp", "x", "linkedin", "yandex"],
 }

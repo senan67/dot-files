@@ -1,4 +1,4 @@
-"""Build palette-colored app icons while retaining each icon's silhouette."""
+"""Build themed application icons without erasing each app's visual identity."""
 
 import base64
 import io
@@ -212,17 +212,10 @@ def themed_icons(config, bg, accent, fg):
             continue
         if path.suffix == ".svg":
             svg = path.read_text()
-            # Papirus's twitter-x icon is already a clean high-contrast X
-            # brand mark. Recoloring its neutral layers collapses the logo
-            # against the active theme for pale palettes.
-            if name == "ws-web-x":
-                yield name, svg
-                continue
-            yield name, (
-                themed_symbolic_svg(svg, accent, fg)
-                if "currentColor" in svg or "ColorScheme-Text" in svg
-                else themed_svg(svg, bg, accent, fg)
-            )
+            # Application artwork needs to stay recognizable in the dock and
+            # app picker. Recoloring brand marks made unrelated apps share the
+            # same beige silhouette, including duplicate looking ChatGPT icons.
+            yield name, svg
             continue
         try:
             with Image.open(path) as source_image:
@@ -252,16 +245,8 @@ def themed_icons(config, bg, accent, fg):
                         queue.append((x, y - 1))
                     if y + 1 < image.height:
                         queue.append((x, y + 1))
-            # Recolor visible pixels into the palette while preserving alpha and
-            # luminance detail, so transparent brand marks stay sharp and legible.
-            pixels = []
-            for r, g, b, a in image.getdata():
-                if not a:
-                    pixels.append((r, g, b, a))
-                    continue
-                color = _palette_color("#%02x%02x%02x" % (r, g, b), bg, accent, fg)
-                pixels.append((*tuple(int(color[i:i+2], 16) for i in (1, 3, 5)), a))
-            image.putdata(pixels)
+            # Keep original app colors and alpha after removing a flat white
+            # canvas. This preserves the actual icon instead of a generic tint.
             buf = io.BytesIO()
             image.save(buf, "PNG")
         except OSError:

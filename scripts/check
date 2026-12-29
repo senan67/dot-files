@@ -10,7 +10,6 @@ zsh -n dot_config/workstation/aliases.zsh
 /usr/bin/python3 scripts/launch-process-test
 /usr/bin/python3 scripts/app-search-test
 /usr/bin/python3 scripts/bar-test
-/usr/bin/python3 scripts/pomodoro-test
 /usr/bin/python3 scripts/dock-test
 /usr/bin/python3 scripts/memory-test
 /usr/bin/python3 scripts/waybar-start-test

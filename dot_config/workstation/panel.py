@@ -361,7 +361,7 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         yellow = palette.get("yellow", secondary)
         red = palette.get("red", secondary)
         is_light = bool(palette.get("light", False))
-        panel_alpha = "1.0"  # Keep the Command Center opaque over every desktop.
+        panel_alpha = "1.0"  # Keep Command Center fully opaque.
         border_alpha = "0.14" if is_light else "0.11"
         card_alpha = "0.72" if is_light else "0.52"
         hover_alpha = "0.08" if is_light else "0.07"
@@ -823,8 +823,12 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
     if pages:
         fetch_music_async()
 
+    load_serial = 0
+    page_loading = False
+
     def enter(name, remember=True, query="", selected=0, scroll_pos=0):
-        nonlocal title, items, visible, limit, applications, preview
+        nonlocal title, items, visible, limit, applications, preview, load_serial
+        nonlocal page_loading
         nonlocal pos, offset
         if remember:
             history.append((title, entry.get_text(), pos, offset))
@@ -832,7 +836,17 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         desk_state["nav"] = []
         desk_state["preview"] = None
         title = name
-        items, visible = pages[name]() if callable(pages[name]) else pages[name]
+        load_serial += 1
+        serial = load_serial
+        source = pages[name]
+        async_page = callable(source) and name in {
+            "Wi-Fi", "Saved connections", "Bluetooth", "Audio outputs", "Audio inputs"
+        }
+        page_loading = async_page
+        if async_page:
+            items, visible = [("Loading devices…", "", lambda: None)], None
+        else:
+            items, visible = source() if callable(source) else source
         main_menu = name == "Workstation"
         caption.set_text("Command Center" if main_menu else name)
         gallery = name in ("Themes", "Wallpapers")
@@ -891,6 +905,36 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
             redraw()
         entry.grab_focus()
         entry.set_position(-1)
+        if async_page:
+            import threading
+
+            def load_page():
+                try:
+                    loaded = source()
+                    error = None
+                except Exception as exc:  # Keep the menu usable if a device backend fails.
+                    loaded = None
+                    error = exc
+
+                def finish_load():
+                    nonlocal items, visible, page_loading
+                    if serial != load_serial or title != name:
+                        return False
+                    page_loading = False
+                    row_cache.clear()
+                    if error is None:
+                        items, visible = loaded
+                    else:
+                        items, visible = [], None
+                    filter_rows(entry)
+                    if error is not None:
+                        count.set_text("Device list unavailable")
+                        count.set_tooltip_text(str(error))
+                    return False
+
+                GLib.idle_add(finish_load)
+
+            threading.Thread(target=load_page, daemon=True).start()
 
     def back():
         if busy:
@@ -917,13 +961,35 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         busy = True
         if adjust:
             progress = "Updating…"
-        elif title == "Wi-Fi" and i is not None and i < len(items):
-            selected_row = items[i][0].partition("\t")[0]
-            progress = "Updating Wi-Fi…" if "   Wi-Fi" in selected_row else "Connecting…"
+        elif title in ("Wi-Fi", "Saved connections") and i is not None and i < len(items):
+            selected_label = items[i][0]
+            selected_row = selected_label.partition("\t")[0]
+            if "   Wi-Fi" in selected_row:
+                progress = "Updating Wi-Fi…"
+            elif "Disconnect" in selected_label:
+                progress = "Disconnecting…"
+            elif "Password required" in selected_label:
+                progress = "Password required…"
+            elif "\tSaved ·" in selected_label:
+                progress = "Switching to saved network…"
+            elif "\tNew ·" in selected_label:
+                progress = "Password prompt…"
+            else:
+                progress = "Connecting…"
         else:
             progress = "Applying…"
         count.set_text(progress)
         entry.set_editable(False)
+        # This menu is a fullscreen layer-shell overlay. A regular Zenity
+        # password window cannot be raised above that surface, so unmap the
+        # menu for password entry and restore it when the connection finishes.
+        selected_label = items[i][0] if i is not None and i < len(items) else ""
+        password_flow = title in ("Wi-Fi", "Saved connections") and any(
+            marker in selected_label
+            for marker in ("\tNew ·", "\tSaved · Ask each time", "Password required")
+        )
+        if password_flow:
+            win.hide()
 
         def complete(error):
             nonlocal busy
@@ -934,11 +1000,11 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
                     "No active player"
                     if adjust and title in ("Music", "Playback controls")
                     else "Wi-Fi connection failed"
-                    if title == "Wi-Fi"
+                    if title in ("Wi-Fi", "Saved connections")
                     else "Could not apply"
                 )
                 count.set_tooltip_text(str(error))
-                if title == "Wi-Fi":
+                if title in ("Wi-Fi", "Saved connections"):
                     try:
                         sp.Popen(
                             ["notify-send", "Wi-Fi connection failed", str(error)]
@@ -961,6 +1027,9 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
                         *rest,
                     )
                 redraw()
+            if password_flow:
+                win.show_all()
+                win.present()
             entry.grab_focus()
             return False
 
@@ -975,7 +1044,7 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         threading.Thread(target=worker).start()
 
     def activate_target(obj, i=None):
-        if busy:
+        if busy or page_loading:
             return True
         if pages:
             if isinstance(obj, str) and obj in pages:
@@ -1018,7 +1087,7 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         Gtk.main_quit()
 
     def finish(i):
-        if busy:
+        if busy or page_loading:
             return True
         activate_target(items[i][2] if pages else None, i)
 
@@ -1758,8 +1827,6 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         return True
 
     def key(_w, event):
-        if busy:
-            return True
         if event.state & (Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.MOD4_MASK):
             return True
         k = Gdk.keyval_name(event.keyval)
@@ -1831,8 +1898,6 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         return False
 
     def scroll(_w, event):
-        if busy:
-            return True
         nonlocal offset, pos, remainder
         if event.direction == Gdk.ScrollDirection.SMOOTH:
             delta = event.get_scroll_deltas()[2]

@@ -1,14 +1,74 @@
 #!/usr/bin/python3
 """Lock first, then keep an active idle screensaver visible until input."""
 
-import os, subprocess as sp, tempfile, time, shlex
+import hashlib, json, os, re, subprocess as sp, tempfile, time, shlex, sys
 from pathlib import Path
+
+def refresh_lock_wallpaper():
+    home = Path.home()
+    config = home / ".config"
+    workstation = config / "workstation"
+    state = home / ".local/state/workstation"
+    theme_file = state / "current-theme"
+    theme = theme_file.read_text().strip() if theme_file.is_file() else "Everforest"
+    palette = json.loads((workstation / "active.json").read_text())
+    sys.path.insert(0, str(workstation))
+    from background import image_for
+
+    colors = [palette[key] for key in ("bg", "surface", "accent", "secondary")]
+    image = image_for(home, theme, *colors)
+    if not image:
+        return
+    source = home / ".cache/workstation/walls" / image
+    if not source.is_file():
+        return
+    lockwall = (
+        source.parent
+        / (hashlib.sha256((image + colors[0] + colors[1]).encode()).hexdigest()[:20] + "-lock.jpg")
+    )
+    if not lockwall.exists() or lockwall.stat().st_mtime < source.stat().st_mtime:
+        from PIL import Image, ImageEnhance
+
+        with Image.open(source) as picture:
+            picture.thumbnail((1920, 1080))
+            picture = ImageEnhance.Brightness(picture.convert("RGB")).enhance(0.55)
+            picture.save(lockwall, "JPEG", quality=84, optimize=True)
+
+    lock_config = config / "swaylock/config"
+    if lock_config.exists():
+        lines = [
+            line for line in lock_config.read_text().splitlines()
+            if not line.startswith(("image=", "scaling="))
+        ]
+        lines.extend((f"image={lockwall}", "scaling=fill"))
+        lock_config.write_text("\n".join(lines) + "\n")
+
+    gtk_style = config / "gtklock/style.css"
+    if gtk_style.exists():
+        css = gtk_style.read_text()
+        css = re.sub(
+            r'url\("file://[^"]+"\)',
+            f'url("{lockwall.as_uri()}")',
+            css,
+            count=1,
+        )
+        gtk_style.write_text(css)
+
+
+if "--refresh-assets" in sys.argv:
+    refresh_lock_wallpaper()
+    raise SystemExit(0)
 
 SAVER = Path.home() / ".local/bin/ws-saver"
 SAVER_PATTERN = r"^/usr/bin/python3 " + str(SAVER) + r"( --(preview|wallpaper) .*)?$"
 
 # Remember an idle saver so it can be placed over the acquired lock screen.
 # Manual lock does not start a saver when one was not already active.
+try:
+    refresh_lock_wallpaper()
+except Exception:
+    # Wallpaper recovery must never prevent the lock screen from starting.
+    pass
 saver_was_running = (
     sp.run(
         ["pgrep", "-u", str(os.getuid()), "-f", SAVER_PATTERN],

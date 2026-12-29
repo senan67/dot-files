@@ -39,7 +39,6 @@ fi
 if command -v fxsound-linux >/dev/null 2>&1; then
   start "$HOME/.local/bin/ws-fxsound-start"
 fi
-systemctl --user start --no-block tomat.service >/dev/null 2>&1 || true
 start env XDG_CACHE_HOME="$XDG_RUNTIME_DIR" wl-paste --type text --watch cliphist store -max-items 100
 if command -v powerprofilesctl >/dev/null 2>&1 || command -v tlpctl >/dev/null 2>&1; then
   start "$HOME/.local/bin/ws-power-profile" watch

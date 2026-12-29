@@ -25,7 +25,12 @@ def wallpaper(home, name, palette, choice=None, live=False):
             if match:
                 if match[2] == "solid_color":
                     return None
-                return Path(match[1].strip('"')).expanduser()
+                current = Path(match[1].strip('"')).expanduser()
+                if current.is_file():
+                    return current
+                # Cache cleaners can remove the compositor's generated alias.
+                # Fall through to image_for(), which recreates it from
+                # the selected theme wallpaper before the saver paints.
     image = image_for(
         home,
         name,

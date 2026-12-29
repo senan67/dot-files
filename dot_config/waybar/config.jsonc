@@ -1,5 +1,6 @@
 {
   "reload_style_on_change": true,
+  "on-sigusr2": "reload",
   "layer": "top",
   "position": "top",
   "height": 48,
@@ -7,9 +8,6 @@
   "exclusive": true,
   "modules-left": [
     "custom/launcher",
-    "custom/pomodoro",
-    "custom/pomodoro-toggle",
-    "custom/pomodoro-reset",
     "sway/workspaces",
     "sway/mode",
     "sway/window"
@@ -40,28 +38,6 @@
     "tooltip-format": "Workstation  •  Super + Space",
     "on-click": "/home/mevan/.local/bin/ws",
     "on-click-right": "~/.local/bin/ws settings"
-  },
-  "custom/pomodoro": {
-    "exec": "~/.local/bin/ws-tomat bar",
-    "return-type": "json",
-    "interval": 1,
-    "format": "{}",
-    "on-click": "~/.local/bin/ws-tomat toggle",
-    "on-click-right": "~/.local/bin/ws-tomat skip",
-    "on-click-middle": "~/.local/bin/ws-tomat reset",
-    "exec-on-event": true
-  },
-  "custom/pomodoro-toggle": {
-    "exec": "~/.local/bin/ws-tomat bar-toggle",
-    "return-type": "json",
-    "interval": 1,
-    "format": "{}",
-    "on-click": "~/.local/bin/ws-tomat toggle"
-  },
-  "custom/pomodoro-reset": {
-    "format": "↻",
-    "tooltip-format": "Reset Pomodoro",
-    "on-click": "~/.local/bin/ws-tomat reset"
   },
   "custom/recording": {
     "exec": "~/.local/bin/ws-capture record --bar",

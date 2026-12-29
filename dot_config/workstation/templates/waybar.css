@@ -22,14 +22,14 @@
 }
 
 window#waybar {
-  background: alpha(@bg, 0.96);
+  background: alpha(@bg, 0.88);
   color: @accent;
   border-top: 1px solid alpha(@accent, 0.58);
   border-bottom: 1px solid alpha(@fg, 0.08);
 }
 
 tooltip {
-  background: alpha(@bg, 0.96);
+  background: alpha(@bg, 0.88);
   color: @fg;
   border: 1px solid @accent;
   border-radius: 0;
@@ -171,7 +171,6 @@ tooltip {
 }
 
 #custom-recording,
-#custom-pomodoro,
 #custom-camera,
 #custom-airplane,
 #custom-bell,
@@ -194,49 +193,6 @@ tooltip {
 #custom-power {
   font-size: 11pt;
 }
-
-#custom-pomodoro {
-  color: @accent;
-  font-size: 11pt;
-  padding: 0 9px;
-  border-right: 1px solid alpha(@surface, 0.90);
-}
-
-#custom-pomodoro-toggle,
-#custom-pomodoro-reset {
-  color: @accent;
-  font-size: 10pt;
-  padding: 0 3px;
-}
-
-#custom-pomodoro-toggle.running {
-  color: @yellow;
-}
-
-#custom-pomodoro-toggle:hover,
-#custom-pomodoro-reset:hover {
-  background: alpha(@accent, 0.14);
-}
-
-#custom-pomodoro:hover {
-  background: alpha(@accent, 0.14);
-}
-
-#custom-pomodoro.focus {
-  color: @accent;
-  background: alpha(@accent, 0.14);
-}
-
-#custom-pomodoro.short_break,
-#custom-pomodoro.long_break {
-  color: @green;
-  background: alpha(@green, 0.12);
-}
-
-#custom-pomodoro.paused {
-  color: @yellow;
-}
-
 #custom-bell label {
   font-size: 11pt;
   padding: 0 4px;

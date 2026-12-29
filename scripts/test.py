@@ -161,7 +161,7 @@ with tempfile.TemporaryDirectory() as d:
     (root / "repo-ok.json").write_text('{"name":"Test","argv":["true"]}')
     (root / "legacy.json").write_text('{"name":"Old action","argv":["true"]}')
     assert len(list(actions(root))) == 1
-for f in ["ws-preview", "ws-dictate", "ws-lock", "ws-battery", "ws-osd"]:
+for f in ["ws-dictate", "ws-lock", "ws-battery", "ws-osd"]:
     compile(Path("dot_local/bin", f).read_text(), f, "exec")
 import tomllib
 from superfile import render
