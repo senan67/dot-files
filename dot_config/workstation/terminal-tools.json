@@ -8,13 +8,13 @@
   "herdr": {
     "name": "Herdr",
     "check": "herdr",
-    "icon": "utilities-terminal",
+    "icon": "herdr-app",
     "action": "herdr"
   },
   "rex": {
     "name": "Rex",
     "check": "rex",
-    "icon": "utilities-terminal",
+    "icon": "rex",
     "action": "rex"
   },
   "superfile": {
@@ -62,7 +62,7 @@
   "codex": {
     "name": "Codex CLI",
     "check": "codex",
-    "icon": "chatgpt",
+    "icon": "codex",
     "argv": ["codex"]
   },
   "claude": {
@@ -80,7 +80,7 @@
   "copilot": {
     "name": "Copilot CLI",
     "check": "copilot",
-    "icon": "copilot",
+    "icon": "github",
     "argv": ["copilot"]
   },
   "ghui": {
@@ -128,37 +128,37 @@
   "ncdu": {
     "name": "Ncdu disk usage",
     "check": "ncdu",
-    "icon": "drive-harddisk",
+    "icon": "disk-usage-analyzer",
     "argv": ["ncdu"]
   },
   "btm": {
     "name": "Bottom",
     "check": "btm",
-    "icon": "utilities-system-monitor",
+    "icon": "org.kde.resourcesMonitor",
     "argv": ["btm"]
   },
   "glances": {
     "name": "Glances",
     "check": "glances",
-    "icon": "utilities-system-monitor",
+    "icon": "com.github.stsdc.monitor",
     "argv": ["glances"]
   },
   "zellij": {
     "name": "Zellij",
     "check": "zellij",
-    "icon": "utilities-terminal",
+    "icon": "workspace-switcher-top-left",
     "argv": ["zellij"]
   },
   "hx": {
     "name": "Helix editor",
     "check": "hx",
-    "icon": "text-editor",
+    "icon": "helix",
     "argv": ["hx"]
   },
   "micro": {
     "name": "Micro editor",
     "check": "micro",
-    "icon": "text-editor",
+    "icon": "micro",
     "argv": ["micro"]
   },
   "lf": {
@@ -176,13 +176,13 @@
   "nnn": {
     "name": "Nnn file manager",
     "check": "nnn",
-    "icon": "system-file-manager",
+    "icon": "nnn",
     "argv": ["nnn"]
   },
   "mc": {
     "name": "Midnight Commander",
     "check": "mc",
-    "icon": "system-file-manager",
+    "icon": "mc",
     "argv": ["mc"]
   },
   "gitui": {
@@ -200,37 +200,37 @@
   "glow": {
     "name": "Glow markdown",
     "check": "glow",
-    "icon": "text-x-markdown",
+    "icon": "io.github.wereturtle.ghostwriter",
     "argv": ["glow"]
   },
   "lazysql": {
     "name": "LazySQL",
     "check": "lazysql",
-    "icon": "utilities-terminal",
+    "icon": "sqldeveloper",
     "argv": ["lazysql"]
   },
   "fastfetch": {
     "name": "Fastfetch",
     "check": "fastfetch",
-    "icon": "utilities-terminal",
+    "icon": "computer",
     "argv": ["bash", "-lc", "fastfetch; echo; read -rp 'Press Enter to close...'"]
   },
   "psql": {
     "name": "PostgreSQL CLI",
     "check": "psql",
-    "icon": "utilities-terminal",
+    "icon": "pgadmin4",
     "argv": ["psql"]
   },
   "redis-cli": {
     "name": "Redis CLI",
     "check": "redis-cli",
-    "icon": "utilities-terminal",
+    "icon": "redisinsight",
     "argv": ["redis-cli"]
   },
   "sqlite3": {
     "name": "SQLite CLI",
     "check": "sqlite3",
-    "icon": "utilities-terminal",
+    "icon": "sqlitebrowser",
     "argv": ["sqlite3"]
   },
   "gh": {
@@ -242,7 +242,7 @@
   "fzf": {
     "name": "Fzf finder",
     "check": "fzf",
-    "icon": "system-search",
+    "icon": "gnome-searchtool",
     "argv": ["bash", "-lc", "fzf --preview 'head -n 60 {}' || true"]
   },
   "screen": {
@@ -254,13 +254,13 @@
   "cmus": {
     "name": "Cmus music",
     "check": "cmus",
-    "icon": "audio-x-generic",
+    "icon": "audio-player",
     "argv": ["cmus"]
   },
   "cava": {
     "name": "Cava visualizer",
     "check": "cava",
-    "icon": "audio-x-generic",
+    "icon": "multimedia-volume-control",
     "argv": ["cava"]
   }
 }

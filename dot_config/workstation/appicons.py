@@ -1,4 +1,4 @@
-"""Build themed application icons without erasing each app's visual identity."""
+"""Build icon-theme entries while preserving each application's logo artwork."""
 
 import base64
 import io
@@ -177,7 +177,6 @@ def themed_icons(config, bg, accent, fg):
         paths["ws-web-" + key] = path
     tools = json.loads((config / "workstation/terminal-tools.json").read_text())
     tool_art = {
-        "codex": "chatgpt",
         "claude": "claude",
         "copilot": "copilot",
         "gemini": "gemini",
@@ -188,8 +187,9 @@ def themed_icons(config, bg, accent, fg):
         icon = spec.get("icon")
         if icon:
             custom = config / "workstation/icons" / (tool + ".svg")
+            custom_png = config / "workstation/icons" / (tool + ".png")
             image = local / "webapps" / (tool_art.get(tool, icon) + ".png")
-            candidates = [custom, source / (icon + ".svg"), image]
+            candidates = [custom, custom_png, source / (icon + ".svg"), image]
             if tool == "herdr":
                 # The Herdr desktop app ships its official artwork separately
                 # from the CLI. Prefer that asset whenever the app is present.
@@ -206,23 +206,41 @@ def themed_icons(config, bg, accent, fg):
                 )
                 if copilot:
                     candidates.insert(1, copilot[-1])
-            paths["ws-tool-" + tool] = next((p for p in candidates if p.is_file()), candidates[-1])
+            # Resolve icon IDs through Papirus as well as its apps/ directory;
+            # some useful IDs live in other hicolor subdirectories or use
+            # desktop app IDs as their icon names.
+            themed = original_theme.choose_icon(
+                [icon], 128, Gtk.IconLookupFlags.FORCE_SIZE
+            )
+            if themed and themed.get_filename():
+                candidate = Path(themed.get_filename())
+                if candidate.stem not in {
+                    "application-x-executable",
+                    "application-default-icon",
+                }:
+                    candidates.append(candidate)
+            selected = next(
+                (
+                    p
+                    for p in candidates
+                    if p.is_file()
+                    and p.stem
+                    not in {"application-x-executable", "application-default-icon"}
+                ),
+                None,
+            )
+            if selected:
+                paths["ws-tool-" + tool] = selected
     for name, path in paths.items():
         if not path.is_file():
             continue
         if path.suffix == ".svg":
-            svg = path.read_text()
-            # Application artwork needs to stay recognizable in the dock and
-            # app picker. Recoloring brand marks made unrelated apps share the
-            # same beige silhouette, including duplicate looking ChatGPT icons.
-            yield name, svg
+            yield name, themed_svg(path.read_text(), bg, accent, fg)
             continue
         try:
             with Image.open(path) as source_image:
                 image = source_image.convert("RGBA")
-            # Remove a white square around transparent brand artwork (not the
-            # white details inside the logo) using a border-connected flood fill.
-            px = image.load()
+            pixels = image.load()
             queue = deque()
             for x in range(image.width):
                 queue.extend(((x, 0), (x, image.height - 1)))
@@ -234,9 +252,9 @@ def themed_icons(config, bg, accent, fg):
                 if (x, y) in seen:
                     continue
                 seen.add((x, y))
-                r, g, b, a = px[x, y]
-                if a and min(r, g, b) > 242 and max(r, g, b) - min(r, g, b) < 12:
-                    px[x, y] = (r, g, b, 0)
+                red, green, blue, alpha = pixels[x, y]
+                if alpha and min(red, green, blue) > 242 and max(red, green, blue) - min(red, green, blue) < 12:
+                    pixels[x, y] = (red, green, blue, 0)
                     if x:
                         queue.append((x - 1, y))
                     if x + 1 < image.width:
@@ -245,8 +263,19 @@ def themed_icons(config, bg, accent, fg):
                         queue.append((x, y - 1))
                     if y + 1 < image.height:
                         queue.append((x, y + 1))
-            # Keep original app colors and alpha after removing a flat white
-            # canvas. This preserves the actual icon instead of a generic tint.
+            for y in range(image.height):
+                for x in range(image.width):
+                    red, green, blue, alpha = pixels[x, y]
+                    if alpha:
+                        color = _palette_color(
+                            f"#{red:02x}{green:02x}{blue:02x}", bg, accent, fg
+                        )
+                        pixels[x, y] = (
+                            int(color[1:3], 16),
+                            int(color[3:5], 16),
+                            int(color[5:7], 16),
+                            alpha,
+                        )
             buf = io.BytesIO()
             image.save(buf, "PNG")
         except OSError:
@@ -256,29 +285,49 @@ def themed_icons(config, bg, accent, fg):
             name,
             (
                 '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128">'
-                f'<image width="128" height="128" xlink:href="data:image/png;base64,{data}"/></svg>'
+                f'<image width="128" height="128" preserveAspectRatio="xMidYMid meet" xlink:href="data:image/png;base64,{data}"/></svg>'
             ),
         )
 
 
+def palette_apps(palette):
+    bg = palette["bg"].lstrip("#")
+    accent = palette["accent"].lstrip("#")
+    variant = "light" if palette.get("light") else "dark"
+    return (Path.home() / ".local/share/icons" / f"Palette-{bg}-{accent}-{variant}"
+            / "scalable/apps")
+
+
 def launcher_icon(icon, size, palette):
-    """Load app icons with their original colors and transparent edges."""
+    """Resolve the active palette before falling back to GTK's cached theme."""
     import gi
 
     gi.require_version("GdkPixbuf", "2.0")
     from gi.repository import GdkPixbuf, GLib, Gtk
 
-    theme = Gtk.IconTheme.get_default()
     path = icon
-    if not icon.startswith("/"):
-        info = theme.choose_icon(icon.split(), size, Gtk.IconLookupFlags.FORCE_SIZE)
-        if not info:
-            return None
-        path = info.get_filename()
+    direct_file = icon.startswith("/")
+    if not direct_file:
+        folder = palette_apps(palette)
+        for name in icon.split():
+            if re.fullmatch(r"[\w.+-]+", name) and (folder / f"{name}.svg").is_file():
+                path = str(folder / f"{name}.svg")
+                direct_file = True
+                break
+        else:
+            theme = Gtk.IconTheme.get_default()
+            if not theme:
+                return None
+            info = theme.choose_icon(
+                icon.split(), size, Gtk.IconLookupFlags.FORCE_SIZE
+            )
+            if not info:
+                return None
+            path = info.get_filename()
     try:
         pix = (
             GdkPixbuf.Pixbuf.new_from_file_at_scale(path, size, size, True)
-            if icon.startswith("/")
+            if direct_file
             else info.load_icon()
         )
     except GLib.Error:

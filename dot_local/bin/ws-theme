@@ -627,11 +627,7 @@ Context=Status
         for icon in (symbols / category).glob("*.svg"):
             save(
                 folder + f"/scalable/symbolic-{category}/" + icon.name,
-                (
-                    icon.read_text()
-                    if category == "apps"
-                    else themed_symbolic_svg(icon.read_text(), accent, fg)
-                ),
+                themed_symbolic_svg(icon.read_text(), accent, fg),
             )
 
     for mime_name in (

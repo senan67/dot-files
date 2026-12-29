@@ -217,17 +217,21 @@ Categories=Network;
     sp.run(["desktop-file-validate", tmp], check=True)
     files[rel] = (data.encode(), 0o600)
     # Match Chromium's native Wayland identity without adding extra launchers.
-    parts = urlsplit(url)
-    for slug in {parts.path.replace("/", "_"), "_"}:
-        appid = f"chrome-{parts.hostname}_{slug}-Default"
-        alias = rel.with_name(appid + ".desktop")
-        dest = home / alias
-        if not dest.exists() or "X-Workstation=true" in dest.read_text():
-            hidden = data.replace(
-                "Type=Application",
-                "Type=Application\nNoDisplay=true\nX-Workstation=true",
-            ).replace("StartupWMClass=webapp-" + key, "StartupWMClass=" + appid)
-            files[alias] = (hidden.encode(), 0o600)
+    # Calendar already has a single visible managed launcher; its hostname is
+    # resolved from the web-app registry in ws-dock, so a hidden alias only
+    # creates a confusing duplicate in app catalogs that ignore NoDisplay.
+    if key != "calendar":
+        parts = urlsplit(url)
+        for slug in {parts.path.replace("/", "_"), "_"}:
+            appid = f"chrome-{parts.hostname}_{slug}-Default"
+            alias = rel.with_name(appid + ".desktop")
+            dest = home / alias
+            if not dest.exists() or "X-Workstation=true" in dest.read_text():
+                hidden = data.replace(
+                    "Type=Application",
+                    "Type=Application\nNoDisplay=true\nX-Workstation=true",
+                ).replace("StartupWMClass=webapp-" + key, "StartupWMClass=" + appid)
+                files[alias] = (hidden.encode(), 0o600)
 
 # Route Chromium through ws-launch so it shares the webapp profile and follows
 # the desktop's native dark/light preference.
@@ -289,21 +293,20 @@ for pwa_desktop in (home / ".local/share/applications").glob("chrome-*.desktop")
     sp.run(["desktop-file-validate", tmp], check=True)
     files[rel] = (wrapped.encode(), 0o600)
 
-for name, icon in {
-    "Superfile": "system-file-manager",
-    "Neovim": "nvim",
-    "Btop": "utilities-system-monitor",
-    "Lazydocker": "docker",
-    "Lazygit": "git",
-    "codex": "utilities-terminal",
-    "claude": "utilities-terminal",
-}.items():
-    alias = Path(".local/share/applications/org.workstation." + name + ".desktop")
-    if not (home / alias).exists():
-        files[alias] = (
-            f"[Desktop Entry]\nType=Application\nName={name}\nIcon={icon}\nNoDisplay=true\nExec=ghostty\n".encode(),
-            0o600,
-        )
+terminal_tools = json.loads(Path("dot_config/workstation/terminal-tools.json").read_text())
+for tool, spec in terminal_tools.items():
+    name = spec.get("name", tool)
+    icon = "ws-tool-" + tool if spec.get("icon") else "utilities-terminal"
+    alias = Path(".local/share/applications/org.workstation." + tool + ".desktop")
+    dest = home / alias
+    content = (
+        f"[Desktop Entry]\nType=Application\nName={name}\nIcon={icon}\n"
+        "NoDisplay=true\nExec=ghostty\n"
+    )
+    # Refresh only our hidden Ghostty aliases. Leave any user's real desktop
+    # launcher untouched if it has its own Exec or visible application entry.
+    if not dest.exists() or ("NoDisplay=true" in dest.read_text() and "Exec=ghostty" in dest.read_text()):
+        files[alias] = (content.encode(), 0o600)
 # Deployment must preserve the user's font and size selection.
 for rel, (data, mode) in list(files.items()):
     if str(rel).startswith(".config/"):
