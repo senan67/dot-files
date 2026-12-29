@@ -627,7 +627,11 @@ Context=Status
         for icon in (symbols / category).glob("*.svg"):
             save(
                 folder + f"/scalable/symbolic-{category}/" + icon.name,
-                themed_symbolic_svg(icon.read_text(), accent, fg),
+                (
+                    icon.read_text()
+                    if category == "apps"
+                    else themed_symbolic_svg(icon.read_text(), accent, fg)
+                ),
             )
 
     for mime_name in (
@@ -655,6 +659,8 @@ note_targets = {}
 def destination(rel):
     if rel in note_targets:
         return note_targets[rel]
+    if rel == "gtkrc-2.0":
+        return HOME / ".gtkrc-2.0"
     if rel.startswith("Ptyxis/"):
         return HOME / ".local/share/org.gnome.Ptyxis" / rel.removeprefix("Ptyxis/")
     return (
@@ -684,6 +690,14 @@ for version in ("gtk-3.0", "gtk-4.0"):
     settings.write(output)
 
     save(f"{version}/settings.ini", output.getvalue())
+
+gtk2 = (HOME / ".gtkrc-2.0").read_text() if (HOME / ".gtkrc-2.0").is_file() else ""
+icon_setting = f'gtk-icon-theme-name="{icon_theme}"'
+if re.search(r"(?m)^gtk-icon-theme-name\s*=", gtk2):
+    gtk2 = re.sub(r"(?m)^gtk-icon-theme-name\s*=.*$", icon_setting, gtk2)
+else:
+    gtk2 = gtk2.rstrip() + ("\n" if gtk2 else "") + icon_setting + "\n"
+save("gtkrc-2.0", gtk2)
 
 
 def render(file):
@@ -1149,6 +1163,18 @@ kde_session = (
     os.environ.get("KDE_FULL_SESSION", "").lower() == "true"
     or "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper().split(":")
 )
+qt_icon_before = None
+qt_icon_supported = bool(shutil.which("kwriteconfig6") and shutil.which("kreadconfig6"))
+if qt_icon_supported:
+    qt_icon_read = subprocess.run(
+        ["kreadconfig6", "--file", "kdeglobals", "--group", "Icons", "--key", "Theme"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if qt_icon_read.returncode == 0:
+        qt_icon_before = qt_icon_read.stdout.strip() or None
+qt_icon_change = qt_icon_supported and qt_icon_before != icon_theme
 kde_before = None
 if kde_session and shutil.which("plasma-apply-colorscheme") and shutil.which("kreadconfig6"):
     kde_read = subprocess.run(
@@ -1215,7 +1241,7 @@ if shutil.which("papers") and run(
     wanted_night_mode = not light
     if original_night_mode != ("true" if wanted_night_mode else "false"):
         papers_before[papers_schema] = original_night_mode
-if same and not pending and not changes and not ptyxis_before and not papers_before and not kde_change and not kde_wallpaper_change and not sddm_needs_update:
+if same and not pending and not changes and not ptyxis_before and not papers_before and not qt_icon_change and not kde_change and not kde_wallpaper_change and not sddm_needs_update:
     shutil.rmtree(backup)
     sys.exit(0)
 import hashlib
@@ -1235,6 +1261,7 @@ snapshot = {
 snapshot["previous"] = current.read_text() if current.exists() else None
 snapshot["name"] = name
 snapshot["kde_scheme"] = kde_before
+snapshot["qt_icon_theme"] = qt_icon_before
 (backup / "theme.json").write_text(json.dumps(snapshot))
 applied = []
 kde_applied = False
@@ -1267,6 +1294,17 @@ try:
         set_gsetting(profile_schema, "palette", "Workstation")
     for reader_schema in papers_before:
         set_gsetting(reader_schema, "night-mode", not light)
+    if qt_icon_change:
+        run(
+            "kwriteconfig6",
+            "--file",
+            "kdeglobals",
+            "--group",
+            "Icons",
+            "--key",
+            "Theme",
+            icon_theme,
+        )
     if kde_change or kde_wallpaper_change:
         if kde_change:
             kde_applied = True
@@ -1368,6 +1406,31 @@ except BaseException:
             set_gsetting(reader_schema, "night-mode", parse_gsetting(val))
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
             pass
+    if qt_icon_change:
+        if qt_icon_before:
+            run(
+                "kwriteconfig6",
+                "--file",
+                "kdeglobals",
+                "--group",
+                "Icons",
+                "--key",
+                "Theme",
+                qt_icon_before,
+                check=False,
+            )
+        else:
+            run(
+                "kwriteconfig6",
+                "--file",
+                "kdeglobals",
+                "--group",
+                "Icons",
+                "--key",
+                "Theme",
+                "--delete",
+                check=False,
+            )
     if kde_applied and kde_before:
         run("kwriteconfig6", "--file", "kdeglobals", "--group", "General",
             "--key", "ColorScheme", "--delete", check=False)
