@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """Lock first, then keep an active idle screensaver visible until input."""
 
-import hashlib, json, os, re, subprocess as sp, tempfile, time, shlex, sys
+import hashlib, json, os, re, select, subprocess as sp, tempfile, time, shlex, sys
 from pathlib import Path
 
 def refresh_lock_wallpaper():
@@ -59,17 +59,82 @@ if "--refresh-assets" in sys.argv:
     refresh_lock_wallpaper()
     raise SystemExit(0)
 
+runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+socket_tag = hashlib.sha256(os.environ.get("SWAYSOCK", "").encode()).hexdigest()[:16]
+display_state = runtime / f"ws-sleep-outputs-{socket_tag}.json"
+locker_state = runtime / f"ws-locker-{socket_tag}.json"
+sleeping = "--before-sleep" in sys.argv
+
+
+def sway_request(*args):
+    return json.loads(sp.check_output(["swaymsg", "-r", *args], timeout=1))
+
+
+def set_output_power(names, state):
+    for name in names:
+        try:
+            sway_request(f"output {json.dumps(name)} power {state}")
+        except (OSError, ValueError, sp.SubprocessError):
+            pass
+
+
+def restore_outputs():
+    try:
+        names = json.loads(display_state.read_text())
+    except (OSError, ValueError):
+        return
+    if isinstance(names, list) and all(isinstance(name, str) for name in names):
+        set_output_power(names, "on")
+    display_state.unlink(missing_ok=True)
+
+
+def blank_outputs():
+    if display_state.exists():
+        return
+    try:
+        names = [
+            output["name"] for output in sway_request("-t", "get_outputs")
+            if output.get("active") and output.get("power", output.get("dpms", True))
+        ]
+        display_state.write_text(json.dumps(names))
+        set_output_power(names, "off")
+    except (OSError, ValueError, sp.SubprocessError):
+        pass
+
+
+def process_start(pid):
+    # Use the process start time so a recycled PID cannot prove a lock.
+    return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+
+
+def known_locker():
+    try:
+        pid, start = json.loads(locker_state.read_text())
+        return process_start(pid) == start
+    except (OSError, ValueError, IndexError):
+        return False
+
+
+if "--after-resume" in sys.argv:
+    restore_outputs()
+    raise SystemExit(0)
+
+if sleeping and known_locker():
+    blank_outputs()
+    raise SystemExit(0)
+
 SAVER = Path.home() / ".local/bin/ws-saver"
 SAVER_PATTERN = r"^/usr/bin/python3 " + str(SAVER) + r"( --(preview|wallpaper) .*)?$"
 
 # Remember an idle saver so it can be placed over the acquired lock screen.
 # Manual lock does not start a saver when one was not already active.
-try:
-    refresh_lock_wallpaper()
-except Exception:
-    # Wallpaper recovery must never prevent the lock screen from starting.
-    pass
-saver_was_running = (
+if not sleeping:
+    try:
+        refresh_lock_wallpaper()
+    except Exception:
+        # Wallpaper recovery must never prevent the lock screen from starting.
+        pass
+saver_was_running = not sleeping and (
     sp.run(
         ["pgrep", "-u", str(os.getuid()), "-f", SAVER_PATTERN],
         capture_output=True,
@@ -105,6 +170,17 @@ def resume_saver():
             pass
 
 
+def lock_ready(proc):
+    try:
+        locker_state.write_text(json.dumps([proc.pid, process_start(proc.pid)]))
+    except (OSError, IndexError):
+        pass
+    if sleeping:
+        blank_outputs()
+    else:
+        resume_saver()
+
+
 config = Path.home() / ".config"
 with tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"]) as folder:
     ready = Path(folder) / "locked"
@@ -128,7 +204,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"]) as folder:
         )
         for _ in range(120):
             if ready.exists() and proc.poll() is None:
-                resume_saver()
+                lock_ready(proc)
                 raise SystemExit(0)
             if proc.poll() is not None:
                 break
@@ -136,15 +212,23 @@ with tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"]) as folder:
     except OSError:
         pass
 
+read_fd, write_fd = os.pipe()
 try:
-    result = sp.run(
-        ["swaylock", "-f", "-C", str(config / "swaylock/config")],
-        stdin=sp.DEVNULL,
-        stdout=sp.DEVNULL,
-        stderr=sp.DEVNULL,
-        check=False,
-    )
-except OSError:
-    raise SystemExit("Neither gtklock nor swaylock could start")
-if result.returncode == 0:
-    resume_saver()
+    try:
+        proc = sp.Popen(
+            ["swaylock", "--ready-fd", str(write_fd), "-C", str(config / "swaylock/config")],
+            pass_fds=(write_fd,),
+            start_new_session=True,
+            stdin=sp.DEVNULL,
+            stdout=sp.DEVNULL,
+            stderr=sp.DEVNULL,
+        )
+    finally:
+        os.close(write_fd)
+    readable, _, _ = select.select([read_fd], [], [], 3)
+    if readable and os.read(read_fd, 1) == b"\n" and proc.poll() is None:
+        lock_ready(proc)
+        raise SystemExit(0)
+finally:
+    os.close(read_fd)
+raise SystemExit("Neither gtklock nor swaylock confirmed that the session was locked")

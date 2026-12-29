@@ -99,12 +99,31 @@ def restore(output):
 
 
 def watch():
-    while True:
+    # Seed the snapshot once. Thereafter the compositor tells us when an
+    # output or workspace changes, so idle desktops do not fork swaymsg.
+    def refresh():
         try:
             capture()
         except (OSError, subprocess.SubprocessError, ValueError, KeyError):
             pass
-        time.sleep(1)
+
+    with subprocess.Popen(
+        ["swaymsg", "-m", "-r", "-t", "subscribe", '["output","workspace"]'],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+    ) as events:
+        try:
+            refresh()
+            for line in events.stdout:
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if event.get("change") in {"focus", "urgent"} or "success" in event:
+                    continue
+                refresh()
+        finally:
+            if events.poll() is None:
+                events.terminate()
 
 
 def main():

@@ -258,7 +258,7 @@ sddm_needs_update = sddm_target.is_dir() and any(
 if not image and sddm_target.is_dir() and (sddm_target / "wall.jpg").exists():
     sddm_needs_update = True
 
-binding = "bindsym $mod+Ctrl+t exec ~/.local/bin/ws theme"
+binding = "bindsym $mod+Ctrl+Shift+space exec ~/.local/bin/ws theme"
 
 needs_binding = binding not in sway.splitlines()
 if needs_binding:
@@ -1440,7 +1440,16 @@ except BaseException:
     if sway_available:
         run("swaymsg", "reload", check=False)
     raise
-if "waybar/style.css" in pending:
+bar_icons_changed = False
+if os.environ.get("WS_THEME_SKIP_APP_ICON_RENDERING") != "1":
+    from bar_icons import refresh as refresh_bar_icons
+
+    bar_icons_changed = refresh_bar_icons(
+        CONFIG, json.loads((CONFIG / "workstation/active.json").read_text())
+    )
+if bar_icons_changed and sway_available:
+    run("swaymsg", "exec", str(HOME / ".local/bin/ws-waybar-start"), check=False)
+elif "waybar/style.css" in pending:
     bar = CONFIG / "waybar/config.jsonc"
     stamp = Path(os.getenv("XDG_RUNTIME_DIR", "/tmp")) / "ws-waybar-loaded"
     if not (

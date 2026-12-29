@@ -32,7 +32,7 @@ case ${1:-menu} in
     shift
     exec ws-webapp "$@"
     ;;
-  calendar) exec ws-launch --focus org.mozilla.thunderbird flatpak run org.mozilla.thunderbird -calendar ;;
+  calendar) exec ws-launch --focus --web calendar ;;
   clipboard | picker | record | dictate | camera) exec ws-capture "$@" ;;
   screenrecord) exec ws-capture record --menu ;;
   capture) exec ws-center capture ;;
@@ -148,7 +148,7 @@ case ${1:-menu} in
     else swaymsg workspace Desktop; fi
     ;;
   plugins) exec ws-center plugins ;;
-  markdown) exec ws-launch org.kde.ghostwriter,ghostwriter ghostwriter ;;
+  markdown) exec ws-launch --focus md.obsidian.Obsidian flatpak run md.obsidian.Obsidian ;;
   scale) exec ws-center scale ;;
   mic) exec ws audio mic ;;
   saver) exec "$HOME/.local/bin/ws-saver" ;;
@@ -165,21 +165,24 @@ case ${1:-menu} in
     ;;
 
   audio)
-    device=@DEFAULT_AUDIO_SINK@
-    [[ $2 != mic ]] || device=@DEFAULT_AUDIO_SOURCE@
-    case $2 in
-      mute | mic) wpctl set-mute "$device" toggle ;;
-      *) wpctl set-volume -l 1.5 "$device" "$2" ;;
-    esac
-    result=$(wpctl get-volume "$device")
-    level=$(awk '{print int($2*100+.5)}' <<<"$result")
+    kind=sink
+    setting=$2
+    if [[ $setting == mic ]]; then
+      kind=source
+      setting=mute
+    elif [[ $setting == source ]]; then
+      kind=source
+      setting=$3
+    fi
+    result=$(ws-audio change "$kind" "$setting")
+    read -r level mute <<<"$result"
     label=
-    [[ $2 != mic ]] || label=
-    [[ $result != *MUTED* ]] || {
+    [[ $kind != source ]] || label=
+    if [[ $mute == muted ]]; then
       label=󰝟
-      [[ $2 != mic ]] || label=
+      [[ $kind != source ]] || label=
       level=0
-    }
+    fi
     osd "$label  $level%" "$level"
     ;;
   brightness)

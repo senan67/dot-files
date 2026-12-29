@@ -21,4 +21,4 @@ def main(args):
 try:
     main(sys.argv[1:])
 except AirplaneError as error:
-    print(json.dumps({"text": "󰀟", "class": "unavailable", "tooltip": str(error)}))
+    print(json.dumps({"text": "󰀞", "class": "unavailable", "tooltip": str(error)}))

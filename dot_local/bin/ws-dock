@@ -6,6 +6,13 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
+CONFIG = Path.home() / ".config/workstation"
+
+
+@lru_cache(maxsize=1)
+def terminal_tools():
+    return json.loads((CONFIG / "terminal-tools.json").read_text())
+
 
 @lru_cache(maxsize=1)
 def webapp_hosts():
@@ -49,7 +56,7 @@ def app_key(node):
         return folded
     if folded.startswith("chrome-"):
         for host, key in webapp_hosts():
-            if host in folded:
+            if folded[7:].partition("_")[0].removeprefix("www.") == host:
                 return key
     terminal_ids = {
         "ghostty",
@@ -63,11 +70,7 @@ def app_key(node):
     if folded.startswith("org.workstation."):
         tool = folded.removeprefix("org.workstation.")
         tool = {"neovim": "nvim"}.get(tool, tool)
-        if tool in {
-            "herdr", "rex", "tmux", "superfile", "lazydocker", "btop",
-            "lazygit", "nvim", "codex", "claude", "opencode", "copilot",
-            "ghui", "k9s", "yazi", "gemini", "grok", "pi",
-        }:
+        if tool in terminal_tools():
             return "tool:" + tool
     pid = node.get("pid")
     if pid:
@@ -131,10 +134,10 @@ def main():
 
     gi.require_version("Gtk", "3.0")
     gi.require_version("GtkLayerShell", "0.1")
-    from gi.repository import Gtk, Gdk, Gio, GioUnix, GLib, GtkLayerShell as Layer
+    from gi.repository import Gtk, Gdk, Gio, GLib, GtkLayerShell as Layer
 
     sys.path.insert(0, str(Path.home() / ".config/workstation"))
-    from appicons import app_icon_name, launcher_icon
+    from appicons import app_icon_name, desktop_index, launcher_icon, palette_apps
     from fonts import current as current_font, current_size
     from monitor_target import monitor_ui_scale, preferred_monitor
     from window_actions import focused_workspace
@@ -215,31 +218,19 @@ def main():
     colors()
     cache = {}
     desktop_entries = {}
-    tool_catalog = json.loads(
-        (Path.home() / ".config/workstation/terminal-tools.json").read_text()
-    )
+    tool_catalog = terminal_tools()
 
     def rebuild_app_cache():
         cache.clear()
         desktop_entries.clear()
-        for app in sorted(Gio.AppInfo.get_all(), key=lambda item: item.should_show()):
-            if not app.get_id():
-                continue
-            executable = (app.get_executable() or "").strip('"')
-            keys = [app.get_id().removesuffix(".desktop"), executable, Path(executable).name]
-            if isinstance(app, GioUnix.DesktopAppInfo) and app.get_startup_wm_class():
-                keys.append(app.get_startup_wm_class())
-            icon = app.get_icon()
-            if isinstance(icon, Gio.FileIcon):
-                icon_name = app_icon_name(app)
-                icon = Gio.ThemedIcon.new(icon_name) if icon_name else None
-            for key in keys:
-                if key:
-                    cache[key.lower()] = (icon, app.get_display_name())
-                    desktop_entries[key.lower()] = app.get_id()
+        for key, app in desktop_index(Gio.AppInfo.get_all()).items():
+            cache[key] = (app_icon_name(app), app.get_display_name())
+            desktop_entries[key] = app.get_id()
+        for key, (name, _url) in json.loads((CONFIG / "apps.json").read_text()).items():
+            cache["webapp-" + key] = ("ws-web-" + key, name)
         for tool, spec in tool_catalog.items():
             key = "tool:" + tool
-            cache[key] = (Gio.ThemedIcon.new("ws-tool-" + tool), spec["name"])
+            cache[key] = ("ws-tool-" + tool, spec["name"])
             desktop_entries[key] = key
 
     rebuild_app_cache()
@@ -471,14 +462,7 @@ def main():
             content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7, margin=7)
             preview = Gtk.Image()
             preview.set_size_request(180, 104)
-            app_icon = cache.get(app.lower(), (None, app))[0]
-            icon = (
-                "com.mitchellh.ghostty ghostty utilities-terminal"
-                if app == "ghostty"
-                else app_icon.to_string()
-                if app_icon
-                else "application-x-executable"
-            )
+            icon = cache.get(app.casefold(), (None, app))[0] or "application-x-executable"
             pix = launcher_icon(icon, 48, palette)
             if pix:
                 preview.set_from_pixbuf(pix)
@@ -702,7 +686,7 @@ def main():
     launcher = Gtk.Button()
     launcher.set_can_focus(False)
     launcher.set_focus_on_click(False)
-    launcher.set_tooltip_text("Applications · Super+A")
+    launcher.set_tooltip_text("Applications · Super+Alt+Space")
     launcher_mark = Gtk.Label(label="")
     launcher_mark.set_name("launcher-icon")
     launcher_mark.set_size_request(round(58 * ui_scale), round(58 * ui_scale))
@@ -765,25 +749,8 @@ def main():
                 if w["focused"]:
                     recent[app] = w["id"]
             if app not in buttons:
-                info = cache.get(
-                    "com.mitchellh.ghostty" if app == "ghostty" else app.lower()
-                )
-                if not info:
-                    info = next(
-                        (
-                            v
-                            for k, v in cache.items()
-                            if k.rsplit("/", 1)[-1] == app.lower().split(".")[-1]
-                        ),
-                        (None, app),
-                    )
-                if app == "ghostty":
-                    icon_name = "com.mitchellh.ghostty ghostty utilities-terminal"
-                else:
-                    icon_name = None
-                icon = icon_name or (
-                    info[0].to_string() if info[0] else "application-x-executable"
-                )
+                info = cache.get(app.casefold(), (None, app))
+                icon = info[0] or "application-x-executable"
                 b = button(
                     icon,
                     info[1],
@@ -862,18 +829,25 @@ def main():
         except (OSError, ValueError, sp.SubprocessError):
             GLib.idle_add(Gtk.main_quit)
 
-    stamp = palette_file.stat().st_mtime_ns
-    executable_stamp = Path(__file__).stat().st_mtime_ns
+    def modified(path):
+        try:
+            return path.stat().st_mtime_ns
+        except OSError:
+            return None
+
+    watched = (Path(__file__), CONFIG / "appicons.py", CONFIG / "terminal-tools.json", CONFIG / "apps.json")
+    executable_stamp = tuple(map(modified, watched))
+    stamp = modified(palette_file), modified(palette_apps(palette))
 
     def theme():
         nonlocal stamp
-        if Path(__file__).stat().st_mtime_ns != executable_stamp:
+        if tuple(map(modified, watched)) != executable_stamp:
             # Restart this process without killing child window actions in its service.
             os.execv(sys.executable, [sys.executable, __file__])
-        new = palette_file.stat().st_mtime_ns
+        new = modified(palette_file), modified(palette_apps(palette))
         if new != stamp:
-            stamp = new
             colors()
+            stamp = new[0], modified(palette_apps(palette))
             for image, icon in artwork:
                 if image.get_parent() is None:
                     continue

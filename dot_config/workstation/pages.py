@@ -1,16 +1,21 @@
 """Menu sections. Each row pairs a visible label with a command or a page."""
 
+from pathlib import Path
+from shutil import which
+
+from hibernation import menu_hint
+
 pages = {
     "Workstation": [
-        ("󰀻   Applications", "Applications"),
-        ("   Terminal tools", "Terminal tools"),
-        ("󰃭   Calendar", ["ws", "calendar"]),
-        ("󰖲   Windows & projects", "Windows & projects"),
-        ("󰏘   Appearance", "Appearance"),
-        ("󰄀   Capture & share", "Capture & share"),
-        ("󰎆   Music", "Music"),
-        ("󰒓   Settings", "Settings"),
-        ("󰋼   System & help", "System"),
+        ("󰀻   App Library", "Applications"),
+        ("   Developer Tools", "Terminal tools"),
+        ("󰃭   Google Calendar", ["ws", "calendar"]),
+        ("󰖲   Workspace", "Windows & projects"),
+        ("󰏘   Personalize", "Appearance"),
+        ("󰄀   Capture", "Capture & share"),
+        ("󰎆   Audio", "Music"),
+        ("󰒓   Devices", "Settings"),
+        ("󰋼   System Status", "System"),
         ("󰐥   Power", "Power"),
     ],
     "Windows & projects": [
@@ -47,7 +52,7 @@ pages = {
                 "localsend_app",
             ],
         ),
-        ("󰅌   Clipboard history · Super+Ctrl+V", "clipboard"),
+        ("󰅌   Clipboard history", "clipboard"),
         ("󰍬   Speech to text", "dictate"),
         ("󰹑   Screenshot", "screenshot"),
         ("󰏫   Edit last screenshot", ["ws-shot", "edit"]),
@@ -77,28 +82,38 @@ pages = {
     ],
     "Settings": [
         ("󰏘   Appearance", "Appearance"),
+        ("󰔡   Quick toggles", "Toggles"),
         ("󰌌   Shortcuts", "Shortcuts"),
         ("󰏗   Software", "Software"),
         ("󰖩   Wi-Fi", "Wi-Fi"),
-        ("󰌾   VPN and networks", "Networks"),
+        ("󰌾   Networks", "Networks"),
         ("󰂯   Bluetooth", "Bluetooth"),
         ("󰕾   Sound", "Sound"),
         ("󰍹   Display", "Display"),
         ("󰌆   Passwords and keys", "passwords"),
         ("󰒓   Advanced", "Configuration"),
     ],
+    "Toggles": [
+        ("󰖔   Night light", "night"),
+        ("󰍹   Top bar", "bar"),
+        ("󰕰   Dock", ["ws-dock-toggle"]),
+        ("󰖲   Window gaps", "gaps"),
+        ("󰂛   Do not disturb", "notifications dnd"),
+        ("󰕾   Speaker mute", "audio mute"),
+        ("󰍬   Microphone mute", "audio mic"),
+    ],
     "Networks": [
         ("󰖩   Wi-Fi", "Wi-Fi"),
         (
-            "󰌾   VPN and saved connections",
+            "󰒓   Manage network connections",
             ["ws-launch", "--focus", "nm-connection-editor", "nm-connection-editor"],
         ),
     ],
     "Sound": [
         ("󰕾   Output device", "Audio outputs"),
         ("   Input device", "Audio inputs"),
-        ("󰝚   Set output to 125%", ["wpctl", "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", "1.25"]),
-        ("󰝚   Set output to 100%", ["wpctl", "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", "1"]),
+        ("󰝚   Set output to 125%", "audio 125%"),
+        ("󰝚   Set output to 100%", "audio 100%"),
         ("   Volume up", "audio 5%+"),
         ("   Volume down", "audio 5%-"),
         ("󰝟   Toggle speaker mute", "audio mute"),
@@ -213,6 +228,8 @@ pages = {
         ("󰁯   Restore", "restore"),
         ("󰏘   Roll back theme", "rollback"),
     ],
+    "Confirm suspend": [("Cancel", "Power"), ("Suspend", "suspend")],
+    "Confirm hibernate": [("Cancel", "Power"), ("Hibernate", ["ws-hibernate", "hibernate"])],
     "Confirm log out": [("Cancel", "Power"), ("Log out", ["swaymsg", "exit"])],
     "Confirm restart": [("Cancel", "Power"), ("Restart", ["systemctl", "reboot"])],
     "Confirm shut down": [
@@ -220,18 +237,23 @@ pages = {
         ("Shut down", ["systemctl", "poweroff"]),
     ],
     "Power": [
-        ("   Performance", ["ws-power-profile", "performance"]),
-        ("󰾅   Balanced power", ["ws-power-profile", "balanced"]),
-        ("󰌪   Battery saver", ["ws-power-profile", "power-saver"]),
         ("󰌾   Lock", "lock"),
         ("󰒲   Suspend", "suspend"),
+        (f"󰤄   Hibernate\t{menu_hint()}".rstrip(), ["ws-hibernate", "menu"]),
         ("󰍃   Log out", "Confirm log out"),
         ("󰜉   Restart", "Confirm restart"),
         ("󰐥   Shut down", "Confirm shut down"),
     ],
 }
 
-from pathlib import Path
+if which("netmod"):
+    pages["Networks"].insert(
+        0,
+        (
+            "󰌾   NetMod for Linux",
+            ["ws-launch", "--focus", "netmod-linux,netmod", "gtk-launch", "netmod-linux.desktop"],
+        ),
+    )
 
 if Path("/usr/bin/spotifast").exists():
     pages["Remove software"].append(

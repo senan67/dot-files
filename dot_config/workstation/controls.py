@@ -30,13 +30,39 @@ def shortcuts(config):
         "ws profiles": "Switch profile",
         "ws desktop": "Show desktop or return",
         "ws markdown": "Markdown writer",
-        "ws calendar": "Calendar • Thunderbird",
+        "ws calendar": "Google Calendar",
         "ws scale": "Display scale",
         "ws mic": "Toggle microphone mute",
         "ws camera": "Toggle webcam",
         "ws dictate": "Start or stop speech to text",
-        "$term": "Open terminal",
-        "$term -e tmux new-session -A -s main": "Open Tmux",
+        "$term": "Open Terminal · Ghostty",
+        "ws terminal-tools": "Terminal tools",
+        "ws-center workspace": "Windows and projects",
+        "ws-center toggles": "Quick toggles",
+        "ws-center confirm-suspend": "Suspend (confirm)",
+        "ws-center confirm-hibernate": "Hibernate (confirm)",
+        "ws-center confirm-restart": "Restart (confirm)",
+        "ws-center confirm-shutdown": "Shut down (confirm)",
+        "ws-zoom": "Open Zoom",
+        "ws-cache-clean": "Open BleachBit",
+        "ws-power-profile performance": "Performance power mode",
+        "ws-power-profile balanced": "Balanced power mode",
+        "ws-power-profile power-saver": "Battery saver",
+        "ws-dock-toggle": "Toggle dock",
+        "ws light": "Brightness controls",
+        "ws-file-here": "Files in current terminal folder",
+        "ws lofi-terminal": "Terminal music player",
+        "ws notifications close-latest": "Dismiss latest notification",
+        "ws notifications action-latest": "Activate latest notification",
+        "ws notifications clear": "Clear notifications",
+        "ws notifications toggle-panel": "Toggle notification center",
+        "ws notifications open": "Open notification center",
+        "ws notifications dnd": "Toggle do not disturb",
+        "ws brightness 1%+": "Raise brightness by 1%",
+        "ws brightness 1%-": "Lower brightness by 1%",
+        "ws audio 1%+": "Raise volume by 1%",
+        "ws audio 1%-": "Lower volume by 1%",
+        "$term --class=org.workstation.Tmux --gtk-single-instance=false -e tmux new-session -A -s main": "Open Tmux",
         "kill": "Close focused window",
         "fullscreen toggle": "Fill workspace with bar and dock",
         "floating toggle": "Toggle floating",
@@ -71,7 +97,7 @@ def shortcuts(config):
         "ws recovery": "Recovery",
         "ws learn": "Guides & commands",
         "ws appearance": "Appearance",
-        "ws networks": "VPN and networks",
+        "ws networks": "Networks",
         "ws configuration": "Advanced",
         "ws saver": "Preview screensaver",
         "ws picker": "Copy pixel color",
@@ -136,6 +162,7 @@ def shortcuts(config):
         }
     )
     apps = json.loads((config / "workstation/apps.json").read_text())
+    tools = json.loads((config / "workstation/terminal-tools.json").read_text())
     for line in (config / "sway/config").read_text().splitlines():
         match = re.match(r"^bind(sym|code|gesture) (?:--[\w-]+ )*(\S+) (.*)", line)
         if not match:
@@ -168,7 +195,12 @@ def shortcuts(config):
             "ws-launch --focus ", "ws-launch ", 1
         )
         title = labels.get(cmd, cmd.capitalize())
-        if "workspace number" in cmd:
+        if cmd.startswith("ws-center tool "):
+            tool = cmd.split()[-1]
+            title = "Open " + tools.get(tool, {}).get("name", tool)
+        elif cmd.startswith("ws-window-swap "):
+            title = "Swap window " + cmd.split()[-1]
+        elif "workspace number" in cmd:
             title = (
                 (
                     "Move and follow"
@@ -181,13 +213,24 @@ def shortcuts(config):
                 + cmd.split()[-1]
             )
         elif cmd.startswith("ws-launch --web "):
-            title = "Open " + apps[cmd.split()[-1]][0]
+            slug = cmd.split()[-1]
+            title = "Open " + apps.get(slug, [slug])[0]
         elif cmd.startswith("ws-launch "):
             app = cmd.split()[1].split(",")[0].split(".")[-1]
             title = "Open " + {
-                "code": "VS Code",
-                "obsidian": "Obsidian",
+                "VSCode": "Visual Studio Code",
+                "Ptyxis": "Ptyxis terminal",
+                "chromium": "Chromium",
+                "Nautilus": "Files",
+                "netmod-linux": "NetMod",
+                "pavucontrol": "Volume Control",
             }.get(app, app)
+            if "--incognito" in cmd:
+                title = "Open private browser window"
+            elif "#compose" in cmd:
+                title = "Compose Gmail message"
+            elif "x.com/compose/" in cmd:
+                title = "Compose X post"
         elif "swaynag" in cmd:
             title = "Exit session"
         elif "grim " in cmd:
@@ -246,20 +289,21 @@ def all_wifi_profiles():
         raise ValueError(
             result.stderr.strip()[-240:] or "Could not read saved Wi-Fi profiles"
         )
-    profiles = []
-    for row in result.stdout.splitlines():
-        uuid, sep, kind = row.partition(":")
-        if not sep or kind != "802-11-wireless":
-            continue
-        # Read each field separately: the terse `-f` combination differs
-        # across NetworkManager versions, while these individual properties
-        # are supported by the versions this menu targets.
+    uuids = [
+        uuid for row in result.stdout.splitlines()
+        for uuid, _, kind in [row.partition(":")]
+        if kind == "802-11-wireless"
+    ]
+
+    def profile(uuid):
+        # Keep the portable, separate field reads but avoid doing all
+        # profiles in serial when a machine has many saved networks.
         ssid = output(
             "nmcli", "-g", "802-11-wireless.ssid", "connection", "show",
             "uuid", uuid, timeout=3,
         )
         if not ssid:
-            continue
+            return None
         psk_flags = output(
             "nmcli", "-g", "802-11-wireless-security.psk-flags", "connection",
             "show", "uuid", uuid, timeout=3,
@@ -268,15 +312,17 @@ def all_wifi_profiles():
             psk_flags = int(psk_flags or "0")
         except ValueError:
             psk_flags = 0
-        profiles.append({
-            "uuid": uuid,
-            "ssid": ssid,
-            "psk_flags": psk_flags,
-        })
-    return profiles
+        return {"uuid": uuid, "ssid": ssid, "psk_flags": psk_flags}
+
+    if len(uuids) < 2:
+        return [row for row in map(profile, uuids) if row is not None]
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=min(len(uuids), 4)) as workers:
+        return [row for row in workers.map(profile, uuids) if row is not None]
 
 
-def network_list():
+def network_list(rescan=True):
     status = sp.run(
         ["nmcli", "radio", "wifi"],
         check=False,
@@ -321,21 +367,24 @@ def network_list():
         )
     ]
     if enabled:
-        # Ask NetworkManager for a real scan on every open. Cached results
-        # routinely omit newly visible APs after roaming or switching networks.
-        scan = sp.run(
-            [
-                "nmcli", "-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID",
-                "device", "wifi", "list", "--rescan", "yes",
-            ],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=15,
-        )
+        # The first paint uses NetworkManager's existing list. The page
+        # worker asks for a fresh scan after the rows become available.
+        cmd = ["nmcli", "--wait", "6", "-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID",
+               "device", "wifi", "list", "--rescan"]
+        try:
+            scan = sp.run(
+                [*cmd, "yes" if rescan else "no"],
+                check=False, capture_output=True, text=True, timeout=8 if rescan else 2,
+            )
+        except sp.TimeoutExpired:
+            if not rescan:
+                raise
+            return network_list(rescan=False)
         if scan.returncode:
+            if rescan:
+                return network_list(rescan=False)
             raise ValueError(
-                scan.stderr.strip()[-240:] or "Could not scan for nearby Wi-Fi networks"
+                scan.stderr.strip()[-240:] or "Could not read nearby Wi-Fi networks"
             )
         # A single SSID can appear several times when an access point has
         # multiple radios or nearby mesh nodes. Keep the active BSSID if any
@@ -446,9 +495,9 @@ def network_list():
     return choices
 
 
-def networks():
+def networks(rescan=True):
     try:
-        rows = network_list()
+        rows = network_list(rescan=rescan)
     except (OSError, sp.TimeoutExpired, ValueError) as exc:
         detail = str(exc).strip() or "NetworkManager is unavailable"
         rows = [("   Wi-Fi\tStatus unavailable: " + detail[-120:], "")]
@@ -793,27 +842,73 @@ def use_bluetooth_audio(address, wait=0.0):
     return True
 
 
+def bluetooth_snapshot():
+    """Read adapter, devices and battery properties in one BlueZ request."""
+    from gi.repository import Gio, GLib
+
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        reply = bus.call_sync(
+            "org.bluez", "/", "org.freedesktop.DBus.ObjectManager",
+            "GetManagedObjects", None, GLib.VariantType.new("(a{oa{sa{sv}}})"),
+            Gio.DBusCallFlags.NO_AUTO_START, 1200, None,
+        )
+    except GLib.Error:
+        return None
+    objects, = reply.unpack()
+    adapters = [(path, values["org.bluez.Adapter1"]) for path, values in objects.items()
+                if "org.bluez.Adapter1" in values]
+    if len(adapters) != 1:
+        # The command-line client selects the default adapter on multi-adapter setups.
+        return None
+    adapter, settings = adapters[0]
+    powered = settings.get("Powered", False)
+    paired, connected, discovered, batteries = {}, {}, {}, {}
+    for values in objects.values():
+        device = values.get("org.bluez.Device1", {})
+        if device.get("Adapter") != adapter:
+            continue
+        address = device.get("Address", "").upper()
+        if not re.fullmatch(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}", address):
+            continue
+        raw_name = device.get("Alias") or device.get("Name") or address
+        name = "".join(char for char in raw_name if char.isprintable()).strip() or address
+        if device.get("Paired") or device.get("Bonded"):
+            paired[address] = name
+        if powered:
+            discovered[address] = name
+            if device.get("Connected"):
+                connected[address] = name
+                pct = values.get("org.bluez.Battery1", {}).get("Percentage")
+                if isinstance(pct, int) and 0 <= pct <= 100:
+                    batteries[address] = pct
+    return powered, paired, connected, discovered, batteries
+
+
 def bluetooth():
     """List Bluetooth devices and provide short, explicit scan controls."""
-    try:
-        status = sp.run(
-            ["bluetoothctl", "show"],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=2,
-        )
-    except (OSError, sp.TimeoutExpired):
-        status = None
-
     manager = ["ws-launch", "--focus", "blueman-manager", "blueman-manager"]
-    if status is None or status.returncode or "Controller " not in status.stdout:
-        return [
-            ("Bluetooth adapter unavailable", "", ""),
-            ("Open Bluetooth settings…", "", manager),
-        ]
-
-    powered = "Powered: yes" in status.stdout
+    snapshot = bluetooth_snapshot()
+    batteries = {}
+    if snapshot is None:
+        try:
+            status = sp.run(
+                ["bluetoothctl", "show"],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+        except (OSError, sp.TimeoutExpired):
+            status = None
+        if status is None or status.returncode or "Controller " not in status.stdout:
+            return [
+                ("Bluetooth adapter unavailable", "", ""),
+                ("Open Bluetooth settings…", "", manager),
+            ]
+        powered = "Powered: yes" in status.stdout
+    else:
+        powered, paired, connected, discovered, batteries = snapshot
 
     def row(label, command):
         action = command if callable(command) else lambda c=command: checked(*c)
@@ -831,13 +926,6 @@ def bluetooth():
         ),
         row("󰔉   Scan nearby devices · 8 sec", scan_nearby),
     ]
-    try:
-        paired_text = output("bluetoothctl", "devices", "Paired")
-        connected_text = output("bluetoothctl", "devices", "Connected") if powered else ""
-        discovered_text = output("bluetoothctl", "devices") if powered else ""
-    except (OSError, sp.TimeoutExpired):
-        paired_text = connected_text = discovered_text = ""
-
     def parse_devices(text):
         devices = {}
         for line in text.splitlines():
@@ -863,9 +951,16 @@ def bluetooth():
                 devices[parts[1].upper()] = name
         return devices
 
-    paired = parse_devices(paired_text)
-    connected = parse_devices(connected_text)
-    discovered = parse_devices(discovered_text)
+    if snapshot is None:
+        def list_devices(*filters):
+            try:
+                return parse_devices(output("bluetoothctl", "devices", *filters))
+            except (OSError, sp.TimeoutExpired):
+                return {}
+
+        paired = list_devices("Paired")
+        connected = list_devices("Connected") if powered else {}
+        discovered = list_devices() if powered else {}
 
     def device_info(address):
         try:
@@ -905,8 +1000,8 @@ def bluetooth():
         active = address in connected
         saved = address in paired
         if active:
-            info = device_info(address)
-            battery = battery_percentage(info)
+            battery = (batteries.get(address) if snapshot is not None
+                       else battery_percentage(device_info(address)))
             battery_status = f"{battery}%" if battery is not None else "Battery n/a"
             rows.append(
                 row(

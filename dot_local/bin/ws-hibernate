@@ -1,0 +1,256 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+notify() {
+  echo "$1" >&2
+  notify-send --app-name=Workstation "Hibernation" "$1" 2>/dev/null || true
+}
+
+request_hibernate() {
+  local answer error
+  local -a command=(/usr/bin/systemctl --no-ask-password --check-inhibitors=yes hibernate)
+  if ! answer=$(busctl --system --timeout=4s call org.freedesktop.login1 \
+      /org/freedesktop/login1 org.freedesktop.login1.Manager CanHibernate 2>&1); then
+    notify "Could not check hibernation with logind. $answer"
+    return 1
+  fi
+  case $answer in
+    's "yes"') ;;
+    's "challenge"'|'s "no"')
+      # The desktop authentication agent can crash while asking for a
+      # password. Give sudo a real terminal for this single privileged action.
+      local -a authorize=(/usr/bin/sudo -- /bin/bash "$HOME/.local/bin/ws-hibernate" authorize-hibernate)
+      if [[ -t 0 && -t 2 ]]; then
+        exec "${authorize[@]}"
+      else
+        exec ghostty --gtk-single-instance=false --wait-after-command=true \
+          --title='Authenticate to hibernate' -e "${authorize[@]}"
+      fi
+      ;;
+    *) notify 'Hibernation is unavailable. Check the swap file and system sleep settings.'; return 1 ;;
+  esac
+  if ! error=$("${command[@]}" 2>&1); then
+    notify "Could not hibernate. ${error:-Authorization was cancelled.}"
+    return 1
+  fi
+}
+
+authorize_hibernate() {
+  local sessions session uid class
+  local own_session=false
+  if (( EUID != 0 )) || [[ ! ${SUDO_UID:-} =~ ^[1-9][0-9]*$ ]]; then
+    echo 'Use Hibernate from your desktop session to authorize this action.' >&2
+    return 1
+  fi
+  if ! sessions=$(/usr/bin/loginctl list-sessions --no-legend --no-pager); then
+    echo 'Could not check login sessions for hibernation.' >&2
+    return 1
+  fi
+  while read -r session uid _; do
+    [[ -n $session ]] || continue
+    if ! class=$(/usr/bin/loginctl show-session "$session" --property=Class --value); then
+      echo 'Login sessions changed. Try Hibernate again.' >&2
+      return 1
+    fi
+    case $class in
+      user|user-early|user-light|user-early-light) ;;
+      *) continue ;;
+    esac
+    if [[ $uid != "$SUDO_UID" ]]; then
+      echo "Another user has login session $session. Ask them to sign out before hibernating." >&2
+      return 1
+    fi
+    own_session=true
+  done <<< "$sessions"
+  if ! "$own_session"; then
+    echo 'Could not find your login session for hibernation.' >&2
+    return 1
+  fi
+
+  # systemctl's front-end sees the elevated UID as a separate user. Check
+  # sessions against SUDO_UID above and ask logind to check every sleep lock.
+  # Flag 1 is SD_LOGIND_ROOT_CHECK_INHIBITORS, including block-weak locks.
+  exec /usr/bin/busctl --system --timeout=15s call org.freedesktop.login1 \
+    /org/freedesktop/login1 org.freedesktop.login1.Manager HibernateWithFlags t 1
+}
+
+repair_dracut_resume() {
+  local kernel image staging backup
+  kernel=$(uname -r)
+  image="/boot/initrd.img-$kernel"
+  [[ -f $image && -x /etc/kernel/postinst.d/dracut ]] || {
+    echo "Expected a Dracut-managed boot image at $image." >&2
+    return 1
+  }
+
+  # Stage the build on the same filesystem so replacing the image is atomic.
+  staging=$(mktemp -d /boot/.ws-resume.XXXXXX)
+  trap "$(printf 'rm -f -- %q; rmdir -- %q' "$staging/initrd.img" "$staging")" EXIT
+  dracut --add resume "$staging/initrd.img" "$kernel"
+  lsinitrd -m "$staging/initrd.img" | grep -x resume >/dev/null || {
+    echo "The rebuilt image did not contain Dracut's resume module." >&2
+    return 1
+  }
+  backup=$(mktemp "${image}.before-resume.XXXXXX")
+  cp -p -- "$image" "$backup"
+  mv -f -- "$staging/initrd.img" "$image"
+  rmdir -- "$staging"
+  trap - EXIT
+  echo "Saved the previous boot image at $backup."
+}
+
+case ${1:-} in
+  status|setup|menu|hibernate)
+    state=$(/usr/bin/python3 "$HOME/.config/workstation/hibernation.py")
+    if [[ $1 == status ]]; then echo "$state"; exit 0; fi
+    case $state in
+      restart) notify 'Setup is complete. Save your work and choose Power → Restart once to enable Hibernate.' ;;
+      ready)
+        if [[ $1 == setup ]]; then notify 'Hibernation is already configured.'
+        else request_hibernate; fi ;;
+      setup)
+        if [[ $1 == hibernate ]]; then notify 'Open Power → Hibernate to set up hibernation.'; exit 1; fi
+        exec ghostty --gtk-single-instance=false --wait-after-command=true --title='Enable hibernation' -e sudo -- "$HOME/.local/bin/ws-hibernate" configure ;;
+      inactive) notify 'The swap file /swap.img is inactive. Check swapon --show.'; exit 1 ;;
+      unsupported) notify 'This kernel does not offer disk hibernation.'; exit 1 ;;
+      *)
+        if [[ -x /etc/kernel/postinst.d/dracut && $(cat /sys/power/resume) == 0:0 ]]; then
+          notify 'The kernel has no resume device. Run sudo ~/.local/bin/ws-hibernate repair-resume, then restart.'
+        else
+          notify 'The running kernel does not match the saved resume device and offset. Check the Ubuntu boot entry.'
+        fi
+        exit 1 ;;
+
+    esac
+    ;;
+  allow-local-hibernate)
+    if (( EUID != 0 )) || [[ ! ${SUDO_UID:-} =~ ^[1-9][0-9]*$ ]]; then
+      echo 'Run sudo ~/.local/bin/ws-hibernate allow-local-hibernate from your account.' >&2
+      exit 1
+    fi
+    /usr/bin/python3 - "$SUDO_UID" <<'PYRULE'
+import json
+import os
+import pwd
+import sys
+from pathlib import Path
+
+uid = int(sys.argv[1])
+username = json.dumps(pwd.getpwuid(uid).pw_name)
+# Run before Ubuntu's vendor rule explicitly denying Hibernate.
+path = Path(f"/etc/polkit-1/rules.d/49-workstation-hibernate-{uid}.rules")
+rule = f"""// Allow only ordinary hibernation from this user's active local session.
+polkit.addRule(function(action, subject) {{
+    if (action.id === "org.freedesktop.login1.hibernate" &&
+        subject.user === {username} && subject.local && subject.active) {{
+        return polkit.Result.YES;
+    }}
+}});
+"""
+# Preserve any existing policy at this path.
+try:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+except FileExistsError:
+    if path.is_symlink() or path.read_text() != rule:
+        raise SystemExit(f"An existing rule differs at {path}. No changes made.")
+else:
+    with os.fdopen(fd, "w") as stream:
+        stream.write(rule)
+print("Hibernate is authorized for your active local session.")
+PYRULE
+    ;;
+  authorize-hibernate)
+    authorize_hibernate
+    ;;
+  repair-resume)
+    (( EUID == 0 )) || { echo 'Run sudo ~/.local/bin/ws-hibernate repair-resume.' >&2; exit 1; }
+    grep -Eq '(^| )resume=UUID=[^ ]+.* resume_offset=[1-9][0-9]*( |$)' /proc/cmdline || {
+      echo 'The running boot entry needs a saved resume device and offset first.' >&2; exit 1;
+    }
+    repair_dracut_resume
+    echo "Restart once and check ~/.local/bin/ws-hibernate status before testing Hibernate."
+    ;;
+  configure)
+    if (( EUID != 0 )); then
+      echo 'Run this command through sudo from the Workstation Power menu.' >&2
+      exit 1
+    fi
+    [[ -r /sys/power/state ]] && grep -qw disk /sys/power/state || {
+      echo 'This kernel does not expose disk hibernation (/sys/power/state).' >&2
+      exit 1
+    }
+    root_source=$(findmnt -nro SOURCE /)
+    root_type=$(findmnt -nro FSTYPE /)
+    [[ $root_type == ext4 && $root_source == /dev/* && $root_source != /dev/mapper/* ]] || {
+      echo "Safe automatic setup supports an unencrypted ext4 root device; found $root_type on $root_source." >&2
+      exit 1
+    }
+    swap=/swap.img
+    [[ -f $swap ]] || { echo "Expected the existing swap file at $swap." >&2; exit 1; }
+    root_uuid=$(blkid -s UUID -o value "$root_source")
+    [[ -n $root_uuid ]] || { echo 'Could not identify the root filesystem UUID.' >&2; exit 1; }
+    mem_kib=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+    gib=$((1024 * 1024 * 1024))
+    swap_gib=$(((mem_kib * 1024 + gib - 1) / gib + 2))
+    required=$((swap_gib * gib))
+    available=$(df -B1 --output=avail "$swap" | tail -n 1 | tr -d ' ')
+    allocated=$(du -B1 -- "$swap" | awk 'NR == 1 {print $1}')
+    if (( available + allocated < required )); then
+      echo "Need ${swap_gib} GiB for reliable hibernation, but the root filesystem has only $(((available + allocated) / gib)) GiB available for the swap file." >&2
+      exit 1
+    fi
+    if [[ $(findmnt -nro FSTYPE -T "$swap") != ext4 ]]; then
+      echo 'The swap file must reside on ext4 for this setup.' >&2
+      exit 1
+    fi
+
+    [[ ! -L $swap && $(stat -c '%u:%h' "$swap") == 0:1 && $(findmnt -nro SOURCE -T "$swap") == "$root_source" ]] || {
+      echo 'Expected a root-owned swap file on the root filesystem.' >&2; exit 1
+    }
+    awk '$1 == "/swap.img" {found=1} END {exit !found}' /proc/swaps || {
+      echo 'Activate /swap.img before running setup.' >&2; exit 1
+    }
+    if (( $(stat -c %s "$swap") < required )); then
+      echo "Expanding $swap to ${swap_gib} GiB."
+      swapoff "$swap"
+      trap 'swapon "$swap" || echo "Could not reactivate $swap" >&2' EXIT
+      chmod 600 "$swap"
+      fallocate -l "$required" "$swap"
+      mkswap "$swap"
+      swapon "$swap"
+      trap - EXIT
+    fi
+    resume_offset=$(LC_ALL=C filefrag -v -b"$(getconf PAGESIZE)" "$swap" |
+      sed -nE 's/^[[:space:]]*0:[[:space:]]*0\.\.[[:space:]]*[0-9]+:[[:space:]]*([0-9]+)\.\..*/\1/p')
+    [[ $resume_offset =~ ^[1-9][0-9]*$ ]] || { echo 'Could not read the swap file resume offset.' >&2; exit 1; }
+
+    install -d -m 755 /etc/initramfs-tools/conf.d
+    printf 'RESUME=UUID=%s\n' "$root_uuid" > /etc/initramfs-tools/conf.d/resume
+    python3 - "$root_uuid" "$resume_offset" <<'PY'
+from pathlib import Path
+import re, sys
+
+path = Path('/etc/default/grub')
+text = path.read_text()
+key = 'GRUB_CMDLINE_LINUX_DEFAULT'
+match = re.search(r'^' + key + r'="([^"]*)"\s*$', text, re.M)
+if not match:
+    raise SystemExit(f'Missing a simple quoted {key} setting in {path}; refusing to alter it.')
+args = [arg for arg in match.group(1).split() if not arg.startswith(('resume=', 'resume_offset='))]
+args.extend((f'resume=UUID={sys.argv[1]}', f'resume_offset={sys.argv[2]}'))
+replacement = key + '="' + ' '.join(args) + '"'
+path.write_text(text[:match.start()] + replacement + text[match.end():])
+PY
+    if [[ -x /etc/kernel/postinst.d/dracut ]]; then
+      repair_dracut_resume
+    else
+      update-initramfs -u -k all
+    fi
+    update-grub
+    echo "Hibernation is configured. Restart once, then select Power → Hibernate."
+    ;;
+  *)
+    echo 'Usage: ws-hibernate {menu|status|setup|hibernate|configure|repair-resume|allow-local-hibernate}' >&2
+    exit 2
+    ;;
+esac

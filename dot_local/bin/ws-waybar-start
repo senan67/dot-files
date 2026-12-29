@@ -4,10 +4,34 @@ set -eu
 case ${XDG_CURRENT_DESKTOP:-} in *KDE*) exit 0 ;; esac
 
 uid=$(id -u)
+config="${XDG_CONFIG_HOME:-$HOME/.config}/waybar/config"
+loaded=""
+restart=false
+if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -r "$config" ] &&
+   grep -q '"workstation-icon-font"' "$config"; then
+  loaded="$XDG_RUNTIME_DIR/ws-waybar-icon-config"
+  fingerprint=$(sha256sum < "$config")
+  if [ ! -f "$loaded" ] || [ "$(cat "$loaded")" != "$fingerprint" ]; then
+    restart=true
+  fi
+fi
+
 if pgrep -u "$uid" -x waybar >/dev/null 2>&1; then
-  if pkill -USR2 -u "$uid" -x waybar; then
+  if "$restart"; then
+    # Waybar's SIGUSR2 reload keeps the process and its font cache.
+    pkill -TERM -u "$uid" -x waybar || true
+    tries=0
+    while pgrep -u "$uid" -x waybar >/dev/null 2>&1; do
+      [ "$tries" -lt 30 ] || exit 1
+      sleep 0.1
+      tries=$((tries + 1))
+    done
+  elif pkill -USR2 -u "$uid" -x waybar; then
     exit 0
   fi
+fi
+if [ -n "$loaded" ]; then
+  printf '%s\n' "$fingerprint" > "$loaded"
 fi
 if [ -t 0 ] || [ -t 1 ]; then
   nohup waybar >/dev/null 2>&1 </dev/null &

@@ -84,7 +84,7 @@ def status(home=None, run=command):
     on = active.is_file()
     current = states(run)
     return {
-        "text": "󰀝" if on else "󰀟",
+        "text": "󰀝" if on else "󰀞",
         "class": "enabled" if on else "disabled",
         "tooltip": (
             "Airplane mode on · Wi-Fi, cellular and Bluetooth disabled\n"

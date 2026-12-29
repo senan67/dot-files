@@ -1,0 +1,111 @@
+#!/usr/bin/python3
+"""Use the Pulse-compatible default devices for control and event-driven status."""
+
+import json
+import os
+import re
+import subprocess as sp
+import sys
+from html import escape
+
+ENV = dict(os.environ, LC_ALL="C")
+DEVICES = {"sink": "@DEFAULT_SINK@", "source": "@DEFAULT_SOURCE@"}
+
+
+def pulse(*args):
+    return sp.check_output(["pactl", "--", *args], text=True, timeout=2,
+                           stderr=sp.PIPE, env=ENV).strip()
+
+
+def levels(kind, device):
+    values = [int(n) for n in re.findall(r"(\d+)%", pulse(f"get-{kind}-volume", device))]
+    if not values:
+        raise ValueError("Could not read device volume")
+    return values
+
+
+def muted(kind, device):
+    return pulse(f"get-{kind}-mute", device) == "Mute: yes"
+
+
+def change(kind, setting):
+    # Resolve once so a hot-plug cannot redirect a volume change mid-command.
+    device = pulse(f"get-default-{kind}")
+    if setting == "mute":
+        pulse(f"set-{kind}-mute", device, "toggle")
+    else:
+        match = re.fullmatch(r"(\d{1,3})%([+-]?)", setting)
+        if not match:
+            raise ValueError("Expected mute or a percentage such as 5%+ or 60%")
+        value, direction = int(match[1]), match[2]
+        limit = 150 if kind == "sink" else 100
+        if direction:
+            current = levels(kind, device)
+            delta = min(value, max(0, limit - max(current))) if direction == "+" else -value
+            if delta:
+                pulse(f"set-{kind}-volume", device, f"{delta:+d}%")
+        else:
+            pulse(f"set-{kind}-volume", device, f"{min(value, limit)}%")
+    current = levels(kind, device)
+    print(round(sum(current) / len(current)), "muted" if muted(kind, device) else "unmuted")
+
+
+def status(kind):
+    speaker = kind == "sink"
+    try:
+        name = pulse(f"get-default-{kind}")
+        current = levels(kind, name)
+        level = round(sum(current) / len(current))
+        is_muted = muted(kind, name)
+    except (OSError, ValueError, sp.SubprocessError):
+        return {"text": "󰝟" if speaker else "",
+                "tooltip": "Audio device unavailable", "class": "unavailable"}
+    icon = ("󰝟" if is_muted else "") if speaker else ("" if is_muted else "")
+    device = "FXSound" if name == "fxsound_sink" else name
+    click = "Click for sound settings · Middle-click to mute" if speaker else "Click to mute or unmute"
+    return {
+        "text": icon if is_muted else f"{icon}  {level}%",
+        "tooltip": f"{escape(device)} · {level}%" + (" · Muted" if is_muted else "")
+                   + f"\nScroll to adjust · {click}",
+        "class": "muted" if is_muted else "active",
+    }
+
+
+def watch(kind):
+    # No polling. Pulse emits device and server events when defaults or levels change.
+    with sp.Popen(["pactl", "subscribe"], stdout=sp.PIPE, stderr=sp.DEVNULL,
+                  text=True, env=ENV) as events:
+        try:
+            previous = status(kind)
+            print(json.dumps(previous, ensure_ascii=False), flush=True)
+            for event in events.stdout:
+                if not any(f" on {target} " in event for target in (kind, "server")):
+                    continue
+                current = status(kind)
+                if current != previous:
+                    print(json.dumps(current, ensure_ascii=False), flush=True)
+                    previous = current
+        finally:
+            if events.poll() is None:
+                events.terminate()
+
+
+def main():
+    if len(sys.argv) < 3 or sys.argv[2] not in DEVICES:
+        raise SystemExit("Usage: ws-audio {watch|mute-state|change} {sink|source} [level]")
+    action, kind, *args = sys.argv[1:]
+    try:
+        if action == "watch" and not args:
+            watch(kind)
+        elif action == "mute-state" and not args:
+            print("true" if muted(kind, DEVICES[kind]) else "false")
+        elif action == "change" and len(args) == 1:
+            change(kind, args[0])
+        else:
+            raise SystemExit("Invalid audio action")
+    except (OSError, ValueError, sp.SubprocessError) as exc:
+        raise SystemExit(getattr(exc, "stderr", None) or str(exc)) from exc
+
+
+if __name__ == "__main__":
+    main()

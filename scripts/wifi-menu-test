@@ -19,7 +19,8 @@ scan_result = sp.CompletedProcess(
 with patch.object(
     controls.sp,
     "run",
-    side_effect=[sp.CompletedProcess([], 0, "enabled\n", ""), scan_result],
+    side_effect=[sp.CompletedProcess([], 0, "enabled\n", ""), scan_result,
+                 sp.CompletedProcess([], 0, "", "")],
 ) as run:
     rows = controls.network_list()
     assert run.call_args_list[1].args[0][-3:] == ["wifi", "list", "--rescan"] or (
@@ -31,23 +32,26 @@ with patch.object(
     current = next(row for row in rows if "Current network" in row[0])
     assert "Connected" in current[0]
     assert callable(current[1])
-    current[1]()
-    assert len(run.call_args_list) == 2  # Clicking current network never disconnects.
+    assert "Disconnect" in current[0]
+    with patch.object(controls, "disconnect_wifi") as disconnect:
+        current[1]()
+        disconnect.assert_called_once_with("Current network")
+    assert run.call_count == 3  # No activation or password request.
 
 
 profile_uuid = "01234567-89ab-cdef-0123-456789abcdef"
-with patch.object(
+with patch.object(controls, "active_wifi_profile", return_value=None), patch.object(
+    controls, "output", return_value="enabled"
+), patch.object(controls, "wifi_profiles", return_value=[
+    {"uuid": profile_uuid, "ssid": "Nearby network", "psk_flags": 0}
+]), patch.object(
     controls.sp,
     "run",
-    side_effect=[
-        sp.CompletedProcess([], 0, profile_uuid + "\n", ""),
-        sp.CompletedProcess([], 0, "Nearby network\n", ""),
-        sp.CompletedProcess([], 0, "activated\n", ""),
-    ],
+    side_effect=[sp.CompletedProcess([], 0, "activated\n", "")],
 ) as run:
     controls.connect_wifi("Nearby network", secured=True)
     assert run.call_args_list[-1].args[0] == [
-        "nmcli", "--wait", "15", "connection", "up", "uuid", profile_uuid
+        "nmcli", "--wait", "20", "connection", "up", "uuid", profile_uuid
     ]
 
 print("Wi-Fi menu requests fresh scans and switches through saved profiles safely")

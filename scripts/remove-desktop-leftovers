@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Review and remove specific desktop leftovers without APT autoremove."""
+
+import os
+import subprocess as sp
+import sys
+
+CANDIDATES = """
+baobab ghostwriter gnome-bluetooth-sendto gnome-characters gnome-clocks
+gnome-control-center gnome-disk-utility gnome-font-viewer gnome-initial-setup
+gnome-logs gnome-remote-desktop gnome-session-bin gnome-session-canberra
+gnome-session-common gnome-settings-daemon gnome-shell-common
+gnome-shell-extensions-common gnome-sushi gnome-tweaks waterfox
+""".split()
+
+
+def main():
+    if sys.argv[1:] not in ([], ["--apply"]):
+        raise SystemExit("Usage: remove-desktop-leftovers [--apply]")
+    installed = sp.run(
+        ["dpkg-query", "-W", "-f=${db:Status-Status} ${Package}\\n", *CANDIDATES],
+        capture_output=True, text=True,
+    )
+    targets = sorted({line.split()[1] for line in installed.stdout.splitlines()
+                      if line.startswith("installed ")})
+    if not targets:
+        print("The reviewed desktop packages are already absent.")
+        return
+    apt = ["/usr/bin/apt-get", "--no-auto-remove"]
+    env = dict(os.environ, LC_ALL="C")
+    plan = sp.check_output([*apt, "-s", "remove", *targets], text=True, env=env)
+    changes = [line.split()[:2] for line in plan.splitlines()
+               if line.startswith(("Remv ", "Purg ", "Inst "))]
+    if not changes or any(action != "Remv" or name.split(":")[0] not in targets
+                          for action, name in changes):
+        raise SystemExit("APT proposed unexpected package changes. No packages changed.\n" + plan)
+    print("Packages selected for removal:", *targets, sep="\n  ", flush=True)
+    if sys.argv[1:]:
+        sp.run(["sudo", "--", *apt, "remove", *targets], check=True, env=env)
+    else:
+        print("Preview only. Use --apply from your terminal to review the APT confirmation.")
+
+
+if __name__ == "__main__":
+    main()

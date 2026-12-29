@@ -5,10 +5,10 @@ import json
 import math
 import os
 import shutil
+import subprocess as sp
 import sys
 import threading
 import time
-from datetime import datetime
 from pathlib import Path
 
 import cairo
@@ -23,48 +23,69 @@ from gi.repository import GtkLayerShell as Layer
 
 SECTION_META = {
     "Applications": (
-        "Apps & web tools",
-        "Launch desktop applications and pinned web apps.",
+        "Desktop and web apps",
+        "Browse installed desktop software and your pinned web apps.",
     ),
     "Terminal tools": (
-        "CLI & dev utilities",
-        "Open terminal workflows, monitors, and TUI tools.",
+        "CLI and developer tools",
+        "Open command line tools, monitors, and terminal workflows.",
     ),
     "Windows & projects": (
-        "Switch & arrange",
-        "Find running windows, minimized items, and project spaces.",
+        "Windows and projects",
+        "Move between open windows and pick up a project.",
+    ),
+    "Google Calendar": (
+        "Your calendar",
+        "Open Google Calendar in your browser.",
     ),
     "Appearance": (
-        "Themes & typography",
-        "Shape colors, wallpapers, fonts, and night light.",
+        "Themes, fonts, wallpaper",
+        "Choose a palette, wallpaper, font, or night light setting.",
     ),
     "Capture & share": (
-        "Screen & transfer",
-        "Take screenshots, record video, copy history, or share files.",
+        "Screen capture and sharing",
+        "Capture your screen, record, dictate, or send a file.",
     ),
     "Music": (
-        "Playback & Spotify",
-        "Control Spotify playback or resume your last session.",
+        "Playback controls",
+        "Control Spotify and your current playback session.",
     ),
     "Settings": (
-        "Devices & system",
-        "Tune Wi-Fi, Bluetooth, audio, displays, and shortcuts.",
+        "Network, audio, display",
+        "Manage Wi-Fi, Bluetooth, sound, display, and shortcuts.",
     ),
     "System": (
-        "Health & guides",
-        "Check system status, diagnostics, recovery, and docs.",
+        "Health and help",
+        "Review system status, diagnostics, and recovery help.",
     ),
     "Power": (
-        "Battery & session",
-        "Choose a power profile, lock, suspend, or shut down.",
+        "Lock and power",
+        "Lock, suspend, hibernate, restart, or shut down.",
     ),
 }
 
 SECTION_SHORTCUTS = {
     "Applications": "Super+Alt+Space",
     "Terminal tools": "Super+Alt+T",
+    "Google Calendar": "Super+Shift+C",
+    "Appearance": "Super+Ctrl+F2",
+    "Capture & share": "Super+Ctrl+C",
+    "Music": "Super+Ctrl+Alt+M",
     "Settings": "Super+Ctrl+Alt+Space",
+    "System": "Super+F3",
     "Power": "Super+Ctrl+P",
+}
+
+SECTION_PAGE_TITLES = {
+    "Applications": "App Library",
+    "Terminal tools": "Developer Tools",
+    "Windows & projects": "Workspace",
+    "Appearance": "Personalize",
+    "Capture & share": "Capture",
+    "Music": "Audio",
+    "Settings": "Devices",
+    "System": "System Status",
+    "Power": "Power",
 }
 
 
@@ -250,7 +271,10 @@ def app_matches(items, words):
         else:
             continue
         ranked.append((score, len(name), name, i))
-    if any(row[0] < 5 for row in ranked):
+    if len(words) == 1 and len(query) <= 3 and any(row[0] <= 2 for row in ranked):
+        # For a short prefix, prefer word starts over fragments inside words.
+        ranked = [row for row in ranked if row[0] <= 2]
+    elif any(row[0] < 5 for row in ranked):
         ranked = [row for row in ranked if row[0] < 5]
     return [row[-1] for row in sorted(ranked)]
 
@@ -315,19 +339,21 @@ def page_channel(title, pages):
 
 def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup=None):
     channel = page_channel(title, pages)
-    Gtk.Settings.get_default().set_property("gtk-enable-animations", True)
     win = Gtk.Window()
     win.set_title("Workstation Menu")
     win.set_accept_focus(True)
     win.set_focus_on_map(True)
-    if Layer.is_supported():
+    from monitor_target import monitor_ui_scale, preferred_monitor
+
+    display = Gdk.Display.get_default()
+    layer_shell = Layer.is_supported()
+    target_monitor = preferred_monitor(display) if layer_shell else display.get_monitor(0)
+    target_monitor = target_monitor or display.get_monitor(0)
+    if layer_shell:
         Layer.init_for_window(win)
         Layer.set_namespace(win, "workstation-menu")
-        from monitor_target import preferred_monitor
-
-        monitor = preferred_monitor(Gdk.Display.get_default())
-        if monitor is not None:
-            Layer.set_monitor(win, monitor)
+        if target_monitor is not None:
+            Layer.set_monitor(win, target_monitor)
         Layer.set_exclusive_zone(win, -1)
         Layer.set_layer(win, Layer.Layer.OVERLAY)
         Layer.set_keyboard_mode(win, Layer.KeyboardMode.EXCLUSIVE)
@@ -342,7 +368,7 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
     win.set_name("overlay")
     css = Gtk.CssProvider()
     palette = {}
-    ui_scale = 1.0
+    ui_scale = monitor_ui_scale(target_monitor) if target_monitor else 1.0
     icons = {}
     row_cache = {}
 
@@ -383,7 +409,6 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
             box-shadow: 0 18px 44px rgba(0, 0, 0, 0.42);
         }}
         #panel * {{
-            transition: 180ms ease-out;
             border-radius: 0;
             font-family: {ui_fonts};
             font-size: {base_size}pt;
@@ -409,6 +434,7 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         }}
         #panel entry image {{ color: {muted}; margin-right: 6px; }}
         #panel button {{
+            transition: background-color 105ms ease-out, border-color 105ms ease-out;
             background: transparent;
             padding: 8px 12px;
             min-height: 28px;
@@ -418,6 +444,7 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         }}
         #panel button:hover {{ background: alpha({fg}, {hover_alpha}); }}
         #panel button.active {{
+            transition-duration: 0ms;
             background: alpha({accent}, 0.13);
             border: 1px solid alpha({accent}, 0.35);
             box-shadow: inset 3px 0 {accent};
@@ -514,59 +541,41 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
             background: alpha({fg}, 0.10);
             min-height: 1px;
         }}
-        #panel.command-center button.nav-row {{
-            background: transparent;
-            border: 1px solid transparent;
-            border-radius: 0;
-            padding: 8px 12px;
-            min-height: 28px;
-        }}
-        #panel.command-center button.nav-row:hover {{
-            background: alpha({fg}, 0.05);
-        }}
-        #panel.command-center button.nav-row.active {{
-            background: alpha({accent}, 0.13);
-            border: 1px solid alpha({accent}, 0.30);
-            box-shadow: inset 3px 0 {accent};
-        }}
-        #panel.command-center #nav-icon {{
-            font-family: {ui_fonts};
-            font-size: 20px;
+        #panel.command-center {{ padding: 12px 14px 10px; }}
+        #panel.command-center #status-pill {{
             color: {muted};
-            background: alpha({fg}, 0.06);
-            border: 1px solid alpha({fg}, 0.10);
-            border-radius: 0;
-            min-width: 28px;
-            min-height: 28px;
+            background: transparent;
+            border: 0;
+            padding: 2px 4px;
         }}
-        #panel.command-center button.nav-row.active #nav-icon {{
-            color: {accent};
-            background: alpha({accent}, 0.10);
-            border-color: alpha({accent}, 0.55);
+        #panel.command-center #page-intro {{
+            color: {muted};
+            font-size: {max(8, round(base_size * 0.84, 1))}pt;
+            margin: 0 6px 3px;
         }}
-        #panel.command-center #nav-title {{
+        #panel.command-center #caption {{ letter-spacing: 0; }}
+        #panel.command-center #app-icon-tile {{
+            background: transparent;
+            border: 0;
+            min-width: 26px;
+            min-height: 26px;
+        }}
+        #panel.command-center #description {{
             font-size: {base_size}pt;
             font-weight: normal;
             color: {fg};
         }}
-        #panel.command-center button.nav-row.active #nav-title {{
-            font-weight: bold;
-            color: {fg};
-        }}
+        #panel.command-center button.active #description {{ font-weight: bold; }}
         #panel.command-center #nav-sub {{
-            font-size: {base_size}pt;
+            font-size: {max(8, round(base_size * 0.82, 1))}pt;
             color: {muted};
         }}
-        #panel.command-center #nav-keycap {{
-            color: {muted};
-            background: alpha({fg}, 0.07);
-            border: 1px solid alpha({fg}, 0.14);
-            padding: 2px 6px;
-            font-size: {base_size}pt;
-        }}
-        #panel.command-center #nav-arrow {{
+        #panel.command-center #keycap {{
+            min-width: 0;
+            padding: 1px 6px;
             color: {accent};
-            font-size: {base_size}pt;
+            background: alpha({accent}, 0.08);
+            border-color: alpha({accent}, 0.22);
         }}
         #panel.command-center #hero-icon {{
             font-family: {ui_fonts};
@@ -721,7 +730,7 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
     entry.set_placeholder_text(
         "Search keys or actions…"
         if title == "Shortcuts"
-        else "Search apps, actions, = math, conversions or city time…"
+        else "Search apps, commands, settings, or actions…"
         if title == "Workstation"
         else "Search…"
     )
@@ -732,19 +741,36 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         entry.set_icon_activatable(Gtk.EntryIconPosition.PRIMARY, False)
     entry.set_has_frame(False)
     panel.add(entry)
+    page_intro = label("", "page-intro")
+    page_intro.set_no_show_all(True)
+    panel.add(page_intro)
     body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
     panel.add(body)
-    from monitor_target import monitor_ui_scale, preferred_monitor
+    page_animation = 0
 
-    target_monitor = (
-        preferred_monitor(Gdk.Display.get_default())
-        if Layer.is_supported()
-        else Gdk.Display.get_default().get_monitor(0)
-    )
-    target_monitor = target_monitor or Gdk.Display.get_default().get_monitor(0)
-    ui_scale = monitor_ui_scale(target_monitor) if target_monitor else 1.0
+    def reveal_rows():
+        nonlocal page_animation
+        if page_animation:
+            body.remove_tick_callback(page_animation)
+            page_animation = 0
+        if not Gtk.Settings.get_default().get_property("gtk-enable-animations"):
+            body.set_opacity(1)
+            return
+        started = GLib.get_monotonic_time()
+        body.set_opacity(0.84)
+
+        def frame(widget, clock):
+            nonlocal page_animation
+            progress = min(1, max(0, (clock.get_frame_time() - started) / 110_000))
+            widget.set_opacity(1 - 0.16 * (1 - progress) ** 3)
+            if progress >= 1:
+                page_animation = 0
+                return False
+            return True
+
+        page_animation = body.add_tick_callback(frame)
+
     monitor = target_monitor.get_workarea()
-    recolor()
     preview = 22
     row_height = round({"Wallpaper": 92, "Themes": 92}.get(title, 42) * ui_scale)
     if title in ("Themes", "Wallpaper"):
@@ -765,7 +791,7 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         560
         if title in ("Themes", "Wallpaper")
         else 620
-        if title == "Shortcuts"
+        if title in ("Shortcuts", "Workstation")
         else 536
     )
     panel.set_size_request(
@@ -776,7 +802,7 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
     history = []
     applications = False
     music_status = {"text": None}
-    desk_state = {"nav": [], "preview": None}
+    desk_state = {"preview": None}
 
     def fetch_music_async():
         if not shutil.which("playerctl"):
@@ -833,22 +859,28 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         if remember:
             history.append((title, entry.get_text(), pos, offset))
         row_cache.clear()
-        desk_state["nav"] = []
         desk_state["preview"] = None
         title = name
         load_serial += 1
         serial = load_serial
         source = pages[name]
-        async_page = callable(source) and name in {
+        async_page = callable(source)
+        devices_page = name in {
             "Wi-Fi", "Saved connections", "Bluetooth", "Audio outputs", "Audio inputs"
         }
         page_loading = async_page
         if async_page:
-            items, visible = [("Loading devices…", "", lambda: None)], None
+            loading = "Loading devices…" if devices_page else "Loading…"
+            items, visible = [(loading, "", None)], None
         else:
             items, visible = source() if callable(source) else source
         main_menu = name == "Workstation"
-        caption.set_text("Command Center" if main_menu else name)
+        command_center_page = main_menu or name in SECTION_PAGE_TITLES
+        display_title = SECTION_PAGE_TITLES.get(name, name)
+        caption.set_text("Command Center" if main_menu else display_title)
+        page_summary = SECTION_META.get(name, ("", ""))[1]
+        page_intro.set_text(page_summary)
+        page_intro.set_visible(name in SECTION_PAGE_TITLES)
         gallery = name in ("Themes", "Wallpapers")
         section = name not in (
             "Applications",
@@ -856,11 +888,11 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
             "Wallpapers",
             "Shortcuts",
             "Quicklinks",
-        )
+        ) and not command_center_page
         style = panel.get_style_context()
         (style.add_class if section else style.remove_class)("workstation")
         style.add_class("workstation-menu")
-        (style.add_class if main_menu else style.remove_class)("command-center")
+        (style.add_class if command_center_page else style.remove_class)("command-center")
         panel.set_spacing(8)
         body.set_spacing(2)
         panel.set_halign(Gtk.Align.CENTER)
@@ -884,16 +916,22 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
             body.set_size_request(-1, (limit // columns) * 145)
         # Keep the Command Center and every ordinary subpage on one shared
         # frame; only the wallpaper gallery needs a wider canvas.
-        width = min(1060, monitor.width - 50) if name == "Wallpapers" else 664
+        width = (
+            min(1060, monitor.width - 50)
+            if name == "Wallpapers"
+            else 620
+            if command_center_page
+            else 664
+        )
         panel.set_size_request(min(width, monitor.width - 40), -1)
         entry.set_placeholder_text(
-            "Search apps, CLI tools, actions, = math or city time…"
+            "Search apps, commands, settings, or actions…"
             if main_menu
             else "Search themes…  Ctrl+P previews ASCII"
             if name == "Themes"
             else "Search backgrounds…"
             if name == "Wallpapers"
-            else "Search " + title.lower() + "…"
+            else "Search " + display_title.lower() + "…"
         )
         if entry.get_text() != query:
             entry.set_text(query)
@@ -905,34 +943,53 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
             redraw()
         entry.grab_focus()
         entry.set_position(-1)
+        if not async_page:
+            reveal_rows()
         if async_page:
             import threading
 
-            def load_page():
-                try:
-                    loaded = source()
-                    error = None
-                except Exception as exc:  # Keep the menu usable if a device backend fails.
-                    loaded = None
-                    error = exc
-
-                def finish_load():
-                    nonlocal items, visible, page_loading
-                    if serial != load_serial or title != name:
-                        return False
-                    page_loading = False
-                    row_cache.clear()
-                    if error is None:
-                        items, visible = loaded
-                    else:
-                        items, visible = [], None
-                    filter_rows(entry)
-                    if error is not None:
-                        count.set_text("Device list unavailable")
-                        count.set_tooltip_text(str(error))
+            def show_rows(loaded, scanning=False):
+                nonlocal items, visible, page_loading, pos, offset
+                if serial != load_serial or title != name or busy:
                     return False
+                current = items[matches[pos]][0].partition("\t")[0] if matches else None
+                previous_offset = offset
+                first_result = page_loading
+                page_loading = False
+                row_cache.clear()
+                items, visible = loaded
+                filter_rows(entry)
+                for index, match in enumerate(matches):
+                    if items[match][0].partition("\t")[0] == current:
+                        pos = index
+                        offset = max(pos - limit + 1, min(pos, previous_offset))
+                        redraw()
+                        break
+                if scanning:
+                    count.set_text("Scanning…")
+                if first_result and not entry.get_text():
+                    reveal_rows()
+                return False
 
-                GLib.idle_add(finish_load)
+            def show_error(exc):
+                if serial == load_serial and title == name and not busy:
+                    if page_loading:
+                        show_rows(([], None))
+                    count.set_text("Device refresh failed" if devices_page else "Could not load this page")
+                    count.set_tooltip_text(str(exc))
+                return False
+
+            def load_page():
+                preview_rows = getattr(source, "preview", None)
+                if preview_rows:
+                    try:
+                        GLib.idle_add(show_rows, preview_rows(), True)
+                    except Exception:
+                        pass  # The fresh scan can still recover the page.
+                try:
+                    GLib.idle_add(show_rows, source())
+                except Exception as exc:
+                    GLib.idle_add(show_error, exc)
 
             threading.Thread(target=load_page, daemon=True).start()
 
@@ -976,6 +1033,16 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
                 progress = "Password prompt…"
             else:
                 progress = "Connecting…"
+        elif title == "Bluetooth" and i is not None and i < len(items):
+            name = items[i][0]
+            if "Scan nearby" in name:
+                progress = "Scanning nearby…"
+            elif "Disconnect" in name:
+                progress = "Disconnecting…"
+            elif "Connect" in name:
+                progress = "Connecting…"
+            else:
+                progress = "Applying…"
         else:
             progress = "Applying…"
         count.set_text(progress)
@@ -1012,7 +1079,7 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
                     except OSError:
                         pass
             elif next_page:
-                enter(next_page)
+                enter(next_page, remember=next_page != title)
             elif adjust:
                 count.set_tooltip_text(None)
                 count.set_text("Updated")
@@ -1109,7 +1176,9 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         if not pages or page_name not in pages:
             return []
         source = pages[page_name]
-        data = source() if callable(source) else source
+        if callable(source):
+            return []
+        data = source
         return data[0] if isinstance(data, tuple) else data
 
     def _quick_tile(glyph, text, target, icon="", is_active=False, shortcut=""):
@@ -1137,10 +1206,12 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         txt.set_ellipsize(Pango.EllipsizeMode.END)
         txt.set_max_width_chars(24)
         row.pack_start(txt, True, True, 0)
+        if shortcut and "+" in shortcut:
+            btn.set_tooltip_text(f"{text}   {shortcut}")
         if is_active:
             badge = label("●", "badge-green", 1)
             row.pack_end(badge, False, False, 0)
-        elif shortcut and "+" in shortcut and len(shortcut) <= 18:
+        elif shortcut and "+" in shortcut and len(shortcut) <= 14:
             cap = label(shortcut, "keycap", 1)
             row.pack_end(cap, False, False, 0)
         btn.add(row)
@@ -1271,9 +1342,9 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
             power_rows = _page_rows("Power")
             active_profile = next(
                 (
-                    _split_row(r[0])[1]
+                    _split_row(r[0])[1].removesuffix(" · Active")
                     for r in power_rows
-                    if _split_row(r[0])[2] == "Active"
+                    if _split_row(r[0])[2] == "Active" or _split_row(r[0])[1].endswith(" · Active")
                 ),
                 "Balanced",
             )
@@ -1404,9 +1475,9 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
                     s_glyph,
                     s_text,
                     s_target,
-                    icon=s_icon if key in ("Applications", "Terminal tools") else "",
-                    is_active=(s_hint == "Active"),
-                    shortcut=s_hint if key != "Applications" else "",
+                    icon=s_icon if not s_icon.startswith("/") else "",
+                    is_active=(s_hint == "Active" or s_text.endswith(" · Active")),
+                    shortcut=s_hint,
                 )
                 grid.attach(tile, j % 2, j // 2, 1, 1)
             preview_box.pack_start(grid, False, False, 0)
@@ -1428,110 +1499,7 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         preview_box.pack_start(footer, False, False, 0)
         preview_box.show_all()
 
-    def _build_desk_nav_button(i, n):
-        raw = items[i][0]
-        symbol, text, _hint = _split_row(raw)
-        target = items[i][2]
-        sub_key = target if isinstance(target, str) else text
-        subtitle = SECTION_META.get(sub_key, ("Open section", ""))[0]
-        btn = Gtk.Button()
-        btn.set_can_focus(False)
-        ctx = btn.get_style_context()
-        ctx.add_class("nav-row")
-        if n == pos:
-            ctx.add_class("active")
-        row = Gtk.Box(spacing=12)
-        ico = label(symbol, "nav-icon", 0.5)
-        ico.set_valign(Gtk.Align.CENTER)
-        ico.set_size_request(28, 28)
-        row.pack_start(ico, False, False, 0)
-        name_lbl = label(text, "nav-title")
-        name_lbl.set_ellipsize(Pango.EllipsizeMode.END)
-        row.pack_start(name_lbl, True, True, 0)
-        arrow = label("›" if n == pos else "", "nav-arrow", 1)
-        arrow.set_valign(Gtk.Align.CENTER)
-        row.pack_end(arrow, False, False, 0)
-        sub_lbl = label(subtitle, "nav-sub", 1)
-        sub_lbl.set_ellipsize(Pango.EllipsizeMode.END)
-        shortcut = SECTION_SHORTCUTS.get(sub_key)
-        if shortcut:
-            row.pack_end(label(shortcut, "nav-keycap", 0.5), False, False, 0)
-        row.pack_end(sub_lbl, False, False, 0)
-        btn.add(row)
-        btn.connect("clicked", lambda _b, k=i: finish(k))
-        btn.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK)
-
-        def on_hover(_w, _e, idx=n):
-            nonlocal pos
-            if pos != idx:
-                pos = idx
-                sync_desk_selection()
-            return False
-
-        btn.connect("enter-notify-event", on_hover)
-        return btn, arrow
-
-    def sync_desk_selection():
-        for idx, (btn, arrow) in enumerate(desk_state["nav"]):
-            ctx = btn.get_style_context()
-            if idx == pos:
-                ctx.add_class("active")
-                arrow.set_text("›")
-            else:
-                ctx.remove_class("active")
-                arrow.set_text("")
-
     def redraw():
-        desk_mode = title == "Workstation" and not entry.get_text().strip()
-        if desk_mode:
-            clear_rows()
-            now_str = datetime.now().strftime("%a %d %b · %H:%M")
-            count.set_text(f"{_read_theme_name()} · {now_str}")
-            shell = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            nav_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-            desk_state["nav"] = []
-            for n in range(len(matches)):
-                btn, arrow = _build_desk_nav_button(matches[n], n)
-                desk_state["nav"].append((btn, arrow))
-                nav_col.pack_start(btn, False, False, 0)
-            shell.pack_start(nav_col, False, False, 0)
-            desk_state["preview"] = None
-
-            # Minimal 1-line live system footer
-            stats = _read_system_stats()
-            bat = _read_battery()
-            power_rows = _page_rows("Power")
-            prof = next(
-                (
-                    _split_row(r[0])[1].split()[0].upper()
-                    for r in power_rows
-                    if _split_row(r[0])[2] == "Active"
-                ),
-                "",
-            )
-            parts = [
-                f"RAM {stats['ram_text'].split(' ')[0]}G",
-                f"DISK {stats['disk_text']}",
-            ]
-            if bat:
-                parts.append(f"BAT {bat['pct']}%")
-            if prof:
-                parts.append(prof)
-            fdiv = Gtk.Box()
-            fdiv.set_name("desk-hdivider")
-            fdiv.set_size_request(-1, 1)
-            fdiv.set_margin_top(6)
-            fdiv.set_margin_bottom(4)
-            shell.pack_start(fdiv, False, False, 0)
-            footer = Gtk.Box(spacing=10)
-            footer.pack_start(label("  ·  ".join(parts), "footer-hint"), True, True, 0)
-            footer.pack_end(label("↑↓  ↵  Esc", "footer-hint", 1), False, False, 0)
-            shell.pack_start(footer, False, False, 0)
-            body.add(shell)
-            body.show_all()
-            return
-
-        desk_state["nav"] = []
         desk_state["preview"] = None
         clear_rows()
         wallpaper_grid = title == "Wallpapers"
@@ -1604,10 +1572,12 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
             if n == pos:
                 btn.get_style_context().add_class("active")
             symbol, sep, rest = text.partition("   ")
+            app_art = pages and icon and not icon.startswith("/") and title != "Themes"
             if sep and len(symbol) <= 2:
-                mark = label(symbol, "glyph", 0.5)
                 text = rest
-            elif applications or (
+            if sep and len(symbol) <= 2 and not app_art:
+                mark = label(symbol, "glyph", 0.5)
+            elif applications or app_art or (
                 pages
                 and (
                     items[i][2] == "lazydocker"
@@ -1620,7 +1590,7 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
             ):
                 from appicons import launcher_icon
 
-                icon_size = 20 if applications else preview
+                icon_size = 20 if applications or app_art else preview
                 key = (icon, icon_size)
                 if key not in icons:
                     icons[key] = launcher_icon(icon, icon_size, palette) if icon else None
@@ -1660,6 +1630,10 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
                     mark.set_pixel_size(preview)
             else:
                 mark = label("›", "glyph", 0.5)
+            section_summary = None
+            if title == "Workstation":
+                section_key = items[i][2] if isinstance(items[i][2], str) else text
+                section_summary = SECTION_META.get(section_key, ("", ""))[0]
             icon_tiles = bool(pages) and title not in ("Themes", "Wallpapers")
             if icon_tiles:
                 tile = Gtk.EventBox()
@@ -1684,7 +1658,18 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
             desc.set_max_width_chars(24 if wallpaper_grid else 33)
             if applications or wallpaper_grid:
                 btn.set_tooltip_text(text)
-            row.pack_start(desc, True, True, 0)
+            if title == "Workstation":
+                text_stack = Gtk.Box(
+                    orientation=Gtk.Orientation.VERTICAL, spacing=0
+                )
+                text_stack.pack_start(desc, False, False, 0)
+                if section_summary:
+                    text_stack.pack_start(
+                        label(section_summary, "nav-sub"), False, False, 0
+                    )
+                row.pack_start(text_stack, True, True, 0)
+            else:
+                row.pack_start(desc, True, True, 0)
             trailing_arrow = (
                 pages
                 and title != "Workstation"
@@ -1695,8 +1680,9 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
                 items[i][2], tuple
             ):
                 hint = "Remove"
-            if title == "Workstation" and not entry.get_text().strip():
-                hint = hint or "›"
+            if title == "Workstation":
+                section_key = items[i][2] if isinstance(items[i][2], str) else text
+                hint = hint or SECTION_SHORTCUTS.get(section_key) or "↵"
             if trailing_arrow:
                 row.pack_end(label("›", "row-arrow", 1), False, False, 0)
             if hint:
@@ -1718,7 +1704,12 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         body.show_all()
 
     def filter_rows(_entry):
-        nonlocal pos, offset, remainder
+        nonlocal pos, offset, remainder, page_animation
+        # Search responds at full opacity as soon as the user starts typing.
+        if page_animation:
+            body.remove_tick_callback(page_animation)
+            page_animation = 0
+            body.set_opacity(1)
         offset = 0
         remainder = 0.0
         if title == "Workstation":
@@ -1728,7 +1719,6 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
             if value is not None:
                 count.set_text("Result")
                 matches.clear()
-                desk_state["nav"] = []
                 desk_state["preview"] = None
                 clear_rows()
                 card = _make_card(4)
@@ -1808,9 +1798,6 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
         nonlocal pos, offset
         if matches:
             pos = (pos + step) % len(matches)
-            if title == "Workstation" and not entry.get_text().strip() and desk_state["nav"]:
-                sync_desk_selection()
-                return True
             start = offset
             if title == "Wallpapers":
                 offset = (pos // limit) * limit
@@ -1935,6 +1922,8 @@ def pick(title, items, initial="", visible=None, apply=None, pages=None, cleanup
     watched = [
         Path(__file__),
         Path.home() / ".config/workstation/pages.py",
+        Path.home() / ".config/workstation/appicons.py",
+        Path.home() / ".config/workstation/hibernation.py",
         Path.home() / ".config/workstation/controls.py",
         Path.home() / ".config/workstation/apps.json",
         Path.home() / ".config/workstation/terminal-tools.json",

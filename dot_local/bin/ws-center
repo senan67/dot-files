@@ -25,17 +25,13 @@ if (
     and not os.environ.get("SWAYSOCK")
 ):
     os.environ["GDK_BACKEND"] = "x11"
-from gi.repository import Gio, GioUnix
 
 cfg = home / ".config/workstation"
 bin_dir = home / ".local/bin"
 os.environ["PATH"] = str(bin_dir) + ":" + os.environ["PATH"]
 sys.path.insert(0, str(cfg))
-from pages import pages
-from appicons import app_icon_name
-
-actions = dict(pages["Workstation"])
-search = {"Web apps": "webapps", "Terminal": "terminal"}
+search = {"Web apps": "webapps"}
+HERDER_DESKTOP_ID = "sh.herder.Herder.desktop"
 
 
 def choose(title, rows, visible=None):
@@ -174,68 +170,9 @@ def root():
     return Path((cfg / "source").read_text().strip())
 
 
-def power_profile_snapshot():
-    """Return a cached power-profile view and refresh it without blocking UI."""
-    cache = home / ".cache/workstation/power-profile-available"
-    current = ""
-    try:
-        source = (home / ".local/state/workstation/power-profile-auto").read_text().strip()
-        if source in ("ac", "battery"):
-            current = (
-                home / ".local/state/workstation/power-profiles" / source
-            ).read_text().strip()
-    except OSError:
-        pass
-
-    available = None
-    fresh = False
-    try:
-        fresh = time.time() - cache.stat().st_mtime < 600
-        if fresh:
-            available = set(cache.read_text().split())
-    except OSError:
-        pass
-    if not fresh:
-        _refresh_power_profiles(cache)
-    return current, available
-
-
-def _refresh_power_profiles(cache):
-    """Refresh profile capabilities off the keybinding's critical path."""
-    cache.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    runtime = Path(os.environ.get("XDG_RUNTIME_DIR", cache.parent))
-    lock_path = runtime / "ws-power-profile-menu-refresh.lock"
-    try:
-        lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
-        import fcntl
-
-        try:
-            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            os.close(lock_fd)
-            return
-        command = (
-            'tmp="$1.$$"; '
-            'if ws-power-profile available >"$tmp"; then '
-            'mv -f -- "$tmp" "$1"; else rm -f -- "$tmp"; fi'
-        )
-        sp.Popen(
-            ["/bin/sh", "-c", command, "ws-power-profile-cache", str(cache)],
-            stdin=sp.DEVNULL,
-            stdout=sp.DEVNULL,
-            stderr=sp.DEVNULL,
-            start_new_session=True,
-            pass_fds=(lock_fd,),
-        )
-        os.close(lock_fd)
-    except OSError:
-        try:
-            os.close(lock_fd)
-        except (OSError, UnboundLocalError):
-            pass
-
-
 def apps():
+    from gi.repository import Gio
+
     # Enumerating desktop files can be noticeably expensive on systems with
     # many installed Flatpaks. Reuse one snapshot for filtering and Chromium's
     # fallback instead of asking Gio to scan the whole desktop twice.
@@ -246,12 +183,25 @@ def apps():
     }
     hidden_names = {"riff", "proton mail"}
     hidden_ids = {"dev.diegovsky.riff", "proton-mail", "proton_mail"}
+    excluded_desktop_ids = {
+        "systemsettings",
+        "kdeconnect-app",
+        "kdeconnect-handler",
+        "plasma-discover",
+    }
     result = sorted(
         (
             app
             for app in all_apps
             if app.should_show()
             and app.get_id()
+            # The Workstation menu has its own applets and settings pages.
+            # Do not surface the GNOME or KDE desktop's apps alongside them.
+            and not app.get_id().removesuffix(".desktop").casefold().startswith(
+                ("org.gnome.", "org.kde.", "gnome-", "plasma-")
+            )
+            and app.get_id().removesuffix(".desktop").casefold()
+            not in excluded_desktop_ids
             and app.get_display_name().strip().casefold() not in hidden_names
             and app.get_id().removesuffix(".desktop").casefold() not in hidden_ids
             and not app.get_id().startswith("webapp-")
@@ -320,6 +270,12 @@ sections = {
     "themes": "Themes",
     "wallpapers": "Wallpapers",
     "power": "Power",
+    "confirm-suspend": "Confirm suspend",
+    "confirm-hibernate": "Confirm hibernate",
+    "confirm-restart": "Confirm restart",
+    "confirm-shutdown": "Confirm shut down",
+    "toggles": "Toggles",
+    "workspace": "Windows & projects",
     "apps": "Applications",
     "terminal-tools": "Terminal tools",
     "settings": "Settings",
@@ -363,6 +319,10 @@ def menu(mode):
                 finally:
                     os.close(fd)
                 return
+    from appicons import action_icon, app_icon_name, desktop_index
+    from pages import pages
+
+    actions = dict(pages["Workstation"])
     applications = [] if mode == "webapps" else apps()
     entries = (
         [] if mode == "webapps" else [(name, "", cmd) for name, cmd in actions.items()]
@@ -383,28 +343,44 @@ def menu(mode):
         )
         entries.extend(plugins(cfg / "plugins"))
     keys = {}
-    for line in (cfg.parent / "sway/config").read_text().splitlines():
+    bindings = (cfg.parent / "sway/config").read_text().replace("\\\n", " ").splitlines()
+    for line in bindings:
         line = line.replace("ws-launch --new ", "ws-launch ", 1).replace(
             "ws-launch --focus ", "ws-launch ", 1
         )
-        match = re.match(r"bindsym (?:--[\w-]+ )*(\S+) exec ~/.local/bin/(.+)$", line)
+        match = re.match(r"bindsym (?:--[\w-]+ )*(\S+) exec (.+)$", line)
         if not match:
             continue
         key, command = match.groups()
+        command = re.sub(r"^(?:~|/home/[^/]+)/\.local/bin/", "", command)
         cmd = {
+            "$term": "terminal",
+            "$term --class=org.workstation.Tmux --gtk-single-instance=false -e tmux new-session -A -s main": "tmux",
+            "ws": "menu",
             "ws-theme": "theme",
             "ws-windows": "windows",
             "ws shortcuts": "keyhelp",
             "ws applications": "webapps",
             "ws commands": "aliashelp",
         }.get(command, command.removeprefix("ws "))
-        if command.startswith("ws-center tool "):
+        if command.startswith("swaynag ") and "swaymsg exit" in command:
+            cmd = "confirm-logout"
+        elif command.startswith("ws-center tool "):
             cmd = command.rsplit(" ", 1)[-1]
+        elif command.startswith("ws-center "):
+            cmd = command.removeprefix("ws-center ")
         key = (
             key.replace("$mod", "Super").replace("space", "Space").replace("slash", "/")
-            .replace("comma", ",")
+            .replace("comma", ",").replace("Return", "Enter").replace("BackSpace", "Backspace")
         )
         key = "+".join(i.upper() if len(i) == 1 else i for i in key.split("+"))
+        if command.startswith("ws-launch ") and not command.startswith("ws-launch --web "):
+            if "--incognito" not in command and "https://" not in command:
+                identity = command.split()[1].split(",")[0].casefold()
+                for alias in (identity, identity.rsplit(".", 1)[-1]):
+                    keys.setdefault("app:" + alias, key)
+        if key == "XF86PowerOff":
+            continue
         if command.startswith("swaync-client ") and "-a" in command.split():
             keys["notifications"] = key
             continue
@@ -412,22 +388,18 @@ def menu(mode):
             keys[cmd] = key
     start_apps = len(entries)
     for k, (name, url) in json.loads((cfg / "apps.json").read_text()).items():
-        try:
-            app = GioUnix.DesktopAppInfo.new("webapp-" + k + ".desktop")
-        except TypeError:
-            app = None
-        icon = app.get_icon().to_string() if app and app.get_icon() else ""
-        local = home / ".local/share/icons/webapps" / (k + ".png")
-        if not icon and local.is_file():
-            icon = str(local)
-        if icon in ("", "web-browser"):
-            # Prefer each web app's palette-colored logo to initials/generic art.
-            icon = "ws-web-" + k
+        icon = "ws-web-" + k
         entries.append((name, icon, ("web", k)))
 
     seen = set()
     for app in applications:
         name = app.get_display_name()
+        if app.get_id() == "com.mitchellh.ghostty.desktop":
+            name = "Terminal · Ghostty"
+        elif app.get_id() == HERDER_DESKTOP_ID:
+            name = "Herder · Agent Dashboard"
+        elif app.get_id() == "org.gnome.Ptyxis.desktop":
+            name = "Ptyxis"
         if app.get_id() == "spotifast.desktop":
             continue
         if app.get_id() == "org.gnome.Settings.desktop":
@@ -441,9 +413,7 @@ def menu(mode):
             entries.append(
                 (
                     "Lazydocker",
-                    str(home / ".local/share/icons/webapps/docker.png")
-                    if (home / ".local/share/icons/webapps/docker.png").is_file()
-                    else "docker utilities-terminal",
+                    "ws-tool-lazydocker",
                     "lazydocker",
                 )
             )
@@ -460,22 +430,8 @@ def menu(mode):
                 app,
             )
         )
-    for line in (cfg.parent / "sway/config").read_text().splitlines():
-        line = line.replace("ws-launch --new ", "ws-launch ", 1).replace(
-            "ws-launch --focus ", "ws-launch ", 1
-        )
-        if " exec ~/.local/bin/ws-launch " not in line or "--web" in line:
-            continue
-        key = line.split()[1].replace("$mod", "Super")
-        label = (
-            line.split("ws-launch ")[1].split()[0].split(",")[0].split(".")[-1].lower()
-        )
-        shortcut = "+".join(
-            v.upper() if len(v) == 1 else v for v in key.split("+")
-        )
-        shortcut_key = "app:" + label
-        if shortcut_key not in keys or len(shortcut) < len(keys[shortcut_key]):
-            keys[shortcut_key] = shortcut
+    if "terminal · ghostty" not in seen and mode != "webapps":
+        entries.append(("Terminal", "utilities-terminal", "terminal"))
     keys.update(
         {
             "app:advanced network configuration": keys.get("app:nm-connection-editor", ""),
@@ -503,9 +459,9 @@ def menu(mode):
             "app:pinta image editor": keys.get("app:pinta", ""),
             "app:printers": keys.get("app:system-config-printer", ""),
             "app:software updater": keys.get("app:update-manager", ""),
-            "app:terminal": keys.get("app:ptyxis", ""),
+            "app:terminal · ghostty": keys.get("terminal", ""),
             "app:text editor": keys.get("app:texteditor", ""),
-            "app:volume control": keys.get("app:multimedia-volume-control", ""),
+            "app:volume control": keys.get("app:pavucontrol", ""),
             "app:xournal++": keys.get("app:xournalpp", ""),
             "app:gridcraft": keys.get("app:gridcraft", ""),
             "app:pdfcraft": keys.get("app:pdfcraft", ""),
@@ -538,31 +494,32 @@ def menu(mode):
                     row for row in entries if row[0].casefold() != label.casefold()
                 ]
             keys[tool] = keys.get(tool) or keys.get("app:" + label.casefold(), "")
-            icon = (
-                spec.get("icon", "utilities-terminal")
-                if tool == "antigravity"
-                else "ws-tool-" + tool
-            )
+            icon = "ws-tool-" + tool
             tools.append((label, icon, ("tool", tool)))
         entries.extend(tools)
     # Keep the Applications page to launchable apps and web apps. Menu actions
     # such as volume controls and saved folders belong in their named sections.
-    keys["tmux"] = "Super+Alt+Enter"
     keys["Fonts"] = keys.get("fonts", "")
-    keys["keyhelp"] = "Super+K"
-    keys["screenshot"] = keys.get("ws-shot smart", "Print")
+    keys["screenshot"] = keys.get("ws-shot smart", "")
     keys.update(
         {
             "Applications": keys.get("apps", ""),
             "Settings": keys.get("settings", ""),
             "Shortcuts": keys.get("keyhelp", ""),
-            "terminal": "Super+Enter",
-            "app:ghostty": "Super+Enter",
+            "app:ghostty": keys.get("terminal", ""),
+            "app:gtk uvc video viewer": keys.get("camera", ""),
+            "app:passwords and keys": keys.get("passwords", ""),
+            "app:spotify": keys.get("ws-spotify --resume", ""),
+            "app:zoom": keys.get("ws-zoom", ""),
+            "app:bleachbit": keys.get("ws-cache-clean", ""),
+            "ws-launch --web calendar": keys.get("calendar", ""),
+            "recording": keys.get("screenrecord", ""),
+            "notifications": keys.get("notifications toggle-panel", ""),
+            "Confirm log out": keys.get("confirm-logout", ""),
             "app:localsend": keys.get("share", ""),
             "app:visual studio code": keys.get("app:code", keys.get("app:vscode", "")),
             "app:ghostwriter": keys.get("markdown", ""),
             "app:files": keys.get("app:nautilus", ""),
-            "app:riseup-vpn": keys.get("app:riseup-vpn", ""),
         }
     )
     # Resolve application hints using the same desktop IDs and executable names
@@ -583,19 +540,16 @@ def menu(mode):
         if shortcut:
             keys.setdefault("app:" + app.get_display_name().casefold(), shortcut)
     for i, (name, icon, obj) in enumerate(entries):
-        command = (
-            obj
-            if isinstance(obj, str)
-            else obj[1]
-            if isinstance(obj, tuple) and obj[0] == "tool"
-            else "ws-launch --web " + obj[1]
-            if isinstance(obj, tuple)
-            else "app:" + name.casefold()
-        )
         if isinstance(obj, str):
             command = next(
                 (mode for mode, page in sections.items() if page == obj), obj
             )
+        elif obj == ["ws", "calendar"]:
+            command = "calendar"
+        elif isinstance(obj, tuple):
+            command = obj[1] if obj[0] == "tool" else "ws-launch --web " + obj[1]
+        else:
+            command = "app:" + name.casefold()
         command = {
             "themes": "theme",
             "wallpapers": "wallpaper",
@@ -603,8 +557,6 @@ def menu(mode):
             "Display scale": "scale",
             "shortcuts": "keyhelp",
         }.get(command, command)
-        if command == "app:riseup-vpn":
-            keys[command] = keys.get("app:riseup-vpn", "Super+Shift+U")
         if keys.get(command):
             entries[i] = (name + "\t" + keys[command], icon, obj)
     application_rows = [
@@ -622,6 +574,20 @@ def menu(mode):
         for row in entries[start_apps:]
         if isinstance(row[2], tuple) and row[2][0] == "tool"
     ]
+    herder = next(
+        (
+            row
+            for row in application_rows
+            if hasattr(row[2], "get_id") and row[2].get_id() == HERDER_DESKTOP_ID
+        ),
+        None,
+    )
+    if herder is not None:
+        after_herdr = next(
+            (i + 1 for i, row in enumerate(terminal_tool_rows) if row[2] == ("tool", "herdr")),
+            0,
+        )
+        terminal_tool_rows.insert(after_herdr, herder)
     if mode == "webapps":
         obj = entries[choose("Web apps", [(a, b) for a, b, _ in entries])][2]
     else:
@@ -630,28 +596,20 @@ def menu(mode):
         from appkeys import extra
 
         book = {}
-        power_profile, power_profiles = power_profile_snapshot()
+        index_by_app = desktop_index(applications)
         seen = {row[0].split("\t")[0].split("   ")[-1].casefold() for row in entries}
         for page, rows in pages.items():
             section = []
             for label, target in rows:
-                if (
-                    page == "Power"
-                    and isinstance(target, list)
-                    and target[:1] == ["ws-power-profile"]
-                    and len(target) > 1
-                    and target[1:2] != ["status"]
-                    and power_profiles is not None
-                    and target[1] not in power_profiles
-                ):
-                    continue
                 if isinstance(target, str):
                     command = next(
                         (mode for mode, page in sections.items() if page == target),
                         target,
                     )
-                elif isinstance(target, list) and "localsend_app" in target:
-                    command = "share"
+                elif isinstance(target, list) and target[0] == "ws-launch":
+                    command = "share" if "localsend_app" in target else "app:" + target[2].split(",")[0].casefold()
+                elif target == ["ws-hibernate", "menu"]:
+                    command = "confirm-hibernate"
                 elif isinstance(target, list):
                     import shlex
 
@@ -666,20 +624,17 @@ def menu(mode):
                     "shortcuts": "keyhelp",
                 }.get(command, command)
                 hint = keys.get(command, "") if "\t" not in label else ""
-                if (
-                    page == "Power"
-                    and isinstance(target, list)
-                    and len(target) > 1
-                    and target[0] == "ws-power-profile"
-                    and target[1] == power_profile
-                ):
-                    hint = "Active"
+                if page == "Power" and target == "suspend":
+                    hint = keys.get("confirm-suspend", "")
+                if command == "confirm-hibernate" and keys.get(command):
+                    hint = keys[command]
+                    label = label.replace("\t", " · ")
                 if isinstance(target, str) and (
                     target.startswith(("audio ", "brightness ", "music-"))
                     or target in ("lofi-radio", "lofi-stop", "night")
                 ):
                     target = ("adjust", target)
-                row = (label + ("\t" + hint if hint else ""), "", target)
+                row = (label + ("\t" + hint if hint else ""), action_icon(target, index_by_app), target)
                 section.append(row)
                 if (
                     target != ["ws-music", "replace"]
@@ -907,12 +862,12 @@ def menu(mode):
                 for family in fonts.families()
             ], None
 
-        def wireless():
+        def wireless(rescan=True):
             from controls import networks
 
             return [
                 (label, "", ("page-action", cmd, "Wi-Fi") if callable(cmd) else cmd)
-                for label, cmd in networks()
+                for label, cmd in networks(rescan=rescan)
             ], None
 
         def saved_wireless():
@@ -927,6 +882,7 @@ def menu(mode):
                 for label, cmd in saved_wifi_connections()
             ], None
 
+        wireless.preview = lambda: wireless(rescan=False)
         book["Wi-Fi"] = wireless
         book["Saved connections"] = saved_wireless
         from controls import bluetooth, audio_devices
@@ -989,6 +945,8 @@ def menu(mode):
                     and aliases[target] in book
                 ):
                     section[index] = (label, icon, aliases[target])
+        entries = [(label, icon or action_icon(target, index_by_app), target)
+                   for label, icon, target in entries]
         unique = []
         targets = set()
         for row in entries:

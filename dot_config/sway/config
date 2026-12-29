@@ -62,7 +62,7 @@ seat * xcursor_theme Breeze_Light 24
 
 bindsym $mod+Return exec $term
 
-bindsym $mod+Alt+Return exec $term -e tmux new-session -A -s main
+bindsym $mod+Alt+Return exec $term --class=org.workstation.Tmux --gtk-single-instance=false -e tmux new-session -A -s main
 
 
 bindsym $mod+Shift+q exec ~/.local/bin/ws-launch --new org.gnome.Calculator gnome-calculator
@@ -89,7 +89,7 @@ bindsym --no-repeat $mod+Alt+f exec ~/.local/bin/ws-maximize --bars
 bindsym --no-repeat $mod+Ctrl+f exec ~/.local/bin/ws-maximize --bars
 bindsym $mod+u exec ~/.local/bin/ws links
 bindsym $mod+b exec ~/.local/bin/ws superfile
-bindsym $mod+Shift+u exec ~/.local/bin/ws-launch --focus riseup-vpn riseup-vpn
+bindsym $mod+Shift+u exec ~/.local/bin/ws-launch --focus netmod-linux,netmod gtk-launch netmod-linux.desktop
 bindsym $mod+Shift+space exec ~/.local/bin/ws bar
 
 floating_modifier $mod normal
@@ -308,8 +308,25 @@ bindcode --no-repeat $mod+Shift+19 move container to workspace number 10; worksp
 bindcode --no-repeat $mod+Shift+Alt+19 move container to workspace number 10
 
 
-# Theme selector
-bindsym $mod+Ctrl+t exec ~/.local/bin/ws theme
+# Desktop controls
+bindsym $mod+Ctrl+t exec ~/.local/bin/ws-center tool btop
+bindsym $mod+Ctrl+h exec ~/.local/bin/ws settings
+bindsym $mod+Ctrl+o exec ~/.local/bin/ws-center toggles
+bindsym --no-repeat $mod+Ctrl+x exec ~/.local/bin/ws dictate
+bindsym $mod+Ctrl+Shift+w exec ~/.local/bin/ws-center workspace
+bindsym $mod+Ctrl+Shift+f exec ~/.local/bin/ws fonts
+bindsym $mod+Ctrl+Shift+b exec ~/.local/bin/ws light
+bindsym $mod+Shift+z exec ~/.local/bin/ws-zoom
+bindsym $mod+Ctrl+Shift+Delete exec ~/.local/bin/ws-cache-clean
+bindsym --no-repeat $mod+Ctrl+1 exec ~/.local/bin/ws-power-profile performance
+bindsym --no-repeat $mod+Ctrl+2 exec ~/.local/bin/ws-power-profile balanced
+bindsym --no-repeat $mod+Ctrl+3 exec ~/.local/bin/ws-power-profile power-saver
+
+# Session shortcuts open a confirmation with Cancel selected.
+bindsym --no-repeat $mod+Ctrl+Shift+s exec ~/.local/bin/ws-center confirm-suspend
+bindsym --no-repeat $mod+Ctrl+Shift+h exec ~/.local/bin/ws-center confirm-hibernate
+bindsym --no-repeat $mod+Ctrl+Shift+r exec ~/.local/bin/ws-center confirm-restart
+bindsym --no-repeat $mod+Ctrl+Shift+p exec ~/.local/bin/ws-center confirm-shutdown
 
 # BEGIN HARDWARE CONTROLS
 
@@ -352,13 +369,13 @@ bindsym $mod+Alt+y exec ~/.local/bin/ws-center tool yazi
 bindsym $mod+Alt+v exec ~/.local/bin/ws-center tool grok
 bindsym $mod+Ctrl+space exec ~/.local/bin/ws wallpaper
 bindsym $mod+slash exec ~/.local/bin/ws scale
-bindsym $mod+Ctrl+w exec ~/.local/bin/ws wallpaper
+bindsym $mod+Ctrl+w exec ~/.local/bin/ws wifi
 bindsym $mod+Ctrl+v exec ~/.local/bin/ws clipboard
 bindsym $mod+Ctrl+p exec /home/mevan/.local/bin/ws power
 bindsym $mod+Shift+r exec ~/.local/bin/ws record
 bindsym Alt+Print exec ~/.local/bin/ws screenrecord
 bindsym $mod+Escape exec /home/mevan/.local/bin/ws power
-bindsym $mod+Ctrl+n exec ~/.local/bin/ws wifi
+bindsym --no-repeat $mod+Ctrl+n exec ~/.local/bin/ws night
 bindsym $mod+F1 exec ~/.local/bin/ws about
 bindsym $mod+Shift+F1 exec ~/.local/bin/ws doctor
 bindsym $mod+Ctrl+F1 exec ~/.local/bin/ws recovery

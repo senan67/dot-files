@@ -57,7 +57,7 @@ def inspect(page, items, **kwargs):
         row for row in book["Workstation"][0] if row[0].startswith("LocalSend")
     )
     assert "Super+Ctrl+S" in local[0]
-    assert "Super+Ctrl+N" in next(
+    assert "Super+Ctrl+W" in next(
         row[0] for row in book["Settings"][0] if "Wi-Fi" in row[0]
     )
     raise Checked()

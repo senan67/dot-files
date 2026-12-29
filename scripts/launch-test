@@ -504,6 +504,23 @@ for app in apps:
         assert command == [executable, "--new-window"], (app.get_id(), command)
     elif Path(executable).name == "ghostty":
         assert command == [executable, "--gtk-single-instance=false"]
+    elif any(
+        action.casefold().replace("-", "").replace("_", "")
+        in {"newwindow", "newemptywindow", "newinstance", "newdocument"}
+        for action in (app.list_actions() or [])
+    ):
+        action = next(
+            action for action in (app.list_actions() or [])
+            if action.casefold().replace("-", "").replace("_", "")
+            in {"newwindow", "newemptywindow", "newinstance", "newdocument"}
+        )
+        assert command == [
+            sys.executable,
+            str(root / "dot_local/bin/ws-launch"),
+            "--desktop-action",
+            app.get_id(),
+            action,
+        ], (app.get_id(), command)
     else:
         assert command == ["gtk-launch", app.get_id()]
 print(

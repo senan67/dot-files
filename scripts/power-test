@@ -16,9 +16,11 @@ def inspect(title, items, pages, cleanup=None):
     assert callable(cleanup)
     assert title == "Power"
     assert any(row[2] == "Power" for row in pages["Workstation"][0])
-    assert [row[2] for row in pages["Power"][0]] == [
+    targets = [row[2] for row in pages["Power"][0]]
+    assert targets == [
         "lock",
         "suspend",
+        ["ws-hibernate", "menu"],
         "Confirm log out",
         "Confirm restart",
         "Confirm shut down",
@@ -48,4 +50,8 @@ def inspect(title, items, pages, cleanup=None):
 
 
 panel.pick = inspect
-center["main"]("power")
+with tempfile.TemporaryDirectory() as runtime:
+    # Keep the launcher's early FIFO forwarding away from a real open panel.
+    os.environ["XDG_RUNTIME_DIR"] = runtime
+    center["main"]("power")
+    raise AssertionError("Power menu did not reach the inspector")

@@ -6,7 +6,7 @@
     "action": "tmux"
   },
   "herdr": {
-    "name": "Herdr",
+    "name": "Herdr · Terminal",
     "check": "herdr",
     "icon": "herdr-app",
     "action": "herdr"

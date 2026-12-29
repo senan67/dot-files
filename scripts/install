@@ -297,16 +297,20 @@ terminal_tools = json.loads(Path("dot_config/workstation/terminal-tools.json").r
 for tool, spec in terminal_tools.items():
     name = spec.get("name", tool)
     icon = "ws-tool-" + tool if spec.get("icon") else "utilities-terminal"
-    alias = Path(".local/share/applications/org.workstation." + tool + ".desktop")
-    dest = home / alias
     content = (
         f"[Desktop Entry]\nType=Application\nName={name}\nIcon={icon}\n"
         "NoDisplay=true\nExec=ghostty\n"
     )
     # Refresh only our hidden Ghostty aliases. Leave any user's real desktop
     # launcher untouched if it has its own Exec or visible application entry.
-    if not dest.exists() or ("NoDisplay=true" in dest.read_text() and "Exec=ghostty" in dest.read_text()):
-        files[alias] = (content.encode(), 0o600)
+    classes = [tool]
+    if tool in {"tmux", "herdr", "rex", "superfile", "lazydocker", "btop", "lazygit", "nvim"}:
+        classes.append("Neovim" if tool == "nvim" else tool.capitalize())
+    for app_class in classes:
+        alias = Path(".local/share/applications/org.workstation." + app_class + ".desktop")
+        dest = home / alias
+        if not dest.exists() or ("NoDisplay=true" in dest.read_text() and "Exec=ghostty" in dest.read_text()):
+            files[alias] = (content.encode(), 0o600)
 # Deployment must preserve the user's font and size selection.
 for rel, (data, mode) in list(files.items()):
     if str(rel).startswith(".config/"):

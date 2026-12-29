@@ -3,6 +3,7 @@
 @define-color fg $fg;
 @define-color muted $muted;
 @define-color accent $accent;
+@define-color bar_ink mix(@accent, @fg, 0.36);
 @define-color secondary $secondary;
 @define-color blue $blue;
 @define-color cyan $cyan;
@@ -23,7 +24,7 @@
 
 window#waybar {
   background: alpha(@bg, 0.88);
-  color: @accent;
+  color: @bar_ink;
   border-top: 1px solid alpha(@accent, 0.58);
   border-bottom: 1px solid alpha(@fg, 0.08);
 }
@@ -38,7 +39,7 @@ tooltip {
 /* Left zone: Workstation trigger + square workspace strip */
 #custom-launcher {
   background: transparent;
-  color: @accent;
+  color: @bar_ink;
   font-size: 22pt;
   min-width: 40px;
   padding: 0 11px;
@@ -47,13 +48,13 @@ tooltip {
 
 #custom-launcher label {
   font-family: "JetBrainsMono Nerd Font Mono";
-  color: @accent;
+  color: @bar_ink;
   font-size: 22pt;
 }
 
 #custom-launcher:hover {
   background: alpha(@accent, 0.14);
-  color: @accent;
+  color: @bar_ink;
 }
 
 #workspaces {
@@ -65,7 +66,7 @@ tooltip {
   min-width: 34px;
   padding: 0 9px;
   margin: 0 1px;
-  color: @accent;
+  color: @bar_ink;
   background: transparent;
   border-radius: 0;
   box-shadow: none;
@@ -75,16 +76,16 @@ tooltip {
 
 #workspaces button.focused {
   background: alpha(@surface, 0.76);
-  color: @accent;
+  color: @fg;
   box-shadow: inset 3px 0 @accent;
 }
 
 #workspaces button.visible {
-  color: @accent;
+  color: @bar_ink;
 }
 
 #workspaces button.focused.visible {
-  color: @accent;
+  color: @fg;
 }
 
 #workspaces button.urgent {
@@ -94,19 +95,19 @@ tooltip {
 
 #workspaces button:hover {
   background: alpha(@accent, 0.10);
-  color: @accent;
+  color: @bar_ink;
   box-shadow: inset 3px 0 alpha(@accent, 0.55);
 }
 
 #workspaces button.visible:not(.focused):hover {
   background: alpha(@accent, 0.08);
-  color: @accent;
+  color: @bar_ink;
   box-shadow: inset 3px 0 alpha(@accent, 0.55);
 }
 
 #workspaces button.focused:hover {
   background: alpha(@surface, 0.92);
-  color: @accent;
+  color: @fg;
   box-shadow: inset 3px 0 @accent, inset 0 0 0 1px alpha(@fg, 0.22);
 }
 
@@ -124,7 +125,7 @@ tooltip {
 }
 
 #window {
-  color: @accent;
+  color: @bar_ink;
   padding: 0 10px;
   border-left: 1px solid alpha(@fg, 0.10);
 }
@@ -132,7 +133,7 @@ tooltip {
 /* Center zone: architectural clock centerpiece */
 .modules-center #clock {
   background: alpha(@surface, 0.76);
-  color: @accent;
+  color: @bar_ink;
   font-weight: bold;
   letter-spacing: 0.4px;
   padding: 0 16px;
@@ -142,7 +143,7 @@ tooltip {
 
 .modules-center #clock:hover {
   background: alpha(@accent, 0.14);
-  color: @accent;
+  color: @bar_ink;
 }
 
 .modules-center #custom-recording {
@@ -152,11 +153,11 @@ tooltip {
 
 /* Right zone: unified square status rail */
 .modules-right label {
-  color: @accent;
+  color: @bar_ink;
   font-size: 13pt;
   padding: 0 8px;
   margin: 0;
-  border-left: 1px solid alpha(@fg, 0.08);
+  border-left: 1px solid alpha(@fg, 0.18);
   font-feature-settings: "tnum";
 }
 
@@ -172,7 +173,6 @@ tooltip {
 
 #custom-recording,
 #custom-camera,
-#custom-airplane,
 #custom-bell,
 #custom-power {
   font-size: 20pt;
@@ -180,7 +180,7 @@ tooltip {
 
 #custom-power {
   background: alpha(@accent, 0.14);
-  color: @accent;
+  color: @bar_ink;
   padding: 0 8px;
 }
 
@@ -209,19 +209,30 @@ tooltip {
 
 #custom-airplane.enabled {
   background: alpha(@accent, 0.18);
-  color: @accent;
+  color: @bar_ink;
+}
+
+#bluetooth,
+#custom-airplane {
+  font-size: 16pt;
+  min-width: 22px;
+}
+
+#bluetooth.off,
+#bluetooth.disabled {
+  color: @muted;
 }
 
 #custom-bell.unread {
   background: alpha(@accent, 0.16);
-  color: @accent;
+  color: @bar_ink;
   font-weight: bold;
 }
 
 #custom-battery.critical,
 #custom-network.disconnected,
-#pulseaudio.muted:not(.mic),
-#pulseaudio.mic.source-muted,
+#custom-audio.muted,
+#custom-microphone.muted,
 #custom-camera.enabled,
 #custom-recording.recording {
   background: alpha(@red, 0.18);
@@ -240,13 +251,13 @@ tooltip {
 #network,
 #backlight,
 #custom-battery,
-#pulseaudio:not(.mic) {
+#custom-audio {
   min-width: 72px;
 }
 
 #custom-camera,
-#bluetooth,
-#pulseaudio.mic,
+#custom-microphone,
+#custom-cache-clean,
 #custom-bell,
 #custom-power {
   min-width: 22px;
@@ -255,9 +266,11 @@ tooltip {
 /* GTK renders these two modules through an inner label node. */
 #window label,
 #clock label {
-  color: @accent;
+  color: @bar_ink;
 }
 
-window#waybar label {
-  color: @accent;
+/* Workspace glyphs require the icon font even when the UI font changes. */
+#workspaces button label {
+  font-family: "JetBrainsMono Nerd Font", "JetBrainsMono Nerd Font Mono", monospace;
+  color: inherit;
 }

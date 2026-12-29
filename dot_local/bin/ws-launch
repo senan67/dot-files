@@ -343,6 +343,29 @@ def desktop_command(identity):
     executable = (app.get_executable() or "").strip('"')
     if Path(executable).name in NEW_WINDOW_APPS | {"ghostty"}:
         return new_command([executable])
+    # Prefer the app's own advertised New Window action for GTK/Flatpak apps.
+    # A plain gtk-launch activates the existing single app instance instead.
+    actions = app.list_actions() or []
+    normalized = {
+        action.casefold().replace("-", "").replace("_", ""): action
+        for action in actions
+    }
+    action = next(
+        (
+            normalized[name]
+            for name in ("newwindow", "newemptywindow", "newinstance", "newdocument")
+            if name in normalized
+        ),
+        None,
+    )
+    if action:
+        return [
+            sys.executable,
+            str(Path(__file__).resolve()),
+            "--desktop-action",
+            identity,
+            action,
+        ]
     return ["gtk-launch", identity]
 
 
@@ -380,6 +403,20 @@ def main(app, *cmd):
     if app == "--desktop-new":
         (identity,) = cmd
         return desktop_new(identity)
+    if app == "--desktop-action":
+        identity, action = cmd
+        import gi
+
+        gi.require_version("Gdk", "3.0")
+        from gi.repository import Gdk, GioUnix
+
+        desktop_app = GioUnix.DesktopAppInfo.new(identity)
+        if desktop_app is None or action not in desktop_app.list_actions():
+            raise ValueError("Desktop action not found: " + identity + " / " + action)
+        display = Gdk.Display.get_default()
+        launch_context = display.get_app_launch_context() if display else None
+        desktop_app.launch_action(action, launch_context)
+        return
     # Normal launches open another window. Reuse an existing one only when
     # the caller explicitly asks for --focus.
     force_new = app != "--focus"

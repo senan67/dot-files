@@ -52,7 +52,7 @@
           "label": "󰝟  Mute",
           "type": "toggle",
           "command": "~/.local/bin/ws audio mute",
-          "update-command": "wpctl get-volume @DEFAULT_AUDIO_SINK@ | grep -q MUTED && echo true || echo false"
+          "update-command": "~/.local/bin/ws-audio mute-state sink"
         },
         {
           "label": "󰖔  Night",
@@ -81,7 +81,7 @@
   "scripts": {
     "alert-sound": {
       "summary": ".*",
-      "exec": "/usr/bin/canberra-gtk-play -i message-new-instant",
+      "exec": "if [ -x /usr/bin/canberra-gtk-play ]; then exec /usr/bin/canberra-gtk-play -i message-new-instant; fi",
       "run-on": "receive"
     },
     "open-screenshot": {
