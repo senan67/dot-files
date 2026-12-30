@@ -8,7 +8,6 @@ umask 077
 systemctl --user daemon-reload >/dev/null 2>&1 || true
 dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY SWAYSOCK XDG_CURRENT_DESKTOP XDG_SESSION_TYPE >/dev/null 2>&1 || true
 systemctl --user start --no-block ws-displays.service >/dev/null 2>&1 || printf 'Workstation could not start automatic display profiles; start kanshi from the desktop session.\n' >&2
-"$HOME/.local/bin/ws-default-apps"
 systemctl --user start ws-app-theme-refresh.path >/dev/null 2>&1 || true
 systemctl --user stop mako.service >/dev/null 2>&1 || true
 pkill -u "$UID" -x mako >/dev/null 2>&1 || true
@@ -20,6 +19,9 @@ start() {
   pids+=("$!")
 }
 trap 'kill "${pids[@]}" 2>/dev/null || true' EXIT
+# File associations can be refreshed in the background without delaying
+# the input, lock and display helpers below.
+start nice -n 8 "$HOME/.local/bin/ws-default-apps"
 start "$HOME/.local/bin/ws-monitor-layout" watch
 agent=$(command -v polkit-gnome-authentication-agent-1 || true)
 if [[ -z $agent ]]; then

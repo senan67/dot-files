@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Shorten the GRUB countdown and let SDDM start independently of the network.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+greeter_theme=/etc/sddm.conf.d/90-workstation.conf
+plymouth_wait=/etc/systemd/system/plymouth-quit.service.d/wait-for-graphical.conf
+
+early_login_candidate() {
+    [[ $(cat /etc/X11/default-display-manager 2>/dev/null || true) == /usr/bin/sddm ]] &&
+        grep -Fxq 'Current=workstation' "$greeter_theme" 2>/dev/null &&
+        grep -Fxq 'ThemeDir=/var/lib/workstation-theme' "$greeter_theme" 2>/dev/null
+}
+
+detach_login_from_network() {
+    local backup_path unit
+    if ! early_login_candidate; then
+        echo 'Skipped the earlier login setup because the Workstation SDDM theme was not detected.'
+        return
+    fi
+    if [[ -f $plymouth_wait && ! -L $plymouth_wait ]] &&
+        [[ $(< "$plymouth_wait") == $'[Unit]\nAfter=multi-user.target' ]]; then
+        # Back up only the known local order. The package still orders the
+        # splash after user sessions, and SDDM still waits for a clean exit.
+        backup_path=$(mktemp "${plymouth_wait}.disabled.XXXXXX")
+        mv -f -- "$plymouth_wait" "$backup_path"
+        printf 'Login can start before network readiness. Saved the previous ordering at %s\n' "$backup_path"
+    elif [[ -e $plymouth_wait || -L $plymouth_wait ]]; then
+        echo "Skipped the earlier login setup because $plymouth_wait has custom settings."
+        return
+    fi
+    for unit in sddm-backgrounds-cache.path sddm-backgrounds-cache.timer sddm-backgrounds-cache.service; do
+        if systemctl is-enabled --quiet "$unit" 2>/dev/null; then
+            systemctl disable --no-reload "$unit"
+        fi
+    done
+    # Changes apply on the next boot. Never restart the display manager here.
+    systemctl daemon-reload
+}
+
+if [[ ${1:-} != --apply ]]; then
+    journalctl -b -o short-monotonic --no-pager \
+        -g 'Startup finished in.*firmware|NetworkManager-wait-online.service|Reached target graphical.target' -n 8 || true
+    printf '%s\n' 'Use sudo scripts/workstation-fast-boot --apply to set a two-second GRUB menu and let SDDM start earlier.'
+    exit 0
+fi
+if (( EUID != 0 )); then
+    echo 'Run sudo scripts/workstation-fast-boot --apply.' >&2
+    exit 1
+fi
+
+grub=/boot/grub/grub.cfg
+config=/etc/default/grub.d/99-workstation-fast-boot.cfg
+rule=$'GRUB_TIMEOUT_STYLE=menu\nGRUB_TIMEOUT=2'
+if [[ ! -f $grub || -L $grub ]]; then
+    echo "Expected an existing GRUB configuration at $grub." >&2
+    exit 1
+fi
+if [[ -L $config ]] || { [[ -e $config ]] && [[ $(< "$config") != "$rule" ]]; }; then
+    echo "An existing boot override differs at $config." >&2
+    exit 1
+fi
+
+work=$(mktemp -d /boot/grub/.workstation-fast-boot.XXXXXX)
+created_rule=false
+cleanup() {
+    if "$created_rule"; then rm -f -- "$config"; fi
+    rm -f -- "$work/grub.cfg" "$work/grub.cfg.new"
+    rmdir -- "$work"
+}
+trap cleanup EXIT
+if [[ ! -e $config ]]; then
+    install -d -m 755 /etc/default/grub.d
+    (umask 022; set -C; printf '%s\n' "$rule" >"$config")
+    created_rule=true
+fi
+grub-mkconfig -o "$work/grub.cfg"
+grub-script-check "$work/grub.cfg"
+if ! grep -Eq '^[[:space:]]*set timeout="?2"?$' "$work/grub.cfg"; then
+    echo 'GRUB did not generate a two-second menu. The old boot file was preserved.' >&2
+    exit 1
+fi
+if grep -Fq 'Windows Boot Manager' "$grub" && ! grep -Fq 'Windows Boot Manager' "$work/grub.cfg"; then
+    echo 'The new configuration lost the Windows entry. The old boot file was preserved.' >&2
+    exit 1
+fi
+for arg in $(tr ' ' '\n' </proc/cmdline | grep -E '^resume(=|_offset=)' || true); do
+    if ! grep -Fq -- "$arg" "$work/grub.cfg"; then
+        echo 'The new configuration lost a hibernation setting. The old boot file was preserved.' >&2
+        exit 1
+    fi
+done
+backup=$(mktemp /boot/grub/grub.cfg.before-fast-boot.XXXXXX)
+cp -p -- "$grub" "$backup"
+chmod --reference="$grub" "$work/grub.cfg"
+mv -f -- "$work/grub.cfg" "$grub"
+created_rule=false
+printf 'Shorter boot menu installed. Previous configuration saved at %s\n' "$backup"
+
+detach_login_from_network
