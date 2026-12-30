@@ -258,7 +258,7 @@
   "custom/network": {
     "exec": "$HOME/.config/waybar/network-status.py",
     "return-type": "json",
-    "interval": 15,
+    "interval": 5,
     "on-click": "~/.local/bin/ws wifi",
     "on-click-right": "nm-connection-editor"
   },
