@@ -134,7 +134,7 @@
   "btm": {
     "name": "Bottom",
     "check": "btm",
-    "icon": "org.kde.resourcesMonitor",
+    "icon": "utilities-system-monitor",
     "argv": ["btm"]
   },
   "glances": {
@@ -200,7 +200,7 @@
   "glow": {
     "name": "Glow markdown",
     "check": "glow",
-    "icon": "io.github.wereturtle.ghostwriter",
+    "icon": "text-markdown",
     "argv": ["glow"]
   },
   "lazysql": {
@@ -242,7 +242,7 @@
   "fzf": {
     "name": "Fzf finder",
     "check": "fzf",
-    "icon": "gnome-searchtool",
+    "icon": "edit-find",
     "argv": ["bash", "-lc", "fzf --preview 'head -n 60 {}' || true"]
   },
   "screen": {

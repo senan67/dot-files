@@ -35,10 +35,12 @@ local function h(group, fg, bg, bold)
   })
 end
 
-h("Normal", c.fg, c.bg)
+-- Inherit the terminal background in editing panes and their gutters.
+h("Normal", c.fg)
+h("NormalNC", c.fg)
 h("NormalFloat", c.fg, c.surface)
 h("FloatBorder", c.accent, c.surface)
-h("SignColumn", c.muted, c.bg)
+h("SignColumn", c.muted)
 h("LineNr", c.muted)
 h("CursorLineNr", c.accent, nil, true)
 h("CursorLine", nil, c.surface)

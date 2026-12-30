@@ -1020,8 +1020,8 @@ if ghostty.exists():
     updated = re.sub(r"(?m)^confirm-close\s*=.*(?:\n|$)", "", updated)
     for key, value in (
         ("confirm-close-surface", "false"),
-        ("background-opacity", "0.90"),
-        ("background-opacity-cells", "false"),
+        ("background-opacity", "0.88"),
+        ("background-opacity-cells", "true"),
         ("background-blur", "true"),
     ):
         pattern = r"(?m)^" + re.escape(key) + r"\s*=.*$"
@@ -1035,7 +1035,7 @@ if ghostty.exists():
 else:
     save(
         "ghostty/config",
-        "theme = Workstation\nasync-backend = epoll\nfont-family = JetBrainsMono Nerd Font\nfont-size = 13\nconfirm-close-surface = false\nbackground-opacity = 0.90\nbackground-opacity-cells = false\nbackground-blur = true\n",
+        "theme = Workstation\nasync-backend = epoll\nfont-family = JetBrainsMono Nerd Font\nfont-size = 13\nconfirm-close-surface = false\nbackground-opacity = 0.88\nbackground-opacity-cells = true\nbackground-blur = true\n",
     )
 # Keep the editor in sync even before the extension host has restarted.
 editor = CONFIG / "Code/User/settings.json"

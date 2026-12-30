@@ -1,7 +1,7 @@
 background = $bg
-background-opacity = 0.90
+background-opacity = 0.88
 background-blur = true
-background-opacity-cells = false
+background-opacity-cells = true
 foreground = $fg
 cursor-color = $accent
 selection-background = $selection

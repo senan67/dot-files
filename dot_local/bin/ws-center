@@ -398,11 +398,7 @@ def menu(mode):
             name = "Terminal · Ghostty"
         elif app.get_id() == HERDER_DESKTOP_ID:
             name = "Herder · Agent Dashboard"
-        elif app.get_id() == "org.gnome.Ptyxis.desktop":
-            name = "Ptyxis"
         if app.get_id() == "spotifast.desktop":
-            continue
-        if app.get_id() == "org.gnome.Settings.desktop":
             continue
         if name.casefold() == "fonts":
             name = "Font viewer"
@@ -418,8 +414,6 @@ def menu(mode):
                 )
             )
             continue
-        if app.get_id() == "org.gnome.Settings.desktop":
-            name = "GNOME Settings"
         icon_name = app_icon_name(app)
         entries.append(
             (

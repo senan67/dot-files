@@ -40,7 +40,6 @@ pages = {
         ("󰐎   Pause or resume Spotify", "music-toggle"),
         ("󰒮   Previous track", "music-previous"),
         ("󰒭   Next track", "music-next"),
-        ("󰏤   Pause Spotify", ["ws", "music-pause"]),
     ],
     "Capture & share": [
         (
@@ -112,8 +111,6 @@ pages = {
     "Sound": [
         ("󰕾   Output device", "Audio outputs"),
         ("   Input device", "Audio inputs"),
-        ("󰝚   Set output to 125%", "audio 125%"),
-        ("󰝚   Set output to 100%", "audio 100%"),
         ("   Volume up", "audio 5%+"),
         ("   Volume down", "audio 5%-"),
         ("󰝟   Toggle speaker mute", "audio mute"),
@@ -195,8 +192,6 @@ pages = {
         ("󰆴   Remove software · Uninstall", "Remove software"),
         ("󰚰   Update software", "Update"),
         ("󰏗   Browse Flatpak apps · Bazaar", ["flatpak", "run", "io.github.kolunmi.Bazaar"]),
-        ("󰛖   Fonts", "Fonts"),
-        ("󰒋   Tool profiles", "toolhelp"),
     ],
     "Update": [
         ("Refresh Ubuntu package lists", ("manage", "APT", "Refresh", "lists")),
