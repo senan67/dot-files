@@ -21,22 +21,15 @@ progress.sprite = Sprite();
 progress.sprite.SetPosition(center_x - bar_width / 2, center_y - bar_height / 2, 3);
 progress.sprite.SetOpacity(0);
 progress.last_fraction = 0;
-progress.finished = 0;
 
 fun progress_callback(duration, fraction)
 {
-    if (progress.finished) return;
     if (fraction < 0) fraction = 0;
     if (fraction > 1) fraction = 1;
-    // Plymouth restarts its progress fraction at the initramfs-to-root handoff.
-    // Keep the first real phase and suppress the second partial restart instead
-    // of presenting it as a fresh full-boot progress bar.
-    if (fraction + 0.10 < progress.last_fraction) {
-        progress.finished = 1;
-        progress.sprite.SetOpacity(0);
-        return;
-    }
-    if (fraction > progress.last_fraction) progress.last_fraction = fraction;
+    // Keep one continuous bar if Plymouth reports a lower estimate
+    // after switching from the initramfs to the host filesystem.
+    if (fraction < progress.last_fraction) return;
+    progress.last_fraction = fraction;
     width = Math.Int(bar_width * fraction);
     if (width < 1) {
         progress.sprite.SetOpacity(0);

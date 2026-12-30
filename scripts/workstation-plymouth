@@ -49,6 +49,40 @@ bar.save(stage / "progress.png", optimize=True)
 PY
 }
 
+rebuild_initrd() {
+  local expected_theme=$1
+  if [[ -x /etc/kernel/postinst.d/dracut ]]; then
+    # Build next to the current image and replace it only after validation.
+    sudo /bin/bash -s -- "$expected_theme" <<'BOOT'
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+kernel=$(uname -r)
+image="/boot/initrd.img-$kernel"
+[[ -f $image && ! -L $image ]] || { echo "Missing boot image: $image" >&2; exit 1; }
+work=$(mktemp -d /boot/.workstation-plymouth.XXXXXX)
+trap 'rm -f -- "$work/initrd.img" "$work/embedded.script" "$work/modules"; rmdir -- "$work"' EXIT
+modules=plymouth
+if grep -Eq '(^| )resume=[^ ]+' /proc/cmdline; then
+    modules+=" resume"
+fi
+dracut --add "$modules" "$work/initrd.img" "$kernel"
+lsinitrd -m "$work/initrd.img" >"$work/modules"
+grep -Fxq plymouth "$work/modules"
+if [[ $modules == *resume ]]; then grep -Fxq resume "$work/modules"; fi
+if [[ -n $1 ]]; then
+    lsinitrd -f "$1" "$work/initrd.img" >"$work/embedded.script"
+    cmp "$1" "$work/embedded.script"
+fi
+backup=$(mktemp "${image}.before-plymouth.XXXXXX")
+cp -p -- "$image" "$backup"
+mv -f -- "$work/initrd.img" "$image"
+printf 'Previous boot image saved at %s\n' "$backup"
+BOOT
+  else
+    sudo update-initramfs -u -k "$(uname -r)"
+  fi
+}
+
 case ${1:-install} in
   check)
     for file in workstation.plymouth workstation.script; do
@@ -58,7 +92,12 @@ case ${1:-install} in
     for file in background.png shade.png progress.png; do
       test -s "$stage/$file" || { echo "Could not generate Plymouth asset: $file" >&2; exit 1; }
     done
-    command -v update-initramfs >/dev/null
+    if [[ -x /etc/kernel/postinst.d/dracut ]]; then
+      command -v dracut >/dev/null
+      command -v lsinitrd >/dev/null
+    else
+      command -v update-initramfs >/dev/null
+    fi
     command -v update-alternatives >/dev/null
     echo "Workstation lock-screen-style Plymouth theme is ready to install."
     ;;
@@ -71,7 +110,7 @@ case ${1:-install} in
     sudo rm -f "$theme_dir/penguin.png" "$theme_dir/track.png"
     sudo update-alternatives --install "$link" default.plymouth "$theme_file" 200
     sudo update-alternatives --set default.plymouth "$theme_file"
-    sudo update-initramfs -u
+    rebuild_initrd "$theme_dir/workstation.script"
     echo "Workstation boot splash now uses the selected lock-screen wallpaper and theme."
     ;;
   remove)
@@ -84,7 +123,7 @@ case ${1:-install} in
       sudo update-alternatives --remove default.plymouth "$theme_file"
     fi
     sudo rm -rf "$theme_dir"
-    sudo update-initramfs -u
+    rebuild_initrd ""
     echo "Removed Workstation Minimal; restored the Ubuntu BGRT splash when available."
     ;;
   *)
